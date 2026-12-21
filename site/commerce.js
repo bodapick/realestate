@@ -35,7 +35,7 @@ function requestStores(){
  if(shops.loading||shops.data)return;
  shops.error=false;shops.loading=true;
  if(typeof storesPacked!=='undefined'){loadStores(storesPacked);return}
- const s=document.createElement('script');s.src='data/stores.js';s.onerror=shopFail;s.onload=()=>s.remove();document.body.appendChild(s)
+ const s=document.createElement('script');s.src=dataFile('stores');s.onerror=shopFail;s.onload=()=>s.remove();document.body.appendChild(s)
 }
 function centerShop(){
  const y=map.getSize().y;

@@ -35,6 +35,10 @@ const unpack=async b64=>{
   return new Response(stream).json();
 };
 const loads=new Map();
+function dataFile(code){
+  const v=window.bodaVersions?.[code];
+  return 'data/'+code+'.js'+(v?'?v='+v:'')
+}
 function loadArea(code,encoded){
   unpack(encoded).then(loads.get(code).ok,loads.get(code).fail);
 }
@@ -42,7 +46,7 @@ function requestArea(code){
   if(loads.has(code))return loads.get(code).promise;
   let ok,fail; const promise=new Promise((resolve,reject)=>{ok=resolve;fail=reject});
   loads.set(code,{promise,ok,fail});
-  const s=document.createElement('script');s.src='data/'+code+'.js';
+  const s=document.createElement('script');s.src=dataFile(code);
   s.onload=()=>s.remove();s.onerror=()=>{fail(Error('자료 파일을 찾지 못했습니다.'));s.remove();loads.delete(code)};
   document.body.append(s);
   return promise;

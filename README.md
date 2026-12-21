@@ -74,7 +74,7 @@
 
 - 가장 간단한 방식은 새 저장소의 루트에 **site 폴더 안의 내용**을 올리고 Settings → Pages → Deploy from a branch에서 main과 /(root)를 지정하는 것입니다. 하위 폴더와 data 파일 260개를 포함해야 하므로 Git을 사용하면 편합니다. 이 방식에서는 직접 업데이트합니다.
 - 갱신 기능을 쓰려면 **이 README와 같은 위치의 .github, tools, site를 모두 포함**해 main 브랜치에 올립니다. 저장소 Settings → Pages → Source에서 GitHub Actions를 선택합니다. 첫 배포는 Actions → Boda Pages → Run workflow에서 갱신 체크를 끄고 실행하면 포함된 자료를 씁니다. 체크를 켜면 공개 자료를 다시 받아 검증한 뒤 게시합니다.
-- 매일 한국시간 오전 7시 37분에 공개 자료를 다시 받도록 예약되어 있습니다. Settings → Secrets and variables → Actions → Variables에서 `DAILY_REFRESH`를 `false`로 설정하면 예약을 건너뜁니다. 첫 push 시에는 포함된 자료를 검증 후 배포합니다. 수동 실행은 갱신 체크 여부에 따릅니다. 예약 실행은 GitHub 상황에 따라 지연되거나 비활성화될 수 있습니다. 갱신은 배포 산출물만 바꾸며 소스 브랜치에는 커밋하지 않습니다. 갱신이 실패하면 배포 단계로 진행하지 않습니다.
+- 매일 한국시간 오전 7시 37분에 공개 자료를 다시 받도록 예약되어 있습니다. Settings → Secrets and variables → Actions → Variables에서 `DAILY_REFRESH`를 `false`로 설정하면 예약을 건너뜁니다. 첫 push 시에는 포함된 자료를 검증 후 배포합니다. DAILY_REFRESH를 true로 지정한 경우 이후 코드 변경도 공개 자료를 새로 수집해 배포합니다. 배포할 때 파일 내용에 따라 리소스 주소가 바뀌므로 이전 코드와 새 데이터가 섞일 가능성을 줄입니다. 수동 실행은 갱신 체크 여부에 따릅니다. 예약 실행은 GitHub 상황에 따라 지연되거나 비활성화될 수 있습니다. 갱신은 배포 산출물만 바꾸며 소스 브랜치에는 커밋하지 않습니다. 갱신이 실패하면 배포 단계로 진행하지 않습니다.
 - 계정용 저장소 이름은 `계정명.github.io`입니다. 일반 프로젝트 저장소라면 `https://계정명.github.io/저장소명/`에서 열립니다. 상대 경로로 구성했습니다. 기존 사이트를 덮어쓰지 않도록 저장소와 배포 경로를 확인하세요.
 
 [GitHub Pages 개요](https://docs.github.com/ko/pages/getting-started-with-github-pages/what-is-github-pages) · [Actions 배포](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) · [사용 제한](https://docs.github.com/ko/pages/getting-started-with-github-pages/github-pages-limits)

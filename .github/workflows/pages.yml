@@ -20,6 +20,8 @@ jobs:
     if: github.event_name != 'schedule' || vars.DAILY_REFRESH != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 85
+    env:
+      REFRESH: ${{ github.event_name == 'schedule' || inputs.refresh || (github.event_name == 'push' && !github.event.created && vars.DAILY_REFRESH == 'true') }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -29,13 +31,13 @@ jobs:
           python-version: '3.12'
       - uses: actions/cache/restore@v4
         continue-on-error: true
-        if: github.event_name == 'schedule' || inputs.refresh
+        if: env.REFRESH == 'true'
         with:
           path: .public-inputs
           key: boda-stats-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: boda-stats-v1-
       - name: Update public data
-        if: github.event_name == 'schedule' || inputs.refresh
+        if: env.REFRESH == 'true'
         env:
           MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
         run: |
@@ -45,13 +47,15 @@ jobs:
         run: python tools/verify.py
       - uses: actions/cache/save@v4
         continue-on-error: true
-        if: github.event_name == 'schedule' || inputs.refresh
+        if: env.REFRESH == 'true'
         with:
           path: .public-inputs
           key: boda-stats-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Version site assets
+        run: python tools/release.py
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: site
+          path: dist
   deploy:
     needs: build
     runs-on: ubuntu-latest

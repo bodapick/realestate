@@ -12,7 +12,9 @@ def include_script(m):
     js=(source/file).read_text(encoding='utf-8')
     js=re.sub(r'//# sourceMappingURL=.*','',js)
     if file=='app.js':
-        js=js.replace("const s=document.createElement('script');s.src='data/'+code+'.js';","if(typeof shardData!=='undefined'){loadArea(code,shardData[code]);return promise}\n  const s=document.createElement('script');s.src='data/'+code+'.js';")
+        loader="const s=document.createElement('script');s.src=dataFile(code);"
+        assert loader in js
+        js=js.replace(loader,"if(typeof shardData!=='undefined'){loadArea(code,shardData[code]);return promise}\n  "+loader)
     if file=='commerce.js':
         js="const storesPacked='"+(source/'data'/'stores.js').read_text('utf-8').split("'")[-2]+"';\n"+js
     if file=='data/catalog.js':
