@@ -55,38 +55,49 @@ def homes(cache):
     with ThreadPoolExecutor(3) as pool:result=dict(pool.map(fetch,rows))
     print('ApplyHome notices',len(result),'with models',sum(bool(v['units']) for v in result.values()),flush=True)
     return dict(date=str(today),rows=result)
+def bus_fields(raw):
+    # The gateway can wrap the response in a service-specific envelope.
+    found=[];total=0;status='';names=set()
+    def visit(x):
+        nonlocal total,status
+        if isinstance(x,list):
+            for v in x:visit(v)
+        if not isinstance(x,dict):return
+        names.update(k for k in x if re.fullmatch(r'[A-Za-z_]{2,30}',k))
+        r={k.replace('_','').lower():v for k,v in x.items()}
+        if 'totalcount' in r:total=integer(r['totalcount'])
+        if 'resultcode' in r:status=str(r['resultcode'])[:4]
+        if 'rteno' in r or 'rtenm' in r or 'routeno' in r or 'routenm' in r:
+            val=tuple(str(r.get(k) or r.get(k.replace('rte','route')) or '') for k in ('rteno','rtenm','dptresttnnm','arvlsttnnm'))
+            if val[0] or val[1]:found.append(val)
+        else:
+            for v in x.values():visit(v)
+    visit(raw)
+    return found,total,status,','.join(sorted(names))[:350]
 def routes(cache):
     endpoint='https://apis.data.go.kr/1613000/BusRoute/getBusRoute'
     def fetch(code):
         for lag in (30,7,90,180,360,1):
             day=(today-dt.timedelta(days=lag)).strftime('%Y%m%d')
             records=[]
-            for page in range(1,12):
-                raw=query(endpoint,dict(opr_ymd=day,ctpv_cd=code,dataType='JSON',pageNo=page,numOfRows=1000))
+            for page in range(1,29):
+                raw=query(endpoint,dict(opr_ymd=day,ctpv_cd=code,dataType='JSON',pageNo=page,numOfRows=150))
                 if not raw:return code,None
-                if page==1 and code=='41':
-                    print('Bus probe',day,str(raw.get('response',raw).get('header',{}).get('resultCode',''))[:5],flush=True)
-                body=raw.get('response',raw).get('body') or {}
-                group=body.get('items') or {}
-                data=group.get('item',[]) if isinstance(group,dict) else group
+                data,total,_,_=bus_fields(raw)
                 if not data:break
-                if isinstance(data,dict):data=[data]
+                if page>1 and records[:len(data)]==data:return code,None
                 records+=data
-                if len(records)>=integer(body.get('totalCount')):break
-            if records:
-                clean=set()
-                for r in records:
-                    v=tuple(str(r.get(k) or r.get(k.upper()) or '') for k in ('rte_no','rte_nm','dptre_sttn_nm','arvl_sttn_nm'))
-                    if v[0] or v[1]:clean.add(v)
-                if clean:return code,[day,sorted(clean)]
+                if total and len(records)>=total or not total and len(data)<150:break
+            if records and len(records)>=total:
+                return code,[day,sorted(set(records))]
         return code,None
     regions='11 26 27 28 29 30 31 36 41 43 44 46 47 48 50 51 52'.split()
     with ThreadPoolExecutor(3) as pool:
         probe=list(pool.map(lambda p: query(endpoint,dict(opr_ymd=p[0],ctpv_cd=p[1],dataType='JSON',pageNo=1,numOfRows=10)), [('20250801','29'),((today-dt.timedelta(days=30)).strftime('%Y%m%d'),'41'),((today-dt.timedelta(days=7)).strftime('%Y%m%d'),'11')]))
     for idx,res in enumerate(probe):
         if res:
-            response=res.get('response',res)
-            print('Bus sample',idx,'status',str((response.get('header') or {}).get('resultCode',''))[:5], 'count',integer((response.get('body') or {}).get('totalCount')),flush=True)
+            vals,total,status,names=bus_fields(res)
+            print('Bus sample',idx,'status',status,'count',total,'records',len(vals),'fields',names,flush=True)
     if not any(probe):return
     with ThreadPoolExecutor(4) as pool:fresh={k:v for k,v in pool.map(fetch,regions) if v}
     print('BusRoute regions',len(fresh),'routes',sum(len(v[1]) for v in fresh.values()),flush=True)
@@ -96,8 +107,8 @@ def run():
     p.parent.mkdir(exist_ok=True)
     old=json.loads(p.read_text('utf8')) if p.exists() else {}
     result={}
-    for key,fn in [('home',homes),('bus',routes)]:
-        global deadline
+    global deadline
+    for key,fn in [('bus',routes),('home',homes)]:
         deadline=time.monotonic()+110
         data=None
         if os.environ.get('MOLIT_KEY'):
