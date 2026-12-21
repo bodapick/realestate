@@ -1,0 +1,92 @@
+"""Public data integrations. Build-time only. Never print request URLs, response bodies or service keys."""
+import os, json, datetime as dt, urllib.request,urllib.parse,urllib.error,re,time,sys
+from pathlib import Path
+from current import write
+from concurrent.futures import ThreadPoolExecutor
+from collections import defaultdict
+KST=dt.timezone(dt.timedelta(hours=9))
+today=dt.datetime.now(KST).date()
+def query(url,params):
+    key=urllib.parse.unquote(os.environ.get('MOLIT_KEY','').strip())
+    for attempt in range(2):
+        try:
+            req=urllib.request.Request(url+'?'+urllib.parse.urlencode(dict(params,serviceKey=key)),headers={'User-Agent':'Bodapick-Map/2'})
+            with urllib.request.urlopen(req,timeout=12) as res:return json.loads(res.read(6000000))
+        except Exception as err:
+            if attempt or isinstance(err,urllib.error.HTTPError) and err.code in (401,403,429):return None
+            time.sleep(.6)
+def integer(v):
+    try:return int(str(v or 0).replace(',','').strip())
+    except ValueError:return 0
+base='https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/getAPTLttotPblanc'
+def homes(cache):
+    since=str(today-dt.timedelta(days=180))
+    rows=[]
+    for page in range(1,6):
+        data=query(base+'Detail',{'page':page,'perPage':500,'cond[RCRIT_PBLANC_DE::GTE]':since})
+        if not data or 'data' not in data:return
+        rows+=data['data']
+        if len(data['data'])<500:break
+    if not rows:return
+    def fetch(a):
+        k=str(a['HOUSE_MANAGE_NO']);number=str(a['PBLANC_NO'])
+        head=[a.get(f) or '' for f in 'HOUSE_NM HSSPLY_ADRES RCRIT_PBLANC_DE SPSPLY_RCEPT_BGNDE SPSPLY_RCEPT_ENDDE RCEPT_BGNDE RCEPT_ENDDE PRZWNER_PRESNATN_DE CNTRCT_CNCLS_BGNDE CNTRCT_CNCLS_ENDDE MVN_PREARNGE_YM PBLANC_URL'.split()]
+        def dates(n):
+            return sorted(set(v for key,v in a.items() if key.startswith('GNRL_RNK'+n+'_') and 'RCPTDE' in key and v and re.match(r'^\d{4}-',str(v))))
+        old=cache.get('rows',{}).get(number,{})
+        m=old.get('units',[])
+        if not m or old.get('head')!=head or (number.isdigit() and int(number)%7==today.weekday()):
+            time.sleep(.28)
+            models=query(base+'Mdl',{'page':1,'perPage':200,'cond[HOUSE_MANAGE_NO::EQ]':k})
+            if models and models.get('data'):
+                m=[[str(x.get('HOUSE_TY') or ''),integer(x.get('SUPLY_HSHLDCO')),integer(x.get('SPSPLY_HSHLDCO')),integer(x.get('LTTOT_TOP_AMOUNT'))] for x in models['data'] if str(x.get('PBLANC_NO') or number)==number]
+        return number,dict(id=k,head=head,first=dates('1'),second=dates('2'),units=m,total=integer(a.get('TOT_SUPLY_HSHLDCO')),kind=a.get('RENT_SECD_NM') or '')
+    with ThreadPoolExecutor(3) as pool:result=dict(pool.map(fetch,rows))
+    print('ApplyHome notices',len(result),'with models',sum(bool(v['units']) for v in result.values()),flush=True)
+    return dict(date=str(today),rows=result)
+def routes(cache):
+    endpoint='https://apis.data.go.kr/1613000/BusRoute/getBusRoute'
+    def fetch(code):
+        for lag in (1,7,30,90,180,360):
+            day=(today-dt.timedelta(days=lag)).strftime('%Y%m%d')
+            records=[]
+            for page in range(1,12):
+                raw=query(endpoint,dict(opr_ymd=day,ctpv_cd=code,dataType='JSON',pageNo=page,numOfRows=1000))
+                if not raw:break
+                body=raw.get('response',raw).get('body') or {}
+                group=body.get('items') or {}
+                data=group.get('item',[]) if isinstance(group,dict) else group
+                if not data:break
+                if isinstance(data,dict):data=[data]
+                records+=data
+                if len(records)>=integer(body.get('totalCount')):break
+            if records:
+                clean=set()
+                for r in records:
+                    v=tuple(str(r.get(k) or r.get(k.upper()) or '') for k in ('rte_no','rte_nm','dptre_sttn_nm','arvl_sttn_nm'))
+                    if v[0] or v[1]:clean.add(v)
+                if clean:return code,[day,sorted(clean)]
+        return code,None
+    regions='11 26 27 28 29 30 31 36 41 43 44 46 47 48 50 51 52'.split()
+    with ThreadPoolExecutor(4) as pool:fresh={k:v for k,v in pool.map(fetch,regions) if v}
+    print('BusRoute regions',len(fresh),'routes',sum(len(v[1]) for v in fresh.values()),flush=True)
+    if fresh:return dict(date=str(today),rows={**cache.get('rows',{}),**fresh})
+def run():
+    p=Path('.public-inputs/linked.json')
+    p.parent.mkdir(exist_ok=True)
+    old=json.loads(p.read_text('utf8')) if p.exists() else {}
+    result={}
+    for key,fn in [('home',homes),('bus',routes)]:
+        data=None
+        if os.environ.get('MOLIT_KEY'):
+            try:data=fn(old.get(key,{}))
+            except Exception as ex:print('::warning::'+key+' import '+type(ex).__name__)
+        if not data:print('::warning::'+key+' unavailable, retaining dated cache if present')
+        result[key]=data or old.get(key,{'rows':{}})
+    serialized=json.dumps(result,ensure_ascii=False)
+    secret=urllib.parse.unquote(os.environ.get('MOLIT_KEY','').strip())
+    if secret and secret in serialized:raise ValueError('Unexpected API content')
+    p.write_text(serialized,encoding='utf8')
+    write('linked','initLinked',result)
+if __name__=='__main__':run()
+

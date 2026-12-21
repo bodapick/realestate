@@ -44,6 +44,10 @@ jobs:
         run: |
           python -m pip install openpyxl==3.1.5
           python tools/refresh.py
+      - name: Import approved ApplyHome and BusRoute data
+        env:
+          MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
+        run: python tools/sources.py
       - name: Validate
         run: python tools/verify.py
       - uses: actions/cache/save@v4
@@ -58,6 +62,7 @@ jobs:
         with:
           path: dist
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
