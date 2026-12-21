@@ -6,14 +6,23 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
 KST=dt.timezone(dt.timedelta(hours=9))
 today=dt.datetime.now(KST).date()
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+failures=defaultdict(int)
 def query(url,params):
+    if failures[url]>=5 or time.monotonic()>deadline:return None
     key=urllib.parse.unquote(os.environ.get('MOLIT_KEY','').strip())
     for attempt in range(2):
         try:
             req=urllib.request.Request(url+'?'+urllib.parse.urlencode(dict(params,serviceKey=key)),headers={'User-Agent':'Bodapick-Map/2'})
-            with urllib.request.urlopen(req,timeout=12) as res:return json.loads(res.read(6000000))
+            with urllib.request.build_opener(NoRedirect).open(req,timeout=8) as res:
+                data=json.loads(res.read(6000000))
+                return data
         except Exception as err:
-            if attempt or isinstance(err,urllib.error.HTTPError) and err.code in (401,403,429):return None
+            if attempt or isinstance(err,urllib.error.HTTPError) and err.code in (401,403,429):
+                failures[url]+=1
+                if failures[url]==1:print('Source request',url.rsplit('/',1)[-1],type(err).__name__,getattr(err,'code',''),flush=True)
+                return None
             time.sleep(.6)
 def integer(v):
     try:return int(str(v or 0).replace(',','').strip())
@@ -28,6 +37,7 @@ def homes(cache):
         rows+=data['data']
         if len(data['data'])<500:break
     if not rows:return
+    print("Notices fetched",len(rows),flush=True)
     def fetch(a):
         k=str(a['HOUSE_MANAGE_NO']);number=str(a['PBLANC_NO'])
         head=[a.get(f) or '' for f in 'HOUSE_NM HSSPLY_ADRES RCRIT_PBLANC_DE SPSPLY_RCEPT_BGNDE SPSPLY_RCEPT_ENDDE RCEPT_BGNDE RCEPT_ENDDE PRZWNER_PRESNATN_DE CNTRCT_CNCLS_BGNDE CNTRCT_CNCLS_ENDDE MVN_PREARNGE_YM PBLANC_URL'.split()]
@@ -47,12 +57,14 @@ def homes(cache):
 def routes(cache):
     endpoint='https://apis.data.go.kr/1613000/BusRoute/getBusRoute'
     def fetch(code):
-        for lag in (1,7,30,90,180,360):
+        for lag in (7,30,90,180,360,1):
             day=(today-dt.timedelta(days=lag)).strftime('%Y%m%d')
             records=[]
             for page in range(1,12):
                 raw=query(endpoint,dict(opr_ymd=day,ctpv_cd=code,dataType='JSON',pageNo=page,numOfRows=1000))
-                if not raw:break
+                if not raw:return code,None
+                if page==1 and code=='41':
+                    print('Bus probe',day,str(raw.get('response',raw).get('header',{}).get('resultCode',''))[:5],flush=True)
                 body=raw.get('response',raw).get('body') or {}
                 group=body.get('items') or {}
                 data=group.get('item',[]) if isinstance(group,dict) else group
@@ -77,6 +89,8 @@ def run():
     old=json.loads(p.read_text('utf8')) if p.exists() else {}
     result={}
     for key,fn in [('home',homes),('bus',routes)]:
+        global deadline
+        deadline=time.monotonic()+110
         data=None
         if os.environ.get('MOLIT_KEY'):
             try:data=fn(old.get(key,{}))
