@@ -62,8 +62,15 @@ def run(file):
         lookup[trip+(clean(a[5]),)].append(i)
         place[trip].append(i)
     extra=defaultdict(lambda:[[],[]]);count=[0,0];miss=[0,0];regions=set()
-    for code in d['places']:
-        for uid,dong,lot,name,t,row in (official_rows(code,end) if key else public_rows(code)):
+    def rows_by_code():
+        if not key:
+            for code in d['places']:yield code,public_rows(code)
+            return
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            yield from zip(d['places'],pool.map(lambda code:list(official_rows(code,end)),d['places']))
+    for code,rows in rows_by_code():
+        for uid,dong,lot,name,t,row in rows:
             idx=direct.get(uid)
             if idx is None:
                 trip=(code,clean(dong),clean(name))

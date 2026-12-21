@@ -39,6 +39,7 @@ jobs:
       - name: Update public data
         if: env.REFRESH == 'true'
         env:
+          GH_READ_TOKEN: ${{ github.token }}
           MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
         run: |
           python -m pip install openpyxl==3.1.5

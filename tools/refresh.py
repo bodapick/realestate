@@ -18,6 +18,8 @@ def download(url, dest=None):
     if url.startswith(REB):
         headers['Referer']=REB+'selectBulletinPage.do?bbsCd=RPT&seq=3140'
     req = urllib.request.Request(url, headers=headers)
+    if url.startswith('https://api.github.com/repos/') and os.environ.get('GH_READ_TOKEN'):
+        req.add_unredirected_header('Authorization','Bearer '+os.environ['GH_READ_TOKEN'])
     with urllib.request.urlopen(req, timeout=160) as source:
         if dest is None:
             return json.loads(source.read(2_000_000))
