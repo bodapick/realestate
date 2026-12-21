@@ -12,16 +12,17 @@ failures=defaultdict(int)
 def query(url,params):
     if failures[url]>=5 or time.monotonic()>deadline:return None
     key=urllib.parse.unquote(os.environ.get('MOLIT_KEY','').strip())
-    for attempt in range(2):
+    bus=url.endswith('getBusRoute')
+    for attempt in range(1 if bus else 2):
         try:
             req=urllib.request.Request(url+'?'+urllib.parse.urlencode(dict(params,serviceKey=key)),headers={'User-Agent':'Bodapick-Map/2'})
-            with urllib.request.build_opener(NoRedirect).open(req,timeout=8) as res:
+            with urllib.request.build_opener(NoRedirect).open(req,timeout=30 if bus else 10) as res:
                 data=json.loads(res.read(6000000))
                 return data
         except Exception as err:
-            if attempt or isinstance(err,urllib.error.HTTPError) and err.code in (401,403,429):
+            if bus or attempt or isinstance(err,urllib.error.HTTPError) and err.code in (401,403,429):
                 failures[url]+=1
-                if failures[url]==1:print('Source request',url.rsplit('/',1)[-1],type(err).__name__,getattr(err,'code',''),flush=True)
+                if failures[url]==1:print('Source request',url.rsplit('/',1)[-1],type(err).__name__,getattr(err,'code',''),type(getattr(err,'reason',None)).__name__,flush=True)
                 return None
             time.sleep(.6)
 def integer(v):
@@ -57,7 +58,7 @@ def homes(cache):
 def routes(cache):
     endpoint='https://apis.data.go.kr/1613000/BusRoute/getBusRoute'
     def fetch(code):
-        for lag in (7,30,90,180,360,1):
+        for lag in (30,7,90,180,360,1):
             day=(today-dt.timedelta(days=lag)).strftime('%Y%m%d')
             records=[]
             for page in range(1,12):
@@ -80,6 +81,13 @@ def routes(cache):
                 if clean:return code,[day,sorted(clean)]
         return code,None
     regions='11 26 27 28 29 30 31 36 41 43 44 46 47 48 50 51 52'.split()
+    with ThreadPoolExecutor(3) as pool:
+        probe=list(pool.map(lambda p: query(endpoint,dict(opr_ymd=p[0],ctpv_cd=p[1],dataType='JSON',pageNo=1,numOfRows=10)), [('20250801','29'),((today-dt.timedelta(days=30)).strftime('%Y%m%d'),'41'),((today-dt.timedelta(days=7)).strftime('%Y%m%d'),'11')]))
+    for idx,res in enumerate(probe):
+        if res:
+            response=res.get('response',res)
+            print('Bus sample',idx,'status',str((response.get('header') or {}).get('resultCode',''))[:5], 'count',integer((response.get('body') or {}).get('totalCount')),flush=True)
+    if not any(probe):return
     with ThreadPoolExecutor(4) as pool:fresh={k:v for k,v in pool.map(fetch,regions) if v}
     print('BusRoute regions',len(fresh),'routes',sum(len(v[1]) for v in fresh.values()),flush=True)
     if fresh:return dict(date=str(today),rows={**cache.get('rows',{}),**fresh})
