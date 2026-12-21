@@ -55,10 +55,10 @@ function renderDetail(){
   const idx=findIndex>=0?findIndex:meta.idx.findIndex(r=>r[0]===meta.places[a[0]][0]&&r[2]===1);
   const rec=meta.idx[idx],change=rec?delta(rec,4):null;
   const url='https://map.naver.com/p/search/'+encodeURIComponent(addr(a)+' '+a[3]);
-  let html='<section class="summary"><div class="row start"><div class="title"><h1>'+esc(a[3])+'</h1><a class="addr" href="'+url+'" target="_blank" rel="noopener">'+esc(addr(a))+' '+icon('ext',13)+'</a></div><button class="square '+(fav?'filled':'')+'" data-do="star" title="관심 단지" aria-label="관심 단지" aria-pressed="'+fav+'">'+icon('star',21)+'</button><button class="square" data-do="share" aria-label="단지 링크 복사" title="단지 링크 복사">'+icon('share',20)+'</button></div>';
-  html+='<div class="facts">'+(a[6]?a[6]+'년 준공':'준공연도 미상')+'<i></i>'+(a[9]===1?'단지 위치 추정':a[9]===2?'읍면동 중심 · 단지 좌표 미확인':'시군구 중심 · 단지 좌표 미확인')+'</div>';
+  let html=scopeBack()+'<section class="summary"><div class="row start"><div class="title"><h1>'+esc(a[3])+'</h1><a class="addr" href="'+url+'" target="_blank" rel="noopener">'+esc(addr(a))+' '+icon('ext',13)+'</a></div><button class="square '+(fav?'filled':'')+'" data-do="star" title="관심 단지" aria-label="관심 단지" aria-pressed="'+fav+'">'+icon('star',21)+'</button><button class="square" data-do="share" aria-label="단지 링크 복사" title="단지 링크 복사">'+icon('share',20)+'</button></div>';
+  html+='<div class="facts">'+(a[6]?a[6]+'년 준공':'준공연도 미상')+'<i></i>'+(a[9]===1?(atlas?.detail[a[2]]?.[0]||'단지 위치 추정'):a[9]===2?'읍면동 중심 · 단지 좌표 미확인':'시군구 중심 · 단지 좌표 미확인')+'</div>';
   if(rs.length)html+='<div class="row sizeLine"><span>전용면적</span>'+selectSize+'</div>';
-  html+='</section>'+panelBar();
+  html+=evidenceLink(a)+'</section>'+panelBar();
   if(state.panel==='research'){ $('#detail').innerHTML=html+researchPanel(a);setHash();return }
   if(state.panel==='estimate'&&!state.type){
     $('#detail').innerHTML=html+forecastPanel(a);
@@ -71,6 +71,7 @@ function renderDetail(){
     const diff=prior?Math.round((last[2]/prior[2]-1)*10000)/100:null;
     const compare=prior?'<button class="compare" data-do="comparison" title="동일 면적 직전 거래 보기">직전 동일 면적 대비 '+rate(diff)+'</button>':'';
     html+='<section class="pricing"><div class="row"><span class="muted">최근 '+kind()+' 실거래가</span><span class="asof">'+ymd(last[0])+' 계약</span></div><div class="value">'+money(last[2])+'<span> 원</span></div><div class="subval">전용 '+last[1]+'㎡ · '+last[3]+'층'+compare+'</div>';
+    html+=fairChange(last,prior,rs);
     html+='<div class="metrics"><div><small>'+state.period+'개월 거래량</small><strong>'+num(subset.length)+'건</strong></div><div><small>'+(state.size==null?'전체 면적':state.size+'㎡대')+' 중앙값</small><strong>'+(priceRows.length?money(median(priceRows))+'원':'—')+'</strong></div></div></section>';
     const periods=[[3,'3개월'],[6,'6개월'],[12,'1년']];if(!state.type)periods.push([36,'3년']);
     html+=feedLine(a)+quickInsight(a);

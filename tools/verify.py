@@ -5,11 +5,28 @@ from collections import defaultdict
 from statistics import median
 folder=Path(__file__).resolve().parents[1]/'site'/'data'
 def unpack(name):
-    assert re.fullmatch('catalog|stats|peers|stores|shops/[0-9]+-[0-9]+|context|[0-9]{5}',name)
+    assert re.fullmatch('catalog|stats|peers|stores|atlas|stops|history|linked|shops/[0-9]+-[0-9]+|context|[0-9]{5}',name)
     payload=(folder/(name+'.js')).read_text(encoding='utf-8').split("'")[-2]
     return json.loads(gzip.decompress(base64.b64decode(payload,validate=True)))
 d=unpack('catalog')
 stores=unpack('stores')
+def verify_atlas():
+    v=unpack('atlas')
+    assert v['period']==stores['period']==unpack('history')['after']
+    assert v['end']==d['months'][-1] and len(v['stations'])>300
+    assert set(v['facts'])=={a[2] for a in d['names'] if a[9]==1}
+    stops=unpack('stops')
+    assert len(stops)>100000 and len(v['residential'])>10000
+    for ids,bus,shops in v['facts'].values():
+        assert all(k in v['primary'] for k in ids)
+        if bus:
+            assert 0<=bus[0]<=1000 and v['busInfo'][str(bus[1])]==stops[bus[1]][:3]
+        assert len(shops)==15 and all(m is None or 0<=m<=1000 for m in shops)
+    linked=unpack('linked')
+    assert all(len(row['head'])==12 for row in linked['home']['rows'].values())
+    assert all(len(r)==4 for _,rows in linked['bus']['rows'].values() for r in rows)
+    print('Atlas',len(v['facts']),'buildings',len(v['residential']),'bus stops',len(stops))
+verify_atlas()
 observed=[0]*len(stores['types'])
 for tile,stamp in stores['tiles'].items():
     assert re.fullmatch('[0-9]+-[0-9]+',tile)

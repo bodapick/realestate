@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 85
     env:
-      REFRESH: ${{ github.event_name == 'schedule' || inputs.refresh || (github.event_name == 'push' && !github.event.created && vars.DAILY_REFRESH == 'true') }}
+      REFRESH: ${{ github.event_name == 'schedule' || inputs.refresh || (github.event_name == 'push' && !github.event.created && !contains(github.event.head_commit.message, '[verified-snapshot]') && vars.DAILY_REFRESH == 'true') }}
     steps:
       - uses: actions/checkout@v6
         with:

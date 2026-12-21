@@ -37,7 +37,7 @@ const storeIcon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="15" heigh
 const shopOrder=[7,0,8,1,2,3,4,5,6,14,10,11,12,13,9];
 function shopFail(){shops.error=true;shops.loading=false;drawShops()}
 async function loadStores(b){
- try{shops.index=await unpack(b);shops.loading=false;requestStores()}catch{shopFail()}
+ try{shops.index=await unpack(b);shops.loading=false;requestStores();loadScope()}catch{if(reach.active){reach.indexPending=false;reach.p.error=true;renderScope()}else shopFail()}
 }
 function loadStoreTile(key,bytes){
  const pending=shops.pending.get(key);if(!pending)return;
@@ -89,6 +89,7 @@ function centerShop(){
  map.setView(map.unproject(focus,z),z,{animate:false});drawMarkers()
 }
 function showCommerce(){
+ pauseScope();
  closePop();layerMode='';shops.active=true;shops.category=-1;shops.meal=-1;shops.anchor=chosen.id;requestStores();
  centerShop()
 }
@@ -133,7 +134,7 @@ function drawShops(){
  if(!map||!chosen)return;
  if(shops.layer)shops.layer.clearLayers();
  const panel=$('#commerce');panel.classList.toggle('expanded',shops.active);$('#canvas').classList.toggle('shopFocus',shops.active);
- if(!shops.active){panel.innerHTML='<button class="shopTrigger" data-do="shopMap" title="단지 주변 상권">'+storeIcon(7)+' 상권</button>';return}
+ if(!shops.active){panel.innerHTML=scopeButtons()+'<button class="shopTrigger" data-do="shopMap" title="단지 주변 상권">'+storeIcon(7)+' 상권</button>';return}
  if(!shops.layer)shops.layer=L.layerGroup().addTo(map);
  const close='<button class="shopClose" data-do="endShop" aria-label="상권 닫기">'+icon('x',17)+'</button>';
  if(!shops.data){panel.innerHTML='<div class="shopStrip">'+(shops.error?'<button data-do="shopMap">상권 자료 다시 받기</button>':'주변 가게를 찾는 중…')+close+'</div>';return}

@@ -22,7 +22,7 @@ function statsReady(){
       for(const r of stats.rank)byBand[r[0]][r[1]].set(r[2],r)
     }
   }
-  if(state.tab==='map'&&records){renderDetail();drawMarkers()}
+  if(state.tab==='map'&&records){renderDetail();drawMarkers()}if(reach.active)renderScope();checkPins()
   if(state.tab==='future'||state.tab==='rank')renderRank();if(state.tab==='value')renderValue()
 }
 const missingStats=()=>'<p class="blank">'+(statsFailed?'분석 자료를 읽지 못했습니다. 새로고침하거나 파일 구성을 확인해 주세요.':'전국 단지의 순위와 전망을 준비하고 있습니다.')+'</p>';
@@ -88,7 +88,7 @@ function quickInsight(a){
   const r=activeRow(a);
   if(!r?.[7])return '';
   const f=scenario(r,state.horizon);
-  if(f)return '<button class="previewF" data-do="estimate"><span>'+icon('chart',16)+' '+bandName(r[2])+' · '+periodsF[state.horizon]+' 예상</span><strong>'+pretty(f.mid)+'</strong>'+rate(f.change)+icon('next',14)+'</button>';
+  if(f)return '<button class="previewF" data-do="estimate"><span>'+icon('chart',16)+' '+bandName(r[2])+' · '+periodsF[state.horizon]+' 예상<small>기준 '+short(r[7][1])+' 대비</small></span><strong>'+pretty(f.mid)+'</strong>'+rate(f.change)+icon('next',14)+'</button>';
   const v=getRow(a.id,r[2],1-state.type);
   if(v?.[7]?.[0]>=3&&r[7][0]>=3){
     const ratio=100*(state.type?r[7][1]/v[7][1]:v[7][1]/r[7][1]);
@@ -119,6 +119,9 @@ function forecastPanel(a){
   if(rent&&rent[0]>=3)body+='<div>동일 면적대 전세가율 · 6개월 <b>'+(100*rent[1]/r[7][1]).toFixed(1)+'%</b></div><div>매매·전세 중앙값 차이 <b>'+(r[7][1]<rent[1]?'-':'')+money(Math.abs(r[7][1]-rent[1]))+'원</b></div>';
   body+='<button class="primary" data-do="localFuture">같은 지역 전망 순위 '+icon('next',14)+'</button></section>';
   body+='<section class="stress"><h2>다른 가정으로 계산해 보기</h2><label>연간 가격 변동률 <output id="stressVal">0%</output></label><input id="stressSlider" type="range" aria-label="직접 가정하는 연간 가격 변동률" min="-15" max="15" value="0" step="0.5" data-base="'+r[7][1]+'"><div class="range"><span>−15%</span><span>0%</span><span>+15%</span></div><div class="trial" id="trial">'+manualScenario(r[7][1],0)+'</div><p class="hint">기준 가격에 직접 정한 연간 변동률을 복리로 적용합니다. 위의 전망과 순위에는 영향을 주지 않습니다.</p></section>';
+  const last=records?.[0]?.find(t=>area(t[1])===r[2]),g=locationGrade(a);
+  if(last)body+='<section class="signals"><h2>최근 거래와 전망 기준 비교</h2>'+kv(ymd(last[0])+' · '+last[3]+'층',money(last[2]))+kv('6개월 중앙값과 차이',rate((last[2]/r[7][1]-1)*100))+'<p class="hint">최근 한 건은 층과 개별 조건에 따라 달라집니다. 전망의 출발점은 완료월까지 6개월의 거래 중앙값입니다.</p></section>';
+  if(g)body+='<section class="signals"><h2>입지와 미래 가치</h2>'+kv('공통 입지 · 자료 '+g.available+'/90',pts(g.total))+'<p class="hint">교통·통학·상권·의료 등은 미래 가치 점수에 반영합니다. 입지 점수를 가격 상승률로 환산하지 않습니다.</p><div class="rFlex"><button data-do="grade">입지 근거</button><button data-do="research">미래 가치 비교</button></div></section>';
   return body+'<footer>과거 관측자료를 바탕으로 만든 참고용 시나리오입니다. 금리, 공급 계획, 정비사업과 개별 매물 상태는 포함하지 않습니다. <button data-do="method">기간별 오차 확인</button></footer>'
 }
 function manualScenario(base,v){

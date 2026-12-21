@@ -15,6 +15,12 @@ function addStreetLayer(map) {
     if(cache.size>42)cache.delete(cache.keys().next().value);
     cache.set(url,request);return request;
   }
+  map.localRoads=async (x,y)=>{
+    const tmpl=await catalog;
+    if(!tmpl)throw Error('No tile service');
+    const layers=await vector(tmpl.replace('{x}',x).replace('{y}',y).replace('{z}',14));
+    return layers.transportation
+  };
   const Street=L.GridLayer.extend({
     createTile(coord,done){
       const tile=L.DomUtil.create('canvas','leaflet-tile');

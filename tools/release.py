@@ -19,6 +19,8 @@ def build(src, out):
     page = index.read_text('utf-8')
     page = re.sub(r'((?:src|href)=")([\w./-]+\.(?:css|js|svg))"',
                   lambda m: m[1]+m[2]+'?v='+version(m[2])+'"', page)
+    shards['history'] = version('data/history.js')
+    shards['stops'] = version('data/stops.js')
     shards['stores'] = version('data/stores.js')
     header = '<script>window.bodaVersions='+json.dumps(shards, separators=(',',':'))+'</script>'
     page = page.replace('</head>',header+'\n</head>')

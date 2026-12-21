@@ -15,6 +15,8 @@ def include_script(m):
         loader="const s=document.createElement('script');s.src=dataFile(code);"
         assert loader in js
         js=js.replace(loader,"if(typeof shardData!=='undefined'){loadArea(code,shardData[code]);return promise}\n  "+loader)
+        sidecars={k:(source/'data'/(k+'.js')).read_text('utf-8') for k in ('history','stops','stores')}
+        js="const sidecars="+json.dumps(sidecars,separators=(',',':'))+";\n"+js.replace('function dataFile(code){','function dataFile(code){if(sidecars[code])return URL.createObjectURL(new Blob([sidecars[code]],{type:"text/javascript"}));')
     if file=='commerce.js':
         js="const storesPacked='"+(source/'data'/'stores.js').read_text('utf-8').split("'")[-2]+"';\n"+js
         tiles={p.stem:p.read_text('utf-8').split("'")[-2] for p in sorted((source/'data'/'shops').glob('*.js'))}

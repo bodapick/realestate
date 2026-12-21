@@ -68,6 +68,7 @@ def refresh(folder):
     publish(folder,reused)
     subprocess.run([sys.executable,str(SCRIPT/'prepare.py'),str(source),str(weekly)],check=True)
     subprocess.run([sys.executable,str(SCRIPT/'insights.py'),str(weekly)],check=True)
+    subprocess.run([sys.executable,str(SCRIPT/'atlas.py'),str(raw)],check=True)
     # The SEMAS quarterly snapshot is versioned separately from daily real estate data.
     for script,args in [('value',[]),('context',[raw,CACHE]),('current',[day])]:
         subprocess.run([sys.executable,str(SCRIPT/(script+'.py')),*map(str,args)],check=True)

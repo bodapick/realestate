@@ -85,7 +85,7 @@ async function initCatalog(encoded){
     if(q.has('value'))setTab('value');
     if(q.has('market'))setTab('market');
     if(q.has('rank')||q.has('future'))setTab(q.has('future')?'future':'rank');
-    statsReady();
+    statsReady();initExplorer(q);
   }catch(e){console.error(e);$('#loading').hidden=false;$('#loading').textContent='자료를 열 수 없습니다. 최신 Chrome, Edge, Safari로 다시 열어 주세요.'}
 }
 function setHash(){
@@ -120,7 +120,7 @@ function center(){
 }
 async function selectApt(a,initial=false,keepFilters=false,band=null,panel='actual'){
   if(!a)return;
-  if(!initial)shops.active=false;
+  if(!initial){shops.active=false;pauseScope()}
   const token=++version;chosen=a;records=null;
   $('#query').value='';$('#clear').hidden=true;hideResults();
   if(!initial){state.size=band;if(!keepFilters)state.budget=state.age=state.area=0}
@@ -158,7 +158,7 @@ function filtered(a){
 }
 function drawMarkers(){
   if(!map||!chosen||!map.getZoom()||state.tab!=='map')return;
-  marks.clearLayers();drawContext();drawShops();
+  marks.clearLayers();drawContext();drawShops();if(reach.active){paintScope();return}
   const zoom=map.getZoom(),bounds=map.getBounds(),size=map.getSize(),used=[];
   const vol=state.metric==='vol',predict=state.metric==='forecast';
   const dot=(p,html,cls,tip,act,house=false)=>{
@@ -234,18 +234,18 @@ function showResults(){
   match.sort((a,b)=>(b.titleKey===q?1:0)-(a.titleKey===q?1:0)||volume(b)-volume(a));
   let html='<div class="listTitle">'+(q?'단지 '+num(match.length)+'곳 · '+kind()+' 거래량순':'최근 12개월 '+kind()+' 거래가 많은 단지')+'</div>';
   if(!q)html+='<div class="suggest">'+['병점역아이파크캐슬','잠실엘스','만세구','헬리오시티','해운대구'].map(x=>'<button data-q="'+x+'">'+x+'</button>').join('')+'</div>';
-  panel.innerHTML=html+match.slice(0,80).map(a=>aptButton(a)).join('')+(!match.length?'<p class="blank">일치하는 단지가 없습니다.<br>동 이름이나 단지명 일부로 검색해 보세요.</p>':match.length>80?'<p class="blank">상위 80곳입니다. 지역을 함께 입력해 보세요.</p>':'');
+  panel.innerHTML=placeResults(val)+html+match.slice(0,80).map(a=>aptButton(a)).join('')+(!match.length?'<p class="blank">일치하는 단지가 없습니다.<br>동 이름이나 단지명 일부로 검색해 보세요.</p>':match.length>80?'<p class="blank">상위 80곳입니다. 지역을 함께 입력해 보세요.</p>':'');
   panel.hidden=false;panel.scrollTop=0;searchIndex=-1
 }
 $('#query').oninput=showResults;$('#query').onfocus=showResults;
 $('#query').onkeydown=e=>{
   if(e.key==='Escape'){hideResults();$('#query').blur();return}
-  const list=$$('#results [data-apt]');
+  const list=$$('#results [data-rplace],#results [data-apt]');
   if(e.key.startsWith('Arrow')&&['ArrowUp','ArrowDown'].includes(e.key)&&list.length){
     e.preventDefault();searchIndex=Math.max(0,Math.min(list.length-1,searchIndex+(e.key==='ArrowUp'?-1:1)));
     list.forEach((b,i)=>b.classList.toggle('highlight',i===searchIndex));list[searchIndex].scrollIntoView({block:'nearest'})
   }
 };
-$('#finder').onsubmit=e=>{e.preventDefault();$('#query').blur();$$('#results [data-apt]')[Math.max(0,searchIndex)]?.click()};
+$('#finder').onsubmit=e=>{e.preventDefault();$('#query').blur();$$('#results [data-rplace],#results [data-apt]')[Math.max(0,searchIndex)]?.click()};
 document.addEventListener('keydown',e=>{if(e.key==='/'&&state.tab==='map'&&!$('#popup').open&&e.target.tagName!=='INPUT'){e.preventDefault();$('#query').focus()}});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#searchbox'))hideResults()});
