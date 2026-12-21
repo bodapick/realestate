@@ -1,7 +1,7 @@
 """Public data integrations. Build-time only. Never print request URLs, response bodies or service keys."""
 import os, json, datetime as dt, urllib.request,urllib.parse,urllib.error,re,time,sys
 from pathlib import Path
-from current import write
+from current import read,write
 from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
 KST=dt.timezone(dt.timedelta(hours=9))
@@ -16,7 +16,7 @@ def query(url,params):
     for attempt in range(1 if bus else 2):
         try:
             req=urllib.request.Request(url+'?'+urllib.parse.urlencode(dict(params,serviceKey=key)),headers={'User-Agent':'Bodapick-Map/2'})
-            with urllib.request.build_opener(NoRedirect).open(req,timeout=30 if bus else 10) as res:
+            with urllib.request.build_opener(NoRedirect).open(req,timeout=15 if bus else 10) as res:
                 data=json.loads(res.read(6000000))
                 return data
         except Exception as err:
@@ -77,13 +77,14 @@ def bus_fields(raw):
 def routes(cache):
     endpoint='https://apis.data.go.kr/1613000/BusRoute/getBusRoute'
     def fetch(code):
-        for lag in (30,7,90,180,360,1):
+        for lag in (7,30,90,180,360,1):
             day=(today-dt.timedelta(days=lag)).strftime('%Y%m%d')
             records=[]
             for page in range(1,29):
                 raw=query(endpoint,dict(opr_ymd=day,ctpv_cd=code,dataType='JSON',pageNo=page,numOfRows=150))
                 if not raw:return code,None
-                data,total,_,_=bus_fields(raw)
+                data,total,status,fields=bus_fields(raw)
+                if code=='41' and page==1:print('Regional response',day,len(data),total,status,fields,flush=True)
                 if not data:break
                 if page>1 and records[:len(data)]==data:return code,None
                 records+=data
@@ -91,21 +92,30 @@ def routes(cache):
             if records and len(records)>=total:
                 return code,[day,sorted(set(records))]
         return code,None
-    regions='11 26 27 28 29 30 31 36 41 43 44 46 47 48 50 51 52'.split()
+    regions='41 11 29 26 27 28 30 31 36 43 44 46 47 48 50 51 52'.split()
     with ThreadPoolExecutor(3) as pool:
         probe=list(pool.map(lambda p: query(endpoint,dict(opr_ymd=p[0],ctpv_cd=p[1],dataType='JSON',pageNo=1,numOfRows=10)), [('20250801','29'),((today-dt.timedelta(days=30)).strftime('%Y%m%d'),'41'),((today-dt.timedelta(days=7)).strftime('%Y%m%d'),'11')]))
     for idx,res in enumerate(probe):
         if res:
             vals,total,status,names=bus_fields(res)
             print('Bus sample',idx,'status',status,'count',total,'records',len(vals),'fields',names,flush=True)
-    if not any(probe):return
+    if not any(probe):
+        time.sleep(2)
+        res=query(endpoint,dict(pageNo=1,numOfRows=10,opr_ymd='20250801',ctpv_cd='29',dataType='JSON'))
+        if not res:return
+        vals,total,status,names=bus_fields(res)
+        print('Bus sample retry',status,total,len(vals),names,flush=True)
     with ThreadPoolExecutor(4) as pool:fresh={k:v for k,v in pool.map(fetch,regions) if v}
     print('BusRoute regions',len(fresh),'routes',sum(len(v[1]) for v in fresh.values()),flush=True)
-    if fresh:return dict(date=str(today),rows={**cache.get('rows',{}),**fresh})
+    if fresh:
+        rows=dict(cache.get('rows',{}))
+        for region,entry in fresh.items():
+            if region not in rows or entry[0]>=rows[region][0]:rows[region]=entry
+        return dict(date=str(today),rows=rows)
 def run():
     p=Path('.public-inputs/linked.json')
     p.parent.mkdir(exist_ok=True)
-    old=json.loads(p.read_text('utf8')) if p.exists() else {}
+    old=json.loads(p.read_text('utf8')) if p.exists() else read('linked')
     result={}
     global deadline
     for key,fn in [('bus',routes),('home',homes)]:
