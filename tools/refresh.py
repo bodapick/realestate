@@ -49,13 +49,16 @@ def refresh(folder):
     update('weekly',lambda: weekly_data(folder),reused)
     weekly=current('weekly')
     raw=source
+    day=None
     if os.environ.get('MOLIT_KEY','').strip():
-        day='api'
-        from molit import supplement
+        from molit import supplement,MolitUnavailable
         enriched=folder/'official.zip'
-        supplement(source,enriched)
-        source=enriched
-    else:
+        try:
+            supplement(source,enriched,include_current=True)
+            source=day=enriched
+        except MolitUnavailable as exc:
+            print(f'::warning::{exc}. Using public transaction sources for this run.',flush=True)
+    if day is None:
         daily='gerald0704/apt-data'
         revision=get('https://api.github.com/repos/'+daily+'/commits/main')['sha']
         if not re.fullmatch('[0-9a-f]{40}',revision):raise ValueError('Unknown provisional data revision')
@@ -65,7 +68,8 @@ def refresh(folder):
     publish(folder,reused)
     subprocess.run([sys.executable,str(SCRIPT/'prepare.py'),str(source),str(weekly)],check=True)
     subprocess.run([sys.executable,str(SCRIPT/'insights.py'),str(weekly)],check=True)
-    for script,args in [('value',[]),('shops',[raw]),('context',[raw,CACHE]),('current',[day])]:
+    # The SEMAS quarterly snapshot is versioned separately from daily real estate data.
+    for script,args in [('value',[]),('context',[raw,CACHE]),('current',[day])]:
         subprocess.run([sys.executable,str(SCRIPT/(script+'.py')),*map(str,args)],check=True)
     note_reuse(reused)
     subprocess.run([sys.executable,str(SCRIPT/'verify.py')],check=True)

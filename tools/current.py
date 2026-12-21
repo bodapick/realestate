@@ -10,10 +10,11 @@ def write(n,fn,d):
     (DATA/(n+'.js')).write_text(fn+"('"+enc+"');\n",encoding='utf8')
 def clean(t):
     return re.sub(r'[^가-힣a-z0-9]','',str(t).lower())
-def official_rows(code,month):
+def official_rows(code,month,archive=None):
     from molit import pull
     for t,k in enumerate(['molit','rent']):
-        raw,_=pull(k,code,month)
+        if archive is None:raw,_=pull(k,code,month)
+        else:raw=archive.read(archive.namelist()[0]+f'input/{k}/{code}_{month}.csv')
         for r in csv.DictReader(io.StringIO(raw.decode())):
             if t and int(r['monthlyRent'].replace(',','')):continue
             if not t and (r['cdealType'] or r['cdealDay']):continue
@@ -24,7 +25,8 @@ def run(file):
     old=d['months'][-1]
     m=int(old[4:])%12+1
     start=f'{int(old[:4])+int(m==1)}{m:02d}'
-    key=file=='api'
+    archive=zipfile.ZipFile(file) if Path(file).name=='official.zip' else None
+    key=file=='api' or archive is not None
     if key:
         now=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime('%Y-%m-%d %H:%M')
         origin='국토부 API'
@@ -65,6 +67,9 @@ def run(file):
     def rows_by_code():
         if not key:
             for code in d['places']:yield code,public_rows(code)
+            return
+        if archive is not None:
+            for code in d['places']:yield code,official_rows(code,end,archive)
             return
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=5) as pool:

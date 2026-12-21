@@ -1,17 +1,28 @@
 """Verify the catalog, region file pointers and all price, area and count summaries."""
 from pathlib import Path
-import gzip, json, base64, datetime, re, math
+import gzip, json, base64, datetime, re, math, hashlib
 from collections import defaultdict
 from statistics import median
 folder=Path(__file__).resolve().parents[1]/'site'/'data'
 def unpack(name):
-    assert re.fullmatch('catalog|stats|peers|stores|context|[0-9]{5}',name)
+    assert re.fullmatch('catalog|stats|peers|stores|shops/[0-9]+-[0-9]+|context|[0-9]{5}',name)
     payload=(folder/(name+'.js')).read_text(encoding='utf-8').split("'")[-2]
     return json.loads(gzip.decompress(base64.b64decode(payload,validate=True)))
 d=unpack('catalog')
 stores=unpack('stores')
-assert stores['count']==sum(len(rows) for rows in stores['cells'].values())>150000
-assert all(0<=dy<2000 and 0<=dx<2000 and 0<=kind<7 and name for rows in stores['cells'].values() for dy,dx,kind,name in rows)
+observed=[0]*len(stores['types'])
+for tile,stamp in stores['tiles'].items():
+    assert re.fullmatch('[0-9]+-[0-9]+',tile)
+    assert hashlib.sha256((folder/'shops'/(tile+'.js')).read_bytes()).hexdigest()[:16]==stamp
+    for cell,rows in unpack('shops/'+tile).items():
+        iy,ix=map(int,cell.split('/'))
+        assert tile==f'{iy//20}-{ix//20}'
+        for dy,dx,kind,name,meal,label,addr in rows:
+            assert 0<=dy<2000 and 0<=dx<2000 and 0<=kind<len(observed) and name
+            assert 0<=label<len(stores['labels']) and isinstance(addr,str)
+            assert (0<=meal<len(stores['meals'])) if kind==7 else meal==-1
+            observed[kind]+=1
+assert stores['counts']==observed and stores['count']==sum(observed)>1000000 and observed[7]>300000
 print('Store records',stores['count'])
 del stores
 stats=unpack('stats')

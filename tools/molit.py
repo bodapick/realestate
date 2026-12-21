@@ -3,7 +3,7 @@ Only reads the secret from the process environment. Raw credentials and URLs
 are not logged. Any API or schema failure aborts before the pages deploy step.
 """
 import os, re, csv, io, json, urllib.parse, urllib.request, time, datetime
-import http.client, threading
+import http.client, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from zipfile import ZipFile, ZIP_DEFLATED
 from xml.etree import ElementTree as ET
@@ -30,33 +30,38 @@ def parse(raw,table,month):
         items.append([row[k] for k in names])
     if total<0 or (total>0 and not items):raise ValueError('Missing response records')
     return total,items
-_local=threading.local()
+class MolitUnavailable(RuntimeError):
+    pass
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
 def request_page(path,table,code,month,page):
-    # One HTTPS connection per worker. Never print the query, raw response, or key.
-    for attempt in range(3):
-        status='transport failure'
+    # Use the runner's default HTTPS configuration. Never log a query or raw body.
+    for attempt in range(4):
+        status='connection'
         try:
-            if getattr(_local,'conn',None) is None:
-                _local.conn=http.client.HTTPSConnection('apis.data.go.kr',timeout=30)
-            _local.conn.request('GET',path,headers={'Accept':'application/xml','User-Agent':'Boda-Data-Refresh/1.0'})
-            response=_local.conn.getresponse()
-            raw=response.read(12_000_000)
-            status=f'HTTP {response.status}'
-            if response.status==200:
-                status='invalid XML or API response'
-                error=re.search(rb'<(?:resultCode|returnReasonCode)>([0-9]{1,4})<',raw[:3000])
-                if error and int(error[1]):status='service code '+error[1].decode()
-                result=parse(raw,table,month)
-                time.sleep(.20)
-                return result
-        except (OSError,ValueError,TypeError,http.client.HTTPException,ET.ParseError):
+            req=urllib.request.Request('https://apis.data.go.kr'+path,headers={'User-Agent':'Boda-Data-Refresh/1.0'})
+            with urllib.request.build_opener(NoRedirect).open(req,timeout=16) as response:
+                raw=response.read(12000000)
+            status='invalid XML or API response'
+            error=re.search(rb'<(?:resultCode|returnReasonCode)>([0-9]{1,4})<',raw[:3000])
+            if error and int(error[1]):status='service code '+error[1].decode()
+            result=parse(raw,table,month)
+            time.sleep(.15)
+            return result
+        except urllib.error.HTTPError as e:
+            status=f'HTTP {e.code}'
+        except urllib.error.URLError as e:
+            status=type(e.reason).__name__
+        except (OSError,http.client.HTTPException) as e:
+            status=type(e).__name__
+        except (ValueError,TypeError,ET.ParseError):
             pass
-        if getattr(_local,'conn',None):
-            _local.conn.close()
-            _local.conn=None
         if status in ('HTTP 401','HTTP 403','HTTP 404','HTTP 429','service code 22','service code 30'):break
-        if attempt<2:time.sleep(2**(attempt+1))
-    raise RuntimeError(f'MOLIT {table} {code} {month} page {page}: {status}') from None
+        if attempt<3:time.sleep(2**(attempt+1))
+    raise MolitUnavailable(f'MOLIT {table} {code} {month} page {page}: {status}') from None
 def pull(table,code,month):
     api,fields=TABLES[table]
     key=urllib.parse.unquote(os.environ['MOLIT_KEY'].strip())
@@ -70,7 +75,7 @@ def pull(table,code,month):
     file=io.StringIO()
     w=csv.writer(file);w.writerow(fields.split());w.writerows(result)
     return file.getvalue().encode(),len(result)
-def supplement(source,target):
+def supplement(source,target,include_current=False):
     today=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()
     months=month_list(today)
     with ZipFile(source) as mirror,ZipFile(target,'w',compression=ZIP_DEFLATED) as dest:
@@ -93,7 +98,7 @@ def supplement(source,target):
         print('MOLIT checked both services',codes[0],months[-1],flush=True)
         with ThreadPoolExecutor(max_workers=5) as pool:
             for table in TABLES:
-                for month in months[-3:]:
+                for month in months[-3:]+([today.strftime('%Y%m')] if include_current else []):
                     count=0
                     def fetch(code):
                         if code==codes[0] and month==months[-1]:return probes[table]
@@ -101,7 +106,7 @@ def supplement(source,target):
                     for code,(buf,n) in zip(codes,pool.map(fetch,codes)):
                         dest.writestr(f'{base}input/{table}/{code}_{month}.csv',buf)
                         count+=n
-                    if count<1000:raise ValueError('Suspicious national coverage. Review data.')
+                    if month in months and count<1000:raise ValueError('Suspicious national coverage. Review data.')
                     print('MOLIT',table,month,count,flush=True)
         core['meta'].update(months=months,built=str(today),official=months[-3:])
         dest.writestr(base+'docs/data/core.json',json.dumps(core,ensure_ascii=False))

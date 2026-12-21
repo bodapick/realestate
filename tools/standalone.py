@@ -17,6 +17,8 @@ def include_script(m):
         js=js.replace(loader,"if(typeof shardData!=='undefined'){loadArea(code,shardData[code]);return promise}\n  "+loader)
     if file=='commerce.js':
         js="const storesPacked='"+(source/'data'/'stores.js').read_text('utf-8').split("'")[-2]+"';\n"+js
+        tiles={p.stem:p.read_text('utf-8').split("'")[-2] for p in sorted((source/'data'/'shops').glob('*.js'))}
+        js='const storesEmbedded='+json.dumps(tiles,separators=(',',':'))+';\n'+js
     if file=='data/catalog.js':
         payload={p.stem:p.read_text('utf-8').split("'")[-2] for p in sorted((source/'data').glob('?????.js')) if p.stem.isdigit()}
         js='const shardData='+json.dumps(payload,separators=(',',':'))+';\n'+js
