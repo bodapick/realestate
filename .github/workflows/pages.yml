@@ -1,0 +1,53 @@
+name: Boda Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: '공개 자료를 다시 받아 검증한 뒤 게시'
+        type: boolean
+        default: true
+  schedule:
+    - cron: "37 22 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: boda-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event_name != 'schedule' || vars.DAILY_REFRESH != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Update public data
+        if: github.event_name == 'schedule' || inputs.refresh
+        env:
+          MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
+        run: |
+          python -m pip install openpyxl==3.1.5
+          python tools/refresh.py
+      - name: Validate
+        run: python tools/verify.py
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

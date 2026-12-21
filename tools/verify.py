@@ -1,0 +1,117 @@
+"""Verify the catalog, region file pointers and all price, area and count summaries."""
+from pathlib import Path
+import gzip, json, base64, datetime, re, math
+from collections import defaultdict
+from statistics import median
+folder=Path(__file__).resolve().parents[1]/'site'/'data'
+def unpack(name):
+    assert re.fullmatch('catalog|stats|peers|stores|context|[0-9]{5}',name)
+    payload=(folder/(name+'.js')).read_text(encoding='utf-8').split("'")[-2]
+    return json.loads(gzip.decompress(base64.b64decode(payload,validate=True)))
+d=unpack('catalog')
+stores=unpack('stores')
+assert stores['count']==sum(len(rows) for rows in stores['cells'].values())>150000
+assert all(0<=dy<2000 and 0<=dx<2000 and 0<=kind<7 and name for rows in stores['cells'].values() for dy,dx,kind,name in rows)
+print('Store records',stores['count'])
+del stores
+stats=unpack('stats')
+peers=unpack('peers');context=unpack('context')
+assert context['end']==peers['end']==stats['end']
+assert context['places'].keys()==d['places'].keys()
+assert all(d['names'][int(i)][9]==1 and len(items)==5 for i,items in context['nearby'].items())
+assert peers['count']==sum(len(v) for v in peers['peers'].values())
+for i,areas in peers['peers'].items():
+    a=d['names'][int(i)]
+    for band,(own,mid,past,mad,delta,stable,picks) in areas.items():
+        assert 3<=len(picks)<=8 and own[0]>=3 and own[1]>0
+        assert abs(mid-median(v[3] for v in picks))<.002
+        assert abs((own[1]/mid/(1+(past or 0)/20000)-1)*10000-delta)<4
+        assert not stable or (past is not None and mad<=1500 and own[0]>=5 and len(picks)>=4)
+        for j,meters,n,unit,floor in picks:
+            b=d['names'][j]
+            assert j!=int(i) and b[0]==a[0] and abs(a[6]-b[6])<=8 and 60<=meters<=4000 and n>=3
+feed=d.get('feed')
+if feed:
+    assert feed['months'][0]>d['months'][-1] and feed['months'][-1]==feed['asof'][:7].replace('-','')
+    assert feed['count']==[sum(len(g[t]) for g in feed['data'].values()) for t in [0,1]]
+    for i,groups in feed['data'].items():
+        assert int(i)<len(d['names']) and len(groups)==2
+        for group in groups:
+            assert group==sorted(group,key=lambda x:-x[0])
+            for day,ar,p,*_ in group:
+                assert str(day//100) in feed['months'] and p>0 and ar>0
+                assert datetime.datetime.strptime(str(day),'%Y%m%d').date()<=datetime.date.fromisoformat(feed['asof'][:10])
+    print('Feed',feed['asof'],feed['count'])
+print('Peer bands',peers['count'],'proximity',len(context['nearby']))
+assert d['months'][-1]==stats['end'] and stats['sites']==len(stats['pred'])
+assert stats['count']==sum(len(bands) for bands in stats['pred'].values())
+assert set(stats['features'])==set(d['places'])
+for horizon,series in stats['eval'].items():
+    assert len(series['cuts'])=={6:9,12:7,24:3}[int(horizon)]
+    assert all(math.isfinite(v) and v>=0 for v in series['all'])
+    assert sum(v[0] for v in series['cuts'].values())==series['all'][0]
+    top,observed,over,_=series['top84']
+    assert 0<=over<=observed<=top and observed>0
+ranked={(r[0],r[1],r[2]):r for r in stats['rank']}
+assert len(ranked)==len(stats['rank'])
+assert len(d['places'])>=250
+assert len(d['names'])==len(set(a[2] for a in d['names']))
+assert [r[1] for r in d['idx'][:3]]==['전국','수도권','지방']
+assert len(d['dates'])==53
+for r in d['idx']:
+    assert all(len(s)==53 and s[-1] and s[-1]>0 for s in r[3:])
+assert len({(r[0],r[1]) for r in d['idx']})==len(d['idx'])
+assert all(datetime.date.fromisoformat(ds) for ds in d['dates'])
+sales,rents=0,0
+last=None
+dates={int(m) for m in d['months']}
+tested=0
+for i,a in enumerate(d['names']):
+    if a[0]!=last:
+        last=a[0]
+        rows=unpack(last)
+    assert a[9] in (0,1,2) and 32<a[7]<39 and 124<a[8]<132, a
+    for t,items in enumerate(rows[a[1]]):
+        if feed and a[0] not in feed['skipped']:
+            expiry=feed['expired'].get(str(i),[{},{}])[t]
+            newer=feed['data'].get(str(i),[[],[]])[t]
+            total=sum(x[0]//100>=int(d['months'][-12+len(feed['months'])]) for x in items)+len(newer)
+            assert total==(a[10+t][3] if a[10+t] else 0)+len(newer)-sum(expiry.values())
+        if t:rents+=len(items)
+        else:sales+=len(items)
+        if not items:
+            assert a[10+t] is None
+            continue
+        assert items[0][:3]==a[t+10][:3],a
+        assert sum(1 for r in items if r[0]//100>=int(d['months'][-12]))==a[t+10][3]
+        prev=99999999
+        for row in items:
+            assert row[0]<=prev and row[1]>0 and row[2]>0 and row[0]//100 in dates and 1<=row[0]%100<=31,row
+            prev=row[0]
+        groups=defaultdict(list)
+        for row in items:
+            if row[0]//100<int(d['months'][-12]):break
+            groups[-1].append(row)
+            groups[math.floor(row[1])].append(row)
+        for b,g in groups.items():
+            checked=ranked.pop((i,t,b))
+            assert checked[3:6]==g[0][:3]
+            for slot,months in enumerate((3,6,12),6):
+                window=[x for x in g if x[0]//100>=int(d['months'][-months])]
+                if not window:
+                    assert checked[slot] is None
+                else:
+                    prices=[x[2] for x in window]
+                    assert checked[slot][:4]==[len(window),median(prices),max(prices),round(median(x[2]*3.3/x[1] for x in window))]
+            if t==0 and b>=0:
+                count6=checked[7][0] if checked[7] else 0
+                count3=checked[6][0] if checked[6] else 0
+                pred=stats['pred'].get(str(i),{}).get(str(b))
+                assert bool(pred)==(0<count3<count6 and count6>=3)
+                if pred:
+                    assert pred[1]==min(count3,count6-count3) and all(abs(f)<3000 for f in pred[2:])
+                    tested+=1
+assert not ranked and tested==stats['count']
+print('OK',len(stats['rank']),'rank series',tested,'scenario bands')
+assert [sales,rents]==[d['totals']['molit'],d['totals']['rent']]
+print('OK',d['built'],len(d['names']),'complexes',sales,'sales',rents,'leases',d['dates'][-1],len(d['idx']),'index series')

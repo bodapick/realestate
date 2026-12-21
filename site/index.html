@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>보다 · 아파트 실거래 지도와 가격 전망</title>
+<link rel="icon" href="assets/boda.svg" type="image/svg+xml">
+<meta name="description" content="아파트를 검색해 면적별 매매·전세 실거래가와 거래량을 보고, 전국 아파트 가격지수의 변화를 비교하세요.">
+<link rel="stylesheet" href="assets/leaflet.css">
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="boda.css">
+<link rel="stylesheet" href="value.css">
+<link rel="stylesheet" href="commerce.css">
+</head>
+<body>
+<header>
+  <button class="logo" data-do="services" aria-label="보다 서비스 목록"><img src="assets/boda.svg" alt="" width="41" height="41">보다</button>
+  <button class="service" data-do="services"><span id="svc">부동산</span><i data-i="down"></i></button>
+  <nav id="nav"><button data-do="map" class="active">아파트 지도</button><button data-do="market">전국 등락률</button><button data-do="rank">가격 순위</button><button data-do="future">전망 순위</button><button data-do="value">가치 분석</button><button data-do="toolkit">도구</button></nav>
+  <div class="actions"><button data-do="versus" aria-label="단지 비교"><i data-i="chart"></i>비교<b id="compCount"></b></button><button data-do="saved" id="saved" aria-label="관심 단지"><i data-i="star"></i><span>관심 단지</span><b id="count"></b></button><button data-do="info" title="데이터 안내" aria-label="데이터 안내"><i data-i="info"></i></button></div>
+</header>
+<main id="estate" hidden>
+<section id="workspace">
+  <aside id="aside">
+    <div id="searchbox">
+      <form id="finder" role="search"><i data-i="search"></i><input type="search" id="query" placeholder="전국 아파트명, 지역 검색" aria-label="전국 아파트명, 지역 검색" autocomplete="off" maxlength="80"><button id="clear" type="button" data-do="clear" aria-label="검색어 삭제" hidden><i data-i="x"></i></button><kbd>/</kbd></form>
+      <div id="results" hidden></div>
+    </div>
+    <div id="detail"></div>
+  </aside>
+  <section id="canvas" aria-label="아파트 지도">
+    <div id="map"></div>
+    <div id="filters"></div><div id="commerce"><button data-do="shopMap" id="shopOpen">상권</button></div>
+    <div id="mapTools"><button data-do="layers" title="주변 시설과 개발 계획" aria-label="주변 시설과 개발 계획" id="layerBtn">주변</button><button data-do="center" aria-label="선택한 단지로 돌아가기" title="선택한 단지 위치"><i data-i="focus"></i></button><div><button data-do="plus" aria-label="지도 확대">＋</button><button data-do="minus" aria-label="지도 축소">−</button></div></div>
+    <div id="mode"></div>
+    <div id="mapnote"></div>
+    <div id="maperror" hidden></div>
+  </section>
+</section>
+<section id="dashboard" hidden></section>
+</main>
+<main id="dates" hidden></main>
+<div id="loading" role="status">전국 아파트 자료를 불러오는 중입니다.</div>
+<dialog id="popup"><div id="pophead"><h2></h2><button aria-label="닫기" data-do="close"><i data-i="x"></i></button></div><div id="popbody"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<noscript>검색과 지도에는 자바스크립트가 필요합니다.</noscript>
+<script src="assets/leaflet.js"></script>
+<script src="assets/Pbf.js"></script>
+<script src="assets/VectorTile.js"></script>
+<script src="assets/korea.js"></script>
+<script src="tiles.js"></script>
+<script src="app.js"></script>
+<script src="detail.js"></script>
+<script src="views.js"></script>
+<script src="insights.js"></script>
+<script src="league.js"></script>
+<script src="value.js"></script>
+<script src="tools.js"></script>
+<script src="commerce.js"></script>
+<script src="data/catalog.js" onerror="document.getElementById('loading').textContent='자료 파일을 찾지 못했습니다. 압축을 모두 풀고 index.html을 열어 주세요.'"></script>
+<script src="data/stats.js" onerror="statsError()"></script>
+<script src="data/peers.js" onerror="labError()"></script>
+<script src="data/context.js" onerror="labError()"></script>
+</body>
+</html>
