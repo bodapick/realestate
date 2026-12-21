@@ -42,7 +42,7 @@ def run(file):
     if (int(end[:4])-int(start[:4]))*12+int(end[4:])-m>1:raise ValueError('Too many missing months')
     if key:assert start==end
     months=[start] if start==end else [start,end]
-    skipped=[]
+    skipped=json.loads(archive.read(archive.namelist()[0]+'coverage.json'))['excluded'] if archive and archive.namelist()[0]+'coverage.json' in archive.NameToInfo else []
     def public_rows(code):
         path=root+'details/'+code+'.json'
         block=json.loads(z.read(path)) if path in z.NameToInfo else {}
@@ -69,7 +69,8 @@ def run(file):
             for code in d['places']:yield code,public_rows(code)
             return
         if archive is not None:
-            for code in d['places']:yield code,official_rows(code,end,archive)
+            for code in d['places']:
+                if code not in skipped:yield code,official_rows(code,end,archive)
             return
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=5) as pool:

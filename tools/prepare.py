@@ -172,5 +172,5 @@ for key,entries in seen.items():
     pack(target[0],block,f"loadArea.bind(null,'{target[0]}')")
 if len(summary)<30000:raise ValueError('Incomplete data')
 pack('catalog',{'months':dates,'places':codes_used,'names':summary,'totals':dict(totals),
-     'mirror':base.rstrip('/').split('-')[-1],'official':metadata.get('official',[]),'built':str(metadata['built'])[:10],**idx_data()},'initCatalog')
+     'mirror':base.rstrip('/').split('-')[-1],'official':metadata.get('official',[]),'substituted':metadata.get('substituted',[]),'built':str(metadata['built'])[:10],**idx_data()},'initCatalog')
 print('Done',len(summary),len(codes_used),totals)

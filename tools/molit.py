@@ -1,9 +1,9 @@
 """Optional direct MOLIT import of the most recent completed months.
 Only reads the secret from the process environment. Raw credentials and URLs
-are not logged. Any API or schema failure aborts before the pages deploy step.
+are not logged. Missing regions are retried separately. Never publish an unvalidated snapshot.
 """
 import os, re, csv, io, json, urllib.parse, urllib.request, time, datetime
-import http.client, urllib.error
+import http.client, urllib.error, threading
 from concurrent.futures import ThreadPoolExecutor
 from zipfile import ZipFile, ZIP_DEFLATED
 from xml.etree import ElementTree as ET
@@ -33,17 +33,30 @@ def parse(raw,table,month):
 class MolitUnavailable(RuntimeError):
     pass
 
+class ServiceDenied(MolitUnavailable):
+    pass
+
+_gate=threading.Lock()
+_last=0.0
+def pace():
+    global _last
+    with _gate:
+        delay=.155-(time.monotonic()-_last)
+        if delay>0:time.sleep(delay)
+        _last=time.monotonic()
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
 def request_page(path,table,code,month,page):
     # Use the runner's default HTTPS configuration. Never log a query or raw body.
-    for attempt in range(4):
+    for attempt in range(2):
+        pace()
         status='connection'
         try:
             req=urllib.request.Request('https://apis.data.go.kr'+path,headers={'User-Agent':'Boda-Data-Refresh/1.0'})
-            with urllib.request.build_opener(NoRedirect).open(req,timeout=16) as response:
+            with urllib.request.build_opener(NoRedirect).open(req,timeout=12) as response:
                 raw=response.read(12000000)
             status='invalid XML or API response'
             error=re.search(rb'<(?:resultCode|returnReasonCode)>([0-9]{1,4})<',raw[:3000])
@@ -59,8 +72,9 @@ def request_page(path,table,code,month,page):
             status=type(e).__name__
         except (ValueError,TypeError,ET.ParseError):
             pass
-        if status in ('HTTP 401','HTTP 403','HTTP 404','HTTP 429','service code 22','service code 30'):break
-        if attempt<3:time.sleep(2**(attempt+1))
+        if status in ('HTTP 401','HTTP 403','HTTP 404','HTTP 429','service code 22','service code 30'):
+            raise ServiceDenied('MOLIT rejected '+table+' '+status) from None
+        if not attempt:time.sleep(1)
     raise MolitUnavailable(f'MOLIT {table} {code} {month} page {page}: {status}') from None
 def pull(table,code,month):
     api,fields=TABLES[table]
@@ -69,9 +83,9 @@ def pull(table,code,month):
     while count is None or len(result)<count:
         params=urllib.parse.urlencode(dict(serviceKey=key,LAWD_CD=code,DEAL_YMD=month,pageNo=page,numOfRows=1000))
         n,rows=request_page(f'/1613000/{api}/get{api}?{params}',table,code,month,page)
-        if count is not None and n!=count:raise ValueError('Total changed')
+        if count is not None and n!=count:raise MolitUnavailable('Total changed between pages')
         count=n;result.extend(rows);page+=1
-        if len(result)>count or page>60:raise ValueError('Page mismatch')
+        if len(result)>count or page>60:raise MolitUnavailable('Page mismatch')
     file=io.StringIO()
     w=csv.writer(file);w.writerow(fields.split());w.writerows(result)
     return file.getvalue().encode(),len(result)
@@ -94,19 +108,67 @@ def supplement(source,target,include_current=False):
             elif rel in ('input/sgg_codes.tsv','input/osm/osm_admin.json','input/osm/osm_apts.csv') or re.fullmatch(r'docs/data/apt/\d{5}\.json',rel):
                 dest.writestr(n,mirror.read(n))
         # Confirm both subscriptions before starting nationwide requests.
-        probes={t:pull(t,codes[0],months[-1]) for t in TABLES}
-        print('MOLIT checked both services',codes[0],months[-1],flush=True)
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            for table in TABLES:
-                for month in months[-3:]+([today.strftime('%Y%m')] if include_current else []):
-                    count=0
-                    def fetch(code):
-                        if code==codes[0] and month==months[-1]:return probes[table]
-                        return pull(table,code,month)
-                    for code,(buf,n) in zip(codes,pool.map(fetch,codes)):
-                        dest.writestr(f'{base}input/{table}/{code}_{month}.csv',buf)
-                        count+=n
-                    if month in months and count<1000:raise ValueError('Suspicious national coverage. Review data.')
-                    print('MOLIT',table,month,count,flush=True)
-        core['meta'].update(months=months,built=str(today),official=months[-3:])
+        probes={}
+        for table in TABLES:
+            for code in codes[:4]:
+                try:
+                    probes[table,code,months[-1]]=pull(table,code,months[-1])
+                    break
+                except ServiceDenied:raise
+                except MolitUnavailable:continue
+            else:raise MolitUnavailable(f'MOLIT {table} connection failed at preflight')
+        print('MOLIT checked both services',months[-1],flush=True)
+        periods=([today.strftime('%Y%m')] if include_current else [])+list(reversed(months[-3:]))
+        missing=[(table,code,month) for month in periods for code in codes for table in TABLES]
+        counts={(table,month):0 for month in periods for table in TABLES}
+        stop=threading.Event()
+        def fetch(key):
+            if stop.is_set():return
+            if key in probes:return probes[key]
+            try:return pull(*key)
+            except ServiceDenied:
+                stop.set()
+                raise
+            except MolitUnavailable:return
+        def filename(task):
+            table,code,month=task
+            return f'{base}input/{table}/{code}_{month}.csv'
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            for cycle in range(5):
+                failed=[]
+                if cycle:
+                    print('Retrying',len(missing),'missing MOLIT region/month queries',flush=True)
+                    time.sleep(3*cycle)
+                for j,(task,result) in enumerate(zip(missing,pool.map(fetch,missing))):
+                    table,code,month=task
+                    if result is None:
+                        failed.append(task)
+                    else:
+                        buf,n=result
+                        dest.writestr(filename(task),buf)
+                        counts[table,month]+=n
+                    if (j+1)%256==0:
+                        print('MOLIT pass',cycle+1,'checked',j+1,'of',len(missing),'pending',len(failed),flush=True)
+                    if len(failed)>100:
+                        stop.set()
+                        raise MolitUnavailable('MOLIT widespread connection errors')
+                missing=failed
+                if not missing:break
+        if len(missing)>10:raise MolitUnavailable('MOLIT regional coverage too low')
+        excluded=set()
+        substituted=[]
+        for task in missing:
+            table,code,month=task
+            if month in months:
+                if filename(task) not in mirror.NameToInfo:
+                    raise MolitUnavailable('No verified source for '+code+' '+month)
+                dest.writestr(filename(task),mirror.read(filename(task)))
+                substituted.append([table,code,month])
+            else:excluded.add(code)
+        for (table,month),count in counts.items():
+            if month in months and count<1000:raise MolitUnavailable('Unexpected national coverage')
+            print('MOLIT',table,month,count,flush=True)
+        print('MOLIT substituted',substituted,'current month gaps',sorted(excluded),flush=True)
+        dest.writestr(base+'coverage.json',json.dumps({'excluded':sorted(excluded)}))
+        core['meta'].update(months=months,built=str(today),official=months[-3:],substituted=substituted)
         dest.writestr(base+'docs/data/core.json',json.dumps(core,ensure_ascii=False))

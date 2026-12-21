@@ -5,7 +5,7 @@ state.horizon=1;
 const periodsF=['6개월','1년','2년'],monthsF=[6,12,24];
 
 function sourceLabel(){
-  return feedNote()+(meta.official?.length?'최근 '+meta.official.length+'개 완료 월은 국토부 Open API에서 직접 갱신했습니다.':'공개 자료 모음에서 가져온 국토부 실거래 신고 자료입니다. 실시간 조회가 아닙니다.')
+  return feedNote()+(meta.official?.length?'최근 '+meta.official.length+'개 완료 월은 국토부 Open API에서 직접 갱신했습니다.'+(meta.substituted?.length?'<br>공개 재집계 자료로 보완한 지역과 기간 · '+meta.substituted.map(([t,c,m])=>esc((meta.places[c]||[c]).slice(0,2).join(' '))+' '+ym(m)+' '+(t==='rent'?'전세':'매매')).join(', '):''):'공개 자료 모음에서 가져온 국토부 실거래 신고 자료입니다. 실시간 조회가 아닙니다.')
 }
 function statsError(){statsFailed=true;if(meta)statsReady()}
 async function initStats(encoded){
