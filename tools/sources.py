@@ -65,6 +65,12 @@ def bus_fields(raw):
         if not isinstance(x,dict):return
         names.update(k for k in x if re.fullmatch(r'[A-Za-z_]{2,30}',k))
         r={k.replace('_','').lower():v for k,v in x.items()}
+        if 'message' in r and 'code' in r:
+            code=str(r['code'])
+            msg=str(r['message'])
+            status=code if re.fullmatch('[a-zA-Z0-9_-]{1,9}',code) else 'other'
+            hints=['SERVICE','KEY','AUTH','ACCESS','GATEWAY','TIMEOUT','DATABASE','ERROR','SERVER','VALID','PARAM','opr_ymd','oper_ymd','ctpv_cd','DATA','없','필수','요청','일자','코드','오류','장애','승인','인증','키','입력','처리','요청변수','SQL','형식','기간','조회','건수','결과','실패','연결']
+            status+=' '+','.join(w for w in hints if w.lower() in msg.lower())
         if 'totalcount' in r:total=integer(r['totalcount'])
         if 'resultcode' in r:status=str(r['resultcode'])[:4]
         if 'rteno' in r or 'rtenm' in r or 'routeno' in r or 'routenm' in r:
@@ -99,12 +105,15 @@ def routes(cache):
         if res:
             vals,total,status,names=bus_fields(res)
             print('Bus sample',idx,'status',status,'count',total,'records',len(vals),'fields',names,flush=True)
+    if any(probe) and all(not res or 'Error' in res for res in probe):
+        return
     if not any(probe):
         time.sleep(2)
         res=query(endpoint,dict(pageNo=1,numOfRows=10,opr_ymd='20250801',ctpv_cd='29',dataType='JSON'))
         if not res:return
         vals,total,status,names=bus_fields(res)
         print('Bus sample retry',status,total,len(vals),names,flush=True)
+        if 'Error' in res:return
     with ThreadPoolExecutor(4) as pool:fresh={k:v for k,v in pool.map(fetch,regions) if v}
     print('BusRoute regions',len(fresh),'routes',sum(len(v[1]) for v in fresh.values()),flush=True)
     if fresh:
