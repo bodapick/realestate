@@ -6,7 +6,7 @@ import sys, csv, re, io, math, datetime, gzip, base64, json, zipfile
 from pathlib import Path
 from collections import Counter, defaultdict
 from statistics import median
-from openpyxl import load_workbook
+from auxiliary import weekly_rows
 
 OUT=Path(__file__).resolve().parents[1]/'site'/'data'
 OUT.mkdir(exist_ok=True)
@@ -21,10 +21,10 @@ def pack(name, data, action):
 def norm(s):
     return re.sub(r'[^가-힣a-z0-9]','',s.lower().replace('아파트','').replace('APT','').replace('아이파크','ipark').replace('자이','xi').replace('이편한세상','e편한세상'))
 def idx_data():
-    book=load_workbook(sys.argv[2],read_only=True,data_only=True)
+    book=weekly_rows(sys.argv[2])
     series=[]; dates=[]
     for title in ['매매지수','전세지수']:
-        sheet=list(book[title].values)
+        sheet=book[title]
         values={r[0].date():r for r in sheet if isinstance(r[0],datetime.datetime) and r[1]}
         last=max(values)
         keydates=[last-datetime.timedelta(weeks=k) for k in range(52,-1,-1)]

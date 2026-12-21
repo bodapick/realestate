@@ -104,7 +104,7 @@ document.addEventListener('click',e=>{
  const el=e.target.closest('button');if(!el)return;
  const v=el.dataset;
  if(v.scat!=null){shops.category=+v.scat;map.closePopup();drawShops()}
- if(v.srad){shops.radius=+v.srad;shops.category=-1;centerShop()}
+ if(v.srad){shops.radius=+v.srad;map.closePopup();centerShop()}
  if(v.shopIndex!=null){
    const r=shops.visible[+v.shopIndex];closePop();map.setView(r.pos,17,{animate:false});
    L.popup({autoPan:false,offset:[0,-14]}).setLatLng(r.pos).setContent(shopPopup(r)).openOn(map)

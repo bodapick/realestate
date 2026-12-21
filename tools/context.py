@@ -1,6 +1,6 @@
 """Prepare geographic and regional facts with explicit missing observations."""
 from current import read,write
-from public_inputs import unsold
+from auxiliary import read as read_aux
 import sys,csv,io,json,math,zipfile,re
 from collections import defaultdict,Counter
 from pathlib import Path
@@ -9,8 +9,9 @@ def run(file,folder):
     def src(path):return z.read(root+path).decode('utf-8-sig')
     def get(path):return json.loads(src(path))
     core=get('docs/data/core.json');mig=get('input/kosis/migration.json')
-    parks=json.loads((folder/'parks.json').read_text('utf8'))
-    unsoldDate,market=unsold(folder/'unsold.xlsx')
+    parks=read_aux(folder/'parks.json.gz')
+    unsoldDate,records=read_aux(folder/'unsold.json.gz')
+    market={(p,c):v for p,c,v in records}
     # Nearest facility per category. Only use complex-level location estimates.
     grid=defaultdict(list)
     def add(k,name,y,x):

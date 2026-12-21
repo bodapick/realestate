@@ -2,7 +2,7 @@
 import json,urllib.request as url, urllib.parse as query,re,sys
 from pathlib import Path
 from openpyxl import load_workbook
-def publish(folder):
+def parks():
     base='https://www.data.go.kr/download/'
     desc=json.load(url.urlopen(base+'columList.json?pk=15012890&ext=csv',timeout=60))
     params={k:desc['tableVO'][k] for k in ['colNmList','svcTableNm']}
@@ -18,13 +18,20 @@ def publish(folder):
             if 33<y<39 and 124<x<132:rows[row['MANAGE_NO']]=[row['PARK_NM'],round(y,6),round(x,6)]
     assert len(rows)>n*.7
     print('parks',len(rows),flush=True)
-    (folder/'parks.json').write_text(json.dumps(list(rows.values()),ensure_ascii=False),encoding='utf8')
+    return list(rows.values())
+def housing(folder):
     base='https://stat.molit.go.kr/portal/'
     page=url.urlopen(base+'cate/statMetaView.do?hFormId=5328&hRsId=32',timeout=60).read().decode('utf8')
     fn=re.search(r"downFile\('(미분양주택현황\(\d{4}년\d+월말\)_통계누리.xlsx)','([^']+)'",page)
     path=base+'common/downLoadFile.do?'+query.urlencode(dict(oFileName=fn[1],rFileName=fn[2],midpath='/stat_file/'))
     with url.urlopen(path,timeout=90) as source:(folder/'unsold.xlsx').write_bytes(source.read(18000000))
     print(fn[1])
+    month,data=unsold(folder/'unsold.xlsx')
+    return [month,[[*key,value] for key,value in data.items()]]
+def publish(folder, reused):
+    from auxiliary import update
+    update('parks',parks,reused)
+    update('unsold',lambda: housing(folder),reused)
 def unsold(path):
     book=load_workbook(path,data_only=True,read_only=True)
     rows=list(next(s for s in book if '시군구별' in s.title).values)
@@ -39,4 +46,4 @@ def unsold(path):
         out[key]=[r[col],r[col-1],finished.get(key)]
     assert len(out)>150
     return '20'+y+m.zfill(2),out
-if __name__=='__main__':publish(Path(sys.argv[1]))
+if __name__=='__main__':publish(Path(sys.argv[1]),[])

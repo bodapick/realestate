@@ -5,7 +5,7 @@ import base64, calendar, datetime as dt, gzip, json, math, sys
 from pathlib import Path
 from collections import defaultdict
 from statistics import median
-from openpyxl import load_workbook
+from auxiliary import weekly_rows
 
 HOME=Path(__file__).resolve().parents[1]/'site'/'data'
 H=(6,12,24)
@@ -27,10 +27,10 @@ def lastday(m):
     return dt.date(y,mm,calendar.monthrange(y,mm)[1])
 def read_indexes(file,d):
     # Map columns in the official weekly sheets by matching their recent histories.
-    book=load_workbook(file,read_only=True,data_only=True)
+    book=weekly_rows(file)
     series={}
     for j,title in enumerate(['매매지수','전세지수']):
-        rr={r[0].date():r for r in book[title].values if isinstance(r[0],dt.datetime) and r[1]}
+        rr={r[0].date():r for r in book[title] if isinstance(r[0],dt.datetime) and r[1]}
         sample_dates=[dt.date.fromisoformat(s) for s in d['dates']]
         datekeys=sorted(rr)
         def rounded(n):return round(n,9) if isinstance(n,(int,float)) else None
@@ -41,7 +41,6 @@ def read_indexes(file,d):
             k=(prov,city)
             if k not in series: series[k]=[{},{}]
             series[k][j]={day:rr[day][i] for day in datekeys if isinstance(rr[day][i],(float,int)) and rr[day][i]>0}
-    book.close()
     def changes(prov,city,ym):
         # A seven-day buffer ensures the observation would have been published.
         stop=lastday(ym)-dt.timedelta(days=7)
