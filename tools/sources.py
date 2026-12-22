@@ -186,7 +186,7 @@ def routes(cache):
         return dict(date=str(today),rows=rows)
 def tago(cache):
     from tago import collect
-    return collect(cache,query,today)
+    return collect(cache,query,today,city_seconds=390 if os.environ.get('REFRESH')=='true' else 92)
 def run():
     p=Path('.public-inputs/linked.json')
     p.parent.mkdir(exist_ok=True)
@@ -194,12 +194,21 @@ def run():
     if p.exists():
         cached=json.loads(p.read_text('utf8'))
         if cached.get('bus',{}).get('rows'):old['bus']=cached['bus']
-        if cached.get('tago',{}).get('cities'):old['tago']=cached['tago']
+        if cached.get('tago',{}).get('cities'):
+            before=old.get('tago',{})
+            latest=cached['tago']
+            for field in ('cities','paths'):
+                merged=before.get(field,{}).copy()
+                for code,row in latest.get(field,{}).items():
+                    if code not in merged or merged[code][0]<=row[0]:merged[code]=row
+                latest[field]=merged
+            latest['paths']={key:v for key,v in latest['paths'].items() if key.split('-',1)[1] in latest['cities'][key.split('-',1)[0]][2]}
+            old['tago']=latest
         if len(cached.get('home',{}).get('rows',{}))>=len(old['home']['rows']):old['home']=cached['home']
     result={}
     global deadline
     for key,fn in [('home',homes),('tago',tago),('bus',routes)]:
-        deadline=time.monotonic()+(220 if key=='home' else 165 if key=='tago' else 85)
+        deadline=time.monotonic()+(220 if key=='home' else (660 if os.environ.get('REFRESH')=='true' else 165) if key=='tago' else 85)
         data=None
         if os.environ.get('MOLIT_KEY'):
             try:data=fn(old.get(key,{}))

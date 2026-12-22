@@ -84,6 +84,7 @@ function pinClick(ll,manual){
     paintScope();return
  }
  const second=reach.pick==='b';
+ if(!reach.active&&!second)reach.tab='homes';
  cancelPick();setPoint(pos,second?'비교 위치':'지정 위치',second)
 }
 function beginPick(mode='a'){
@@ -106,7 +107,7 @@ function pauseScope(){
  if(reach.group)reach.group.clearLayers()
 }
 function stopScope(){
- pauseScope();trip.back=null;reach.p=reach.b=null;reach.shape=[];reach.focus=null;reach.notice=null;map.closePopup();layerMode='';setTab('map');center()
+ pauseScope();trip.version++;Object.assign(trip,{back:null,at:null,target:null,pending:false,route:null,mode:'all'});reach.tab='homes';reach.p=reach.b=null;reach.shape=[];reach.focus=null;reach.notice=null;map.closePopup();layerMode='';setTab('map');center()
 }
 function setPoint(pos,name,second=false){
  if(!validPos(pos))return;
@@ -442,7 +443,7 @@ document.addEventListener('click',e=>{
  const el=e.target.closest('button');if(!el)return;
  const v=el.dataset;
  if(v.reach)return doReach(v.reach);
- if(v.rplace!=null){const a=placeHits[+v.rplace];if(a){const second=reach.pick==='b';cancelPick();setPoint(a.pos,a.n,second)}}
+ if(v.rplace!=null){const a=placeHits[+v.rplace];if(a){const second=reach.pick==='b';cancelPick();if(!second){reach.tab='homes';trip.back=null;reach.b=null}setPoint(a.pos,a.n,second)}}
  if(v.home!=null)openHome(+v.home);
  if(v.near!=null)focusStore(reach.rows[+v.near]);
  if(v.store!=null)focusStore(reach.filtered[+v.store]);

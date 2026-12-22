@@ -9,7 +9,7 @@ def rows(obj):
     items=(body.get('items') or {}).get('item') or []
     if isinstance(items,dict):items=[items]
     return [{k.lower():str(v).strip() if v!=None else '' for k,v in item.items()} for item in items],int(body.get('totalCount') or len(items))
-def collect(cache,query,today,maxdetails=360):
+def collect(cache,query,today,maxdetails=360,city_seconds=92):
     date=str(today)
     start=time.monotonic()
     def get(name,**params):
@@ -23,10 +23,10 @@ def collect(cache,query,today,maxdetails=360):
     previous=cache.get('cities',{})
     found=dict(previous)
     def priority(code):
-        return (0 if re.search('화성|수원|오산|용인|서울|성남|부산|대전|대구|인천|광주|제주',known[code]) else 1,previous.get(code,[''])[0],code)
+        return (previous.get(code,[''])[0],0 if re.search('화성|수원|오산|용인|서울|성남|부산|대전|대구|인천|광주|제주',known[code]) else 1,code)
     def fetch(code):
         out={}
-        if time.monotonic()-start>92:return code,None
+        if time.monotonic()-start>city_seconds:return code,None
         for page in range(1,26):
             data,count=get('getRouteNoList',cityCode=code,pageNo=page,numOfRows=500)
             if not data:return code,None
