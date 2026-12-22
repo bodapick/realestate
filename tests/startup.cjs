@@ -16,27 +16,27 @@ const prefix=process.argv[3]||'run';
      const sample=()=>{
        const now=Math.round(performance.now());
        if(document.querySelector('#query')?.getBoundingClientRect().width)marks.search??=now;
-       if(document.querySelector('#detail h1'))marks.title??=now;
+       if(document.querySelector('#browse h1'))marks.title??=now;
        if(document.querySelector('.leaflet-marker-icon'))marks.pins??=now;
-       if(document.querySelector('#detail tr td'))marks.table??=now;
-       if(!marks.table||!marks.pins)requestAnimationFrame(sample)
+       if(document.querySelector('#browse .homeRow'))marks.list??=now;
+       if(!marks.list||!marks.pins)requestAnimationFrame(sample)
      };
      requestAnimationFrame(sample)
    });
    await p.goto(base,{waitUntil:'commit'});
-   await p.waitForFunction(()=>!!openMeasures.table&&!!openMeasures.pins);
+   await p.waitForFunction(()=>!!openMeasures.list&&!!openMeasures.pins);
    await p.waitForLoadState('load',{timeout:30000}).catch(()=>{});
    await p.waitForTimeout(1500);
    const values=await p.evaluate(dir=>{
      const entries=performance.getEntriesByType('resource').filter(e=>e.name.startsWith(dir));
      const sum=k=>entries.reduce((a,e)=>a+e[k],0);
      const {tasks,...ms}=openMeasures;
-     return {ms,own:entries.length,encoded:sum('encodedBodySize'),raw:sum('decodedBodySize'),long:tasks.length,maxTask:Math.max(0,...tasks),downloads:entries.filter(e=>e.decodedBodySize>150000).map(e=>e.name.split('?')[0].split('/').pop()),title:document.querySelector('#detail h1').textContent}
+     return {ms,own:entries.length,encoded:sum('encodedBodySize'),raw:sum('decodedBodySize'),long:tasks.length,maxTask:Math.max(0,...tasks),downloads:entries.filter(e=>e.decodedBodySize>150000).map(e=>e.name.split('?')[0].split('/').pop()),title:document.querySelector('#browse h1').textContent}
    },directory);
    console.log(width,JSON.stringify(values),errors.slice(0,3));
    if(process.env.BODA_SCREENSHOTS)await p.screenshot({path:path.join(process.env.BODA_SCREENSHOTS,prefix+width+'.png')});
    assert.deepEqual(errors,[]);
-   assert.ok(!requests.some(s=>/data\/(stats|peers|atlas|context|linked|noticePoints|lookup|stores|network|stops)\.js/.test(s)),'unneeded download');
+   assert.ok(!requests.some(s=>/data\/([0-9]{5}|stats|peers|atlas|context|linked|noticePoints|lookup|stores|network|stops)\.js/.test(s)),'unneeded download');
    if(base.startsWith('http')){
      assert.ok(values.raw>0&&values.raw<4500000,'startup budget');
      assert.ok(values.own<=14,'too many requests')

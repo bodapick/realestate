@@ -200,7 +200,7 @@ def build(src, out):
       window.catalogRequest=fetch('data/catalog.bin?v='+window.bodaVersions.catalogBinary)
         .then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
     }
-    {const v=window.bodaVersions,apt=new URLSearchParams(location.hash.slice(1)).get('apt')||'11710-6346',code=apt.slice(0,5);
+    {const v=window.bodaVersions,apt=new URLSearchParams(location.hash.slice(1)).get('apt')||'',code=apt.slice(0,5);
      if(/^[0-9]{5}$/.test(code)&&v[code]){
        const l=document.createElement('link');l.rel='preload';l.as='script';l.href='data/'+code+'.js?v='+v[code];document.head.append(l)
      }}

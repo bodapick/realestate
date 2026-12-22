@@ -73,15 +73,16 @@ function searchFor(q){
 }
 const serviceList=[['map','tower','부동산','아파트 지도 · 전국 등락률 · 가격과 전망 순위'],['dates','calendar','생활 도구','날짜 계산기']];
 const commands={
+  deals:()=>$('#detail .deals')?.scrollIntoView({block:'start'}),
   comparison:()=>{
     const rows=records[state.type],last=rows.find(r=>state.size===null||area(r[1])===state.size);
     const prev=rows.find(r=>r[1]===last[1]&&r[0]<last[0]);
     pop('동일 면적 실거래 비교','<article><h3>'+esc(chosen[3])+' · '+last[1]+'㎡</h3><table><thead><tr><th>계약일</th><th>층</th><th>'+kind()+'가</th></tr></thead><tbody>'+[last,prev].map(r=>'<tr><td>'+ymd(r[0])+'</td><td>'+r[3]+'층</td><td>'+money(r[2])+'원</td></tr>').join('')+'</tbody></table><p>전용면적이 같은 거래 중 직전 계약일과 비교합니다. 같은 날짜에 여러 건이면 첫 거래를 사용합니다. 층이나 향, 내부 상태가 다를 수 있습니다.</p></article>')
   },
-  map:()=>setTab('map'),rank:()=>setTab('rank'),market:()=>setTab('market'),dates:()=>setTab('dates'),
-  close:closePop,star:save,info,center,plus:()=>map.zoomIn(),minus:()=>map.zoomOut(),
+  map:()=>state.tab==='map'?showBrowse():setTab('map'),rank:()=>setTab('rank'),market:()=>setTab('market'),dates:()=>setTab('dates'),
+  close:closePop,star:save,info,center:()=>reach.active?doReach('recenter'):browse.active?map.setView(here(),narrowScreen.matches?13:15):center(),plus:()=>map.zoomIn(),minus:()=>map.zoomOut(),
   clear:()=>{$('#query').value='';$('#query').focus();showResults()},
-  reset:()=>{state.budget=state.area=state.age=0;drawFilters();drawMarkers()},
+  reset:()=>{state.budget=state.area=state.age=0;browse.band=state.size=null;if(records)renderDetail();drawFilters();drawMarkers()},
   more:()=>{state.limit+=40;renderDetail()},
   order:()=>{state.desc=!state.desc;renderMarket()},
   saved:()=>pop('관심 단지',favorites.map(k=>aptButton(byKey.get(k))).join('')||'<p class="blank">단지 이름 옆의 별을 누르면<br>여기에서 다시 볼 수 있어요.</p>'),
@@ -117,7 +118,15 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.dataset.filter){state[t.dataset.filter]=+t.value;drawFilters();drawMarkers()}
+  if(t.dataset.filter){
+    if(t.dataset.filter==='area'){
+      browse.band=state.size=t.value.startsWith('b')?+t.value.slice(1):null;
+      state.area=state.size?0:+t.value;
+      if(state.size)requestBand(state.size);
+      if(records)renderDetail()
+    }else state[t.dataset.filter]=+t.value;
+    drawFilters();drawMarkers()
+  }
   if(t.id==='size'){state.size=t.value===''?null:+t.value;state.limit=8;renderDetail();drawMarkers()}
   if(t.id==='province'){state.province=t.value;state.ix=t.value?meta.idx.findIndex(r=>r[2]===1&&r[0]===t.value):0;renderMarket()}
   

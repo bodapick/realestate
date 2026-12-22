@@ -20,12 +20,14 @@ function leagueFilters(){
   else for(const row of stats.rank)if(row[2]>=0)options.add(row[2]);
   if(league.band>=0)options.add(league.band);
   const areaChoices=[...bands,...[...options].filter(b=>!bands.includes(b)).sort((a,b)=>a-b)];
-  return '<div class="facets">'+choose('rankRegion','시도',[['','전국'],...provinces.map(k=>[k,k])],league.province)+
+  const compact=state.tab==='rank'||state.tab==='future';
+  return '<div class="facets'+(compact?' rankFilters'+(league.expanded?' expanded':''):'')+'">'+choose('rankRegion','시도',[['','전국'],...provinces.map(k=>[k,k])],league.province)+
     choose('rankDistrict','시군구',[['','전체 시군구'],...codes],league.code,league.province?'':'disabled')+
     choose('rankTown','읍면동',[['','전체 읍면동'],...dongs.map(k=>[k,k])],league.dong,league.code?'':'disabled')+
     choose('rankArea','전용면적',[[-1,state.tab==='value'||fTab()||['change','ratio','gap'].includes(league.sort)?'대표 면적':'전체 면적'],...areaChoices.map(k=>[k,bandName(k)])],league.band)+
     choose('rankMin','최소 거래량',[[1,'1건 이상'],[3,'3건 이상'],[5,'5건 이상'],[10,'10건 이상'],[20,'20건 이상'],[50,'50건 이상']].filter(([n])=>!fTab()||n>=3),fTab()?Math.max(3,league.min):league.min)+
     choose('rankCap','중앙값 상한',[[0,'제한 없음'],[30000,'3억 이하'],[50000,'5억 이하'],[70000,'7억 이하'],[100000,'10억 이하'],[150000,'15억 이하'],[200000,'20억 이하'],[300000,'30억 이하']],league.cap)+
+    (compact?'<button data-do="advancedRank" aria-expanded="'+!!league.expanded+'">'+(league.expanded?'접기':(league.band>0?bandName(league.band)+' · ':'')+league.min+'건 이상'+(league.cap?' · '+short(league.cap)+' 이하':'')+' · 조건')+icon('down',14)+'</button>':'')+
     '<button data-do="leagueReset" title="조건 초기화" aria-label="조건 초기화">'+icon('refresh',17)+'초기화</button></div>';
 }
 const sortNames={median:'중앙값',high:'최고가',unit:'3.3㎡당',count:'거래량',latest:'최근 가격',change:'6개월 등락률',ratio:'전세가율',gap:'갭 낮은 순',gain:'예상 상승률',estimated:'예상 가격'};
@@ -78,7 +80,7 @@ function renderRank(){
   lastLeague=list;
   let s='<div class="frame board"><div class="row dashhead"><div><h1>'+(future?'매매가격 전망 순위':'지역별 아파트 가격 순위')+'</h1><p>'+ym(meta.months.at(-nMonths))+' – '+asOf()+' 계약 기준 · '+(future?horizonDate(state.horizon)+'까지 '+periodsF[state.horizon]+' 전망':'국토교통부 실거래 공개자료')+'</p></div><div class="dashopts">'+(future?seg(periodsF.map((s,i)=>[i,s]),state.horizon,'horizon'):tradeSwitch()+(!fixed?seg([[6,'3개월'],[7,'6개월'],[8,'1년']],league.window,'window'):'<small>6개월 기준</small>'))+'</div></div>';
   s+=leagueFilters();
-  const options=future?['gain','estimated']:['median','high','unit','count','latest','change','ratio','gap'];
+  const options=future?['gain','estimated']:['median','high','count','latest','unit','change','ratio','gap'];
   s+='<div class="sortLine">'+options.map(k=>'<button data-orderby="'+k+'" class="'+(k===sort?'on':'')+'">'+sortNames[k]+'</button>').join('')+'</div>';
   if(future){
     const info=stats.eval[monthsF[state.horizon]];
@@ -107,8 +109,7 @@ function renderRank(){
   const tie='같은 값은 거래량, 최근 계약일, 단지 순서로 정렬합니다.';
   target.innerHTML=s+'</section><footer>'+tie+' '+(future?'선택한 기간의 예상 가격은 목표 월까지 6개월의 매매 중앙값을 뜻합니다.':'해제 거래와 월세가 있는 계약을 제외했습니다.')+' <button data-do="info">자료 안내</button></footer></div>';
 }
-function localBoard(future){
-  const a=chosen;
+function localBoard(future,a=chosen){
   league.province=meta.places[a[0]][0];league.code=a[0];league.dong='';league.page=1;
   league.band=state.size??-1;league.window=7;league.cap=0;
   league.sort='median';league.futureSort='gain';league.min=3;
@@ -145,6 +146,7 @@ function showCompare(){
   pop('단지 비교 · '+rows.length+'/4',s)
 }
 Object.assign(commands,{
+  advancedRank:()=>{league.expanded=!league.expanded;renderRank()},
   future:()=>setTab('future'),localRank:()=>localBoard(false),localFuture:()=>localBoard(true),versus:showCompare,
   addCurrent:()=>{
     const b=activeRow(chosen)?.[2]??state.size??-1;

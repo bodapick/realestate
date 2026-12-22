@@ -12,12 +12,12 @@ const base=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   const nav=key=>click('#nav [data-do="'+key+'"]');
   const shot=async tag=>{if(process.env.BODA_SCREENSHOTS)await p.screenshot({path:path.join(process.env.BODA_SCREENSHOTS,'smoke-'+tag+'.png')})};
   const fit=async()=>assert.deepEqual(await p.evaluate(()=>['body','#workspace','#detail','#filters','#scope','#dashboard','#nav','#display'].filter(k=>{const el=document.querySelector(k);return el.clientWidth>0&&el.scrollWidth>el.clientWidth+2})),[]);
-  await p.goto(base);await wait('#detail tr td');
+  await p.goto(base+'#apt=11710-6346');await wait('#detail tr td');
   for(const [width,height] of [[320,568],[360,740],[390,844],[430,932],[768,1024],[1360,880],[390,844]]){
    await p.setViewportSize({width,height});await p.waitForTimeout(250);await shot(width);
    await fit();
    if(width<=600){
-    const bounds=await p.locator('.dealTop .value').boundingBox();
+    const bounds=await p.locator('.dealTop .value').first().boundingBox();
     assert.ok(bounds.y+bounds.height<=height,'latest price out of view '+width);
     await click('[data-layout=map]');await wait('#map');assert.equal(await p.locator('#detail').isVisible(),false);
     await click('[data-layout=detail]');await wait('#detail');assert.equal(await p.locator('#map').isVisible(),false);
@@ -49,7 +49,7 @@ const base=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   assert.deepEqual(await card(),before);
   await click('#detail [data-do=research]');await wait('.factRow');await fit();
   await click('#detail [data-do=actual]');await click('#detail [data-do=addCurrent]');await wait('.scrollTable');await click('[data-do=close]');
-  await click('#filters [data-type="1"]');await wait('.dealTop');assert.match(await p.locator('.dealTop').innerText(),/전세/);
+  await click('#filters [data-type="1"]');await wait('.dealTop');assert.match(await p.locator('.dealTop [aria-pressed=true]').innerText(),/전세/);
   await p.fill('#query','병점노을로 31');await wait('[data-apt]');await click('#results [data-apt]');
   await p.waitForFunction(()=>!!records&&chosen[3].includes('병점역아이파크캐슬'));
   for(const key of ['lookup','linked','stats','atlas','peers','context','stores','noticePoints'])assert.equal(hits(key),1,key);

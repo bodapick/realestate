@@ -8,9 +8,9 @@ function fairChange(last,prev,rows){
  function line(s,l){const m=median(l.map(r=>r[2]));return kv(s+' · '+l.length+'건',l.length>=3?short(m)+' 대비 '+rate((last[2]/m-1)*100):'표본 부족')}
  return '<div class="rPrice">'+(prev?kv('직전 '+ymd(prev[0]).slice(2)+' · '+short(prev[2]),(prev[3]||'미상')+'층 → '+(last[3]||'미상')+'층'):'')+line(band+'㎡대 완료 6개월 중앙값',sample)+'<details><summary>유사 층 비교와 급락 점검</summary>'+line('이전 유사 층 중앙값',similar)+'<p>완료 6개월 중 최근 계약일보다 앞선 같은 면적대 거래입니다. 1~2층은 함께, 3층부터는 위아래 3층까지 비교합니다. 매매는 직거래를 뺍니다. 최근 1건만으로 단지 추세를 판단하기 어렵습니다.</p></details></div>'
 }
-function evidenceLink(a){
+function evidenceLink(a,compact=false){
  const grade=locationGrade(a),road=(atlas?.residential[a[2]]||a.card?.res)?.[2];
- return (road?'<p class="rSmall">'+esc(road)+'</p>':'')+quickActions(a,grade)
+ return (road?'<p class="rSmall">'+esc(road)+'</p>':'')+quickActions(a,grade,compact)
 }
 function locationGrade(a){
  const near=contextDB?.nearby[a.id]||a.card?.near;
@@ -171,18 +171,18 @@ document.addEventListener('click',e=>{
 });
 
 async function priceHistory(){
- const homes=reach.homes.slice(),p=reach.p;
- if(!homes.length)return toast('매매 단지가 있는 조건에서 이용하세요.');
- pop('생활권 가격 변화','<div id="trendBody" class="rDialog">지역별 거래 내역을 읽고 있습니다.</div>');
+ const homes=reach.homes.slice(),p=reach.p,type=reach.type;
+ if(!homes.length)return toast(reachKind()+' 단지가 있는 조건에서 이용하세요.');
+ pop('생활권 '+reachKind()+' 가격 변화','<div id="trendBody" class="rDialog">지역별 거래 내역을 읽고 있습니다.</div>');
  const panel=$('#trendBody'),data=new Map();
  try{
    await Promise.all([...new Set(homes.map(h=>h.a[0]))].map(async k=>data.set(k,await requestArea(k))))
  }catch{panel.textContent='거래 내역 일부가 누락되어 비교를 보류했습니다.';return}
  if(!panel.isConnected)return;
- const months=meta.months.slice(-36).map(Number);
+ const months=meta.months.slice(type?-12:-36).map(Number);
  const groups=homes.map(h=>{
    const series=months.map(()=>[]);
-   for(const r of data.get(h.a[0])[h.a[1]][0])if(area(r[1])===h.b){
+   for(const r of data.get(h.a[0])[h.a[1]][type])if(area(r[1])===h.b){
       const i=months.indexOf(Math.floor(r[0]/100));if(i>=0)series[i].push(r[2])
    }
    return {h,series}

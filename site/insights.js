@@ -22,7 +22,7 @@ function statsReady(){
       for(const r of stats.rank)byBand[r[0]][r[1]].set(r[2],r)
     }
   }
-  if(state.tab==='map'&&records){renderDetail();drawMarkers()}if(reach.active)renderScope();checkPins()
+  if(state.tab==='map'&&records){renderDetail();drawMarkers()}else if(browse.active&&state.size!=null)drawMarkers();if(reach.active)renderScope();checkPins()
   if(state.tab==='future'||state.tab==='rank')renderRank();if(state.tab==='value')renderValue()
 }
 const missingStats=()=>staged?dataStatus(['stats'],'retryAnalysis'):'<p class="blank">'+(statsFailed?'분석 자료를 읽지 못했습니다. 새로고침하거나 파일 구성을 확인해 주세요.':'전국 단지의 순위와 전망을 준비하고 있습니다.')+'</p>';

@@ -110,21 +110,28 @@ async function initCatalog(encoded,preloaded){
     map=L.map('map',{zoomControl:false,attributionControl:true,minZoom:7,maxZoom:18,maxBounds:[[30,120],[41,135]],zoomSnap:1,preferCanvas:true,keyboard:true});
     map.attributionControl.setPrefix(false);
     addStreetLayer(map);marks=L.layerGroup().addTo(map);
-    map.on('moveend',drawMarkers);
     map.on('click',hideResults);
     const q=new URLSearchParams(location.hash.slice(1));
     state.type=Number(q.get('type')==='rent');
-    state.size=q.has('area')?Number(q.get('area')):null;
+    state.size=q.has('apt')&&q.has('area')?Number(q.get('area')):q.has('band')?Number(q.get('band')):null;
     state.horizon=['6','12','24'].includes(q.get('outlook'))?monthsF.indexOf(+q.get('outlook')):1;
-    selectApt(byKey.get(q.get('apt'))||byKey.get('11710-6346')||all[0],true,false,null,q.has('outlook')?'estimate':q.has('research')?'research':'actual');
+    chosen=byKey.get(q.get('apt'))||byKey.get('11710-6346')||all[0];
+    if(q.has('apt')||q.has('outlook')||q.has('research'))selectApt(chosen,true,false,null,q.has('outlook')?'estimate':q.has('research')?'research':'actual');
+    else startBrowse(q);
+    map.on('moveend',drawMarkers);
     if(q.has('value'))setTab('value');
     if(q.has('market'))setTab('market');
     if(q.has('rank')||q.has('future'))setTab(q.has('future')?'future':'rank');
     statsReady();initExplorer(q);setTimeout(warmNames,120);
+    if(browse.active)browseHash();
+    map.on('dragend',()=>{
+      if(!browse.active&&!reach.active&&!reach.pick&&!layerMode&&!shops.active)showBrowse()
+    });
     if(savedList().some(p=>p.alert))needData(['stats']);
   }catch(e){console.error(e);$('#loading').hidden=false;$('#loading').textContent='자료를 열 수 없습니다. 최신 Chrome, Edge, Safari로 다시 열어 주세요.'}
 }
 function setHash(){
+  if(browse.active)return browseHash();
   const q=new URLSearchParams({apt:chosen[2],type:state.type?'rent':'sale'});
   if(state.size!=null)q.set('area',state.size);
   if(state.tab==='map'&&state.panel==='estimate')q.set('outlook',monthsF[state.horizon]);
@@ -158,6 +165,7 @@ function center(){
 }
 async function selectApt(a,initial=false,keepFilters=false,band=null,panel='actual'){
   if(!a)return;
+  exitBrowse(keepFilters);
   if(!initial){shops.active=false;pauseScope();revealMap(true)}
   const token=++version;chosen=a;records=null;
   $('#query').value='';$('#clear').hidden=true;hideResults();
@@ -167,7 +175,7 @@ async function selectApt(a,initial=false,keepFilters=false,band=null,panel='actu
   if(state.type||!keepFilters&&state.metric==='forecast')state.metric='price';
   if(panel==='estimate')state.metric='forecast';
   state.limit=8;
-  if(panel!=='estimate'&&!summary(a)&&a[11-state.type]){state.type=1-state.type;toast(kind()+' 거래가 있는 단지입니다.')}
+  if(panel!=='estimate'&&!summary(a)&&a[11-state.type]&&!keepFilters){state.type=1-state.type;toast(kind()+' 거래가 있는 단지입니다.')}
   state.period=Math.min(state.period,state.type?12:36);
   $('#detail').innerHTML='<p class="blank">거래 내역을 불러오는 중입니다.</p>';
   if(panel==='estimate')needData(['stats']);
@@ -188,10 +196,12 @@ function drawFilters(){
   const options=[['budget',['가격 전체','3억 이하','3억 초과 ~ 6억','6억 초과 ~ 10억','10억 초과 ~ 20억','20억 초과']],['area',['면적 전체','60㎡ 미만','60 ~ 85㎡ 미만','85 ~ 115㎡ 미만','115㎡ 이상']],['age',['준공 전체','5년 이내','10년 이내','20년 이내','20년 초과']]];
   const compact={budget:['가격','3억↓','3~6억','6~10억','10~20억','20억↑'],area:['면적','60 미만','60~85','85~115','115 이상'],age:['준공','5년↓','10년↓','20년↓','20년↑']};
   $('#filters').innerHTML=tradeSwitch()+options.map(([k,choices])=>'<label class="drop '+(state[k]?'filteron':'')+'" title="'+choices[state[k]]+'"><span data-short="'+compact[k][state[k]]+'">'+choices[state[k]]+'</span>'+icon('down',15)+'<select aria-label="'+choices[0]+'" data-filter="'+k+'">'+choices.map((v,i)=>'<option value="'+i+'" '+(state[k]===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>').join('')+'<button class="reset" title="지도 필터 초기화" aria-label="지도 필터 초기화" data-do="reset">'+icon('refresh')+'</button>';
-  $('#mode').innerHTML=seg([['price','실거래가'],['vol','거래량'],...(!state.type?[['forecast',periodsF[state.horizon]+' 전망']]:[])],state.metric,'metric')+(state.metric==='forecast'?seg(periodsF.map((v,i)=>[i,v]),state.horizon,'map-h'):'');
+  $('#workspace').dataset.deal=state.type?'rent':'sale';
+  if(browse.active)browseFilters();
+  $('#mode').innerHTML=seg([['price','실거래가'],['vol','거래량'],...(!state.type&&!browse.active?[['forecast',periodsF[state.horizon]+' 전망']]:[])],state.metric,'metric')+(state.metric==='forecast'?seg(periodsF.map((v,i)=>[i,v]),state.horizon,'map-h'):'');
 }
-function filtered(a){
-  const r=pinSummary(a);if(!r)return false;
+function filtered(a,r=pinSummary(a)){
+  if(!r)return false;
   const age=Number(meta.months.at(-1).slice(0,4))-a[6],price=r[2],size=r[1];
   if(state.budget&&state.budget!==1+[30000,60000,100000,200000].filter(n=>price>n).length)return false;
   if(state.area&&state.area!==1+[60,85,115].filter(n=>size>=n).length)return false;
@@ -202,11 +212,13 @@ function drawMarkers(){
   if(!map||!chosen||!map.getZoom()||state.tab!=='map')return;
   marks.clearLayers();drawContext();drawShops();if(reach.active){paintScope();return}
   const zoom=map.getZoom(),bounds=map.getBounds(),size=map.getSize(),used=[];
+  if(browse.active&&zoom>11)return drawBrowse(bounds,size,zoom);
   const vol=state.metric==='vol',predict=state.metric==='forecast';
   const dot=(p,html,cls,tip,act,house=false)=>{
     const point=map.latLngToContainerPoint(p);
     const w=house?78:104,h=house?81:52;
     if(point.x<w/2||point.x>size.x-w/2||point.y<(cls.includes('selected')?65:size.y<260?82:118)||point.y>size.y-14)return false;
+    if(house&&!cls.includes('selected')&&point.x<375&&point.y<(narrowScreen.matches?151:179))return false;
     if(!cls.includes('selected')&&((point.x>size.x-92&&point.y>size.y-210)||(point.x<277&&point.y>size.y-95)))return false;
     if(used.some(v=>Math.abs(point.x-v.x)<(v.w+w)/2+6&&Math.abs(point.y-v.y)<(v.h+h)/2+8))return false;
     point.w=w;point.h=h;
@@ -225,10 +237,13 @@ function drawMarkers(){
       const g=groups.get(key);g.x+=x;g.y+=y;g.len++;g.codes.push(code);
       for(const a of rows)if(filtered(a))g.count+=pinSummary(a)[3];
     }
+    const visible=[];
     for(const g of [...groups.values()].sort((a,b)=>b.count-a.count)){
       const ll=[g.y/g.len,g.x/g.len];
+      if(g.count&&bounds.contains(ll))visible.push({...g,ll});
       if(g.count&&bounds.contains(ll))dot(ll,'<small>'+esc(g.n)+'</small><b>'+num(g.count)+'건</b>','region',g.n+' 12개월 '+kind()+' 거래량',()=>map.setView(ll,zoom<=9?11:13));
     }
+    if(browse.active)showRegions(visible,zoom);
   }else{
     const west=bounds.getWest(),east=bounds.getEast(),north=bounds.getNorth(),south=bounds.getSouth();
     const within=a=>(a[9]===1||a.manual)&&a[7]>=south&&a[7]<=north&&a[8]>=west&&a[8]<=east&&filtered(a);
@@ -289,13 +304,13 @@ function showResults(){
   match.sort((a,b)=>(b.titleKey===q?1:0)-(a.titleKey===q?1:0)||volume(b)-volume(a));
   let html='<div class="listTitle">'+(q?'단지 '+num(match.length)+'곳 · '+kind()+' 거래량순':'최근 12개월 '+kind()+' 거래가 많은 단지')+'</div>';
   if(!q)html+='<div class="suggest">'+['병점역아이파크캐슬','잠실엘스','만세구','헬리오시티','해운대구'].map(x=>'<button data-q="'+x+'">'+x+'</button>').join('')+'</div>';
-  panel.innerHTML=placeResults(val)+html+match.slice(0,80).map(a=>aptButton(a)).join('')+(!match.length?'<p class="blank">일치하는 단지가 없습니다.<br>동 이름이나 단지명 일부로 검색해 보세요.</p>':match.length>80?'<p class="blank">상위 80곳입니다. 지역을 함께 입력해 보세요.</p>':'');
+  panel.innerHTML=regionResult(q,match)+placeResults(val)+html+match.slice(0,80).map(a=>aptButton(a)).join('')+(!match.length?'<p class="blank">일치하는 단지가 없습니다.<br>동 이름이나 단지명 일부로 검색해 보세요.</p>':match.length>80?'<p class="blank">상위 80곳입니다. 지역을 함께 입력해 보세요.</p>':'');
   panel.hidden=false;panel.scrollTop=0;searchIndex=-1
 }
 $('#query').oninput=showResults;$('#query').onfocus=showResults;
 $('#query').onkeydown=e=>{
   if(e.key==='Escape'){hideResults();$('#query').blur();return}
-  const list=$$('#results [data-rplace],#results [data-apt]');
+  const list=$$('#results [data-zone],#results [data-rplace],#results [data-apt]');
   if(e.key.startsWith('Arrow')&&['ArrowUp','ArrowDown'].includes(e.key)&&list.length){
     e.preventDefault();searchIndex=Math.max(0,Math.min(list.length-1,searchIndex+(e.key==='ArrowUp'?-1:1)));
     list.forEach((b,i)=>b.classList.toggle('highlight',i===searchIndex));list[searchIndex].scrollIntoView({block:'nearest'})
@@ -306,6 +321,6 @@ $('#finder').onsubmit=async e=>{
   const value=$('#query').value;
   if(value&&searchIndex===-1&&!placesIndex.length)await ensureSearch();
   if($('#results').hidden||$('#query').value!==value)return;
-  $('#query').blur();$$('#results [data-rplace],#results [data-apt]')[Math.max(0,searchIndex)]?.click()};
+  $('#query').blur();$$('#results [data-zone],#results [data-rplace],#results [data-apt]')[Math.max(0,searchIndex)]?.click()};
 document.addEventListener('keydown',e=>{if(e.key==='/'&&state.tab==='map'&&!$('#popup').open&&e.target.tagName!=='INPUT'){e.preventDefault();$('#query').focus()}});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#searchbox'))hideResults()});

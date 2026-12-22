@@ -1,12 +1,12 @@
 'use strict';
 let atlas,linked={home:{rows:{}},bus:{rows:{}}},stopDB,placesIndex=[],placeHits=[],explorerReady=false;
-const reach={active:false,pick:'',p:null,b:null,tab:'homes',rad:1000,band:-1,cap:0,min:0,basis:'mid',period:7,sort:'dist',category:-1,keyword:'',dedup:false,limit:32,shape:[],heat:false,epoch:0,store:new Map(),alerts:[],kind:'',order:'active',status:'전체',year:0};
+const reach={type:0,active:false,pick:'',p:null,b:null,tab:'homes',rad:1000,band:-1,cap:0,min:0,basis:'mid',period:7,sort:'dist',category:-1,keyword:'',dedup:false,limit:32,shape:[],heat:false,epoch:0,store:new Map(),alerts:[],kind:'',order:'active',status:'전체',year:0};
 const here=()=>[chosen[7],chosen[8]];
 const gap=(p,q)=>L.CRS.Earth.distance(L.latLng(p[0],p[1]),L.latLng(q[0],q[1]));
 const distanceLabel=m=>measure(Math.round(m));
 const point=(pos,name)=>({pos:pos.slice(0,2),name,rows:null});
 const button=(key,label,on=false)=>'<button type="button" '+({options:'aria-label="생활권 링크 공유"',save:'aria-label="기준점 저장"',reset:'aria-label="단지로 복귀"' }[key]||'')+' data-reach="'+key+'" class="'+(on?'rOn':'')+'">'+label+'</button>';
-function scopeButtons(){return button('pick',icon('pin',16)+' 위치 지정',true)+button('open','생활권')+button('travel','길찾기')+button('apply','청약')}
+const reachKind=()=>reach.type?'전세':'매매';
 function scopeBack(){return reach.p&&!reach.active?'<div class="rReturn">'+button('resume',icon('back',15)+' '+esc(reach.p.name)+' 생활권으로')+button('reset','닫기')+'</div>':''}
 function syncExplorer(){
  if(!chosen)return;
@@ -59,17 +59,17 @@ function placeResults(val){
  if(reach.p?.rows)for(const r of reach.p.rows)if(clean(r.n+r.addr).includes(term))list.push({g:'핀 주변',n:r.n,note:r.addr,pos:r.pos,key:clean(r.n)});
  const searchable=stopDB||reach.localBus?.rows;
  if(searchable&&term.length>=2){let count=0;for(const [n,y,x] of searchable)if(clean(n).includes(term)){list.push({g:'정류장',n,note:'',pos:[y,x],key:clean(n)});if(++count>100)break}}
- const origin=reach.p?.pos||here(),score=a=>(a.key===term?5:a.key.startsWith(term)?2:0)+(a.g==='철도역'?.5:0);
+ const origin=reach.p?.pos||(browse.active?framePos():here()),score=a=>(a.key===term?5:a.key.startsWith(term)?2:0)+(a.g==='철도역'?.5:0);
  list.sort((a,b)=>score(b)-score(a)||gap(origin,a.pos)-gap(origin,b.pos));
  const seen=new Set();
  placeHits=list.filter(a=>{const k=a.n+':'+a.pos.map(v=>v.toFixed(3));if(seen.has(k))return false;seen.add(k);return true}).slice(0,8);
- return (placeHits.length?'<div class="listTitle">장소에서 생활권 보기 · 현재 기준점 가까운 순</div>':'')+placeHits.map((a,i)=>'<button class="item rPlace" data-rplace="'+i+'"><em>'+a.g+'</em><span class="itemtext"><b>'+esc(a.n)+'</b><small>'+esc(a.note||distanceLabel(gap(origin,a.pos))+' 거리')+'</small></span>'+icon('next')+'</button>').join('')
+ return (placeHits.length?'<div class="listTitle">장소 주변 아파트 · 가까운 순</div>':'')+placeHits.map((a,i)=>'<button class="item rPlace" data-rplace="'+i+'"><em>'+a.g+'</em><span class="itemtext"><b>'+esc(a.n)+'</b><small>'+esc(a.note||distanceLabel(gap(origin,a.pos))+' 거리')+'</small></span>'+icon('next')+'</button>').join('')
 }
 function validPos(p){return Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>=32&&p[0]<=39.5&&p[1]>=123&&p[1]<=132.5}
 function initExplorer(q){
  explorerReady=true;restorePositions();syncExplorer();
  map.on('contextmenu',e=>{if(e.originalEvent)L.DomEvent.preventDefault(e.originalEvent);pinClick(e.latlng,true)});
- map.on('click',e=>{if(reach.pick||!reach.active&&!shops.active&&!layerMode&&!map._popup)pinClick(e.latlng)});
+ map.on('click',e=>{if(reach.pick)pinClick(e.latlng)});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&reach.pick)cancelPick()});
  const box=map.getContainer();
  let hold,origin;
@@ -126,11 +126,12 @@ function pauseScope(){
  if(!explorerReady)return;
  if(reach.active)reach.scroll=$('#scope').scrollTop;
  reach.active=false;reach.pick='';$('#pinbar').hidden=true;$('#canvas').classList.remove('picking','exploring');
- $('#scope').hidden=true;$('#detail').hidden=false;
+ $('#scope').hidden=true;syncPanels();
  if(reach.group)reach.group.clearLayers()
 }
 function stopScope(){
  revealMap(true);
+ if(browse.active)return showBrowse(browse.scopeView);
  pauseScope();trip.version++;Object.assign(trip,{back:null,at:null,target:null,pending:false,route:null,mode:'rail'});reach.tab='homes';reach.p=reach.b=null;reach.shape=[];reach.focus=null;reach.notice=null;map.closePopup();layerMode='';setTab('map');center()
 }
 function setPoint(pos,name,second=false){
@@ -149,12 +150,15 @@ function fitScope(){
  map.fitBounds(bounds,{padding:[12,12],maxZoom:17,animate:false});
 }
 function showScope(fit=false){
+ if(!reach.active&&!reach.restored&&reach.tab!=='compare')reach.type=state.type;
+ reach.restored=false;
+ if(!reach.active&&browse.active)browse.scopeView={...mapFrame(),scroll:$('#browse').scrollTop,limit:browse.limit};
  if(!reach.active)revealMap(true);
  closePop();hideResults();$('#query').blur();$('#query').value='';$('#clear').hidden=true;
  if(!reach.p)reach.p=point(here(),chosen[9]===1||chosen.manual?chosen[3]:'행정구역 중심');
  if(!reach.group)reach.group=L.layerGroup().addTo(map);
  layerMode='';shops.active=false;map.closePopup();
- reach.active=true;$('#canvas').classList.add('exploring');$('#detail').hidden=true;$('#scope').hidden=false;
+ reach.active=true;$('#canvas').classList.add('exploring');$('#scope').hidden=false;syncPanels();
  if(state.tab!=='map')setTab('map');
  const needsShops=['homes','services','compare'].includes(reach.tab);
  prepareScope();
@@ -217,10 +221,10 @@ function nearbyHomes(p,opts=reach){
    const pos=[a[7],a[8]],d=gap(p.pos,pos);
    if(d>opts.rad||p===reach.p&&reach.tab!=='compare'&&!inShape(pos))continue;
    let pick;
-   for(const row of byBand[a.id][0].values()){
+   for(const row of byBand[a.id][opts.type||0].values()){
     const b=row[2],v=row[opts.period];
     if(!v||b<0||opts.band>=0&&b!==opts.band||v[0]<opts.min)continue;
-    const recent=newRows(a,0).find(t=>area(t[1])===b),last=recent?.[2]??row[5],day=recent?.[0]??row[3];
+    const recent=newRows(a,opts.type||0).find(t=>area(t[1])===b),last=recent?.[2]??row[5],day=recent?.[0]??row[3];
     const price=opts.basis==='last'?last:opts.basis==='both'?Math.max(last,v[1]):v[1];
     if(opts.cap&&price>opts.cap||pick&&pick.count>=v[0])continue;
     const trip=travelTime(a);
@@ -234,18 +238,19 @@ function nearbyHomes(p,opts=reach){
 function kv(label,value){return '<div class="rKv"><span>'+label+'</span><strong>'+value+'</strong></div>'}
 function selection(k,options,label){return '<label>'+label+'<select data-option="'+k+'" aria-label="'+label+'">'+options.map(([v,n])=>'<option value="'+v+'" '+(reach[k]===v?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'}
 function priceFilters(){
- return '<div class="rFields">'+selection('basis',[['mid','중앙값'],['last','최신가'],['both','둘 다']],'가격 기준')+
+ return '<div class="scopeDeals">'+seg([[0,'매매'],[1,'전세']],reach.type,'reach-type')+'<button data-reach="filters" aria-expanded="'+!!reach.advanced+'">'+(reach.advanced?'조건 접기':'상세 조건')+icon(reach.advanced?'x':'down',15)+'</button></div>'+
+ (reach.advanced?'<div class="rAdvanced"><div class="rFields">'+selection('basis',[['mid','중앙값'],['last','최신가'],['both','둘 다']],'가격 기준')+
  '<label>상한 (억)<input data-option="cap" type="number" min="0" max="999" step=".01" placeholder="전체" value="'+(reach.cap?reach.cap/10000:'')+'"></label>'+
  '<label>전용 ㎡대<input type="number" min="1" max="500" placeholder="전체" data-option="band" value="'+(reach.band>0?reach.band:'')+'"></label>'+
  selection('period',[[6,'3개월'],[7,'6개월'],[8,'12개월']],'완료 기간')+
  selection('min',[[0,'거래 무관'],...[1,3,5,10,20].map(v=>[v,v+'건 이상'])],'최소 거래')+
- selection('sort',[['dist','가까운 순'],['price','낮은 가격'],['count','거래 많은 순'],['score','입지 점수'],...(commute? [['commute','통근 시간']]:[])],'정렬')+'</div><div class="rFlex">'+button('example','84㎡ · 5억 이하')+button('clear','조건 초기화')+button('trend','가격 변화')+button('commute',commute?'통근 '+(reach.maxTrip||'전체')+(reach.maxTrip?'분':''):'통근 필터')+'</div>'
+ selection('sort',[['dist','가까운 순'],['price','낮은 가격'],['count','거래 많은 순'],['score','입지 점수'],...(commute? [['commute','통근 시간']]:[])],'정렬')+'</div><div class="rFlex">'+button('example','84㎡ · 5억 이하')+button('clear','조건 초기화')+button('trend','가격 변화')+button('commute',commute?'통근 '+(reach.maxTrip||'전체')+(reach.maxTrip?'분':''):'통근 필터')+'</div></div>':'')
 }
 function listHomes(){
  const list=reach.homes;
  reach.extra=otherHomes(list);
- return priceFilters()+commuteCheck()+unlocated()+otherList()+'<div class="rHeading"><b>매매 확인 '+list.length+'곳</b>'+button('heat',reach.heat?'가격 핀':'가격 격자')+button(reach.shape.length?'unshape':'shape',reach.shape.length?'영역 해제':'영역 그리기')+'</div>'+
- '<p class="rSmall">'+asOf()+' 완료월 기준 · 최신가는 잠정 포함<br>단지 추정 좌표만 포함 · 면적 전체는 조건을 만족하는 거래 최다 면적대</p>'+
+ return priceFilters()+commuteCheck()+unlocated()+otherList()+'<div class="rHeading"><b>'+reachKind()+' '+list.length+'개 단지</b>'+button('heat',reach.heat?'가격 핀':'가격 격자')+button(reach.shape.length?'unshape':'shape',reach.shape.length?'영역 해제':'영역 그리기')+'</div>'+
+ '<p class="rSmall">'+asOf()+'까지 '+[3,6,12][reach.period-6]+'개월 · '+(reach.band<0?'거래 최다 면적대':bandName(reach.band))+' · 최근가 잠정 포함</p>'+
  (!byBand?missingStats():!list.length&&!reach.extra.length?'<p class="rEmpty">해당 조건의 단지가 없습니다. 반경을 넓히거나 거래 조건을 조정하세요.</p>':'')+
  list.slice(0,reach.limit).map((h,i)=>'<div class="rListing"><button data-home="'+i+'"><span class="rNumber">'+(i+1)+'</span><span><b>'+esc(h.a[3])+'</b><small>'+distanceLabel(h.d)+' · '+h.b+'㎡대 · '+h.count+'건'+(h.a.manual?' · 직접 지정':'')+(h.trip?' · '+(isTimed(h.a)?'운행표 ':'철도 추정 ')+h.trip+'분':'')+'</small></span><strong>'+short(h.mid)+'<small>중앙값</small></strong></button><div><span>최근 '+short(h.last)+' · '+ymd(h.day).slice(2)+' '+(h.day>+meta.months.at(-1)*100+31?'잠정':'')+'</span>'+(commute?'<button class="tGo" data-home-trip="'+i+'">통근 경로</button>':'')+pinCompare(h.a,h.b)+'</div></div>').join('')+showMore(list.length)
 }
@@ -277,7 +282,7 @@ function comparePanel(){
  const stop=p=>atlas?distanceLabel(Math.min(...atlas.stations.map(v=>gap(p.pos,v.slice(1))))):'—';
  return priceFilters()+'<div class="rFlex">'+button('second','B 다시 지정')+button('swap','A·B 교체')+button('removeB','비교 종료')+'</div>'+
  '<p class="rSmall">동일 반경 · 다각형 제외 · 단지별 거래가 가장 많은 조건 충족 면적대 기준</p><table class="rTable"><thead>'+row('항목','A '+esc(p.name),'B '+esc(b.name))+'</thead><tbody>'+
- row('조건 충족',ha.length+'곳',hb.length+'곳')+row('단지 중앙값¹',avg(ha),avg(hb))+row('매매 거래',...[ha,hb].map(h=>num(h.reduce((s,o)=>s+o.count,0))+'건'))+row('가까운 역',stop(p),stop(b))+
+ row('조건 충족',ha.length+'곳',hb.length+'곳')+row('단지 중앙값¹',avg(ha),avg(hb))+row(reachKind()+' 거래',...[ha,hb].map(h=>num(h.reduce((s,o)=>s+o.count,0))+'건'))+row('가까운 역',stop(p),stop(b))+
  (p.rows&&b.rows?row('상권 기록',ra.length,rb.length)+shopOrder.map(k=>row(storefront[k][0],ra.filter(o=>o.k===k).length,rb.filter(o=>o.k===k).length)).join(''):'')+
  '</tbody></table><p class="rSmall">¹ 각 단지의 거래 중앙값을 다시 모은 중앙값입니다. 같은 면적으로 비교하세요.</p>'+
  (p.rows&&b.rows?'<div class="rNote">두 지점 공통 상권 '+ra.filter(o=>ids.has(o.id)).length+'건 · 중심 간 '+distanceLabel(gap(p.pos,b.pos))+'</div>':b.error?button('retry','자료 다시 받기'):'상권 불러오는 중…')
@@ -292,8 +297,8 @@ function renderScope(){
  if(['homes','services','compare'].includes(reach.tab)){reach.rows=aroundRows(p);reach.homes=waiting||reach.tab==='services'?[]:nearbyHomes(p)}else{reach.rows=[];reach.homes=[]}
  const tabs=[['homes','단지'],['services','주변'],['travel','길찾기'],['compare','비교'],['apply','청약'],['plans','개발']];
  const title=reach.tab==='apply'?'청약 정보':reach.tab==='plans'?'개발·입주':p.name;
- const head='<div class="rHead"><div><small>'+(reach.tab==='apply'?'청약홈 분양정보':reach.tab==='travel'?'도보 · 대중교통 출발지':reach.tab==='plans'?'공개 사업 자료':'생활권'+(waiting||reach.tab==='services'?'':' · 매매 '+reach.homes.length+'개 단지')+(p.rows?' · 상가 '+num(reach.rows.length)+'건':''))+'</small><h2>'+esc(title)+'</h2></div>'+button('save',icon('star',17))+button('options',icon('share',16))+button('reset',icon('x'))+'</div>';
- const radius='<div class="rFlex rRadius">'+[300,500,1000,2000].map(n=>button('rad'+n,n>=1000?n/1000+'km':n+'m',reach.rad===n)).join('')+button('custom',[300,500,1000,2000].includes(reach.rad)?'직접 입력':reach.rad+'m')+'</div>';
+ const head='<div class="rHead"><div><small>'+(reach.tab==='apply'?'청약홈 분양정보':reach.tab==='travel'?'도보 · 대중교통 출발지':reach.tab==='plans'?'공개 사업 자료':'생활권'+(waiting||reach.tab==='services'?'':' · '+reachKind()+' '+reach.homes.length+'개 단지')+(p.rows?' · 상가 '+num(reach.rows.length)+'건':''))+'</small><h2>'+esc(title)+'</h2></div>'+button('save',icon('star',17))+button('options',icon('share',16))+button('reset',icon('x'))+'</div>';
+ const radius='<div class="rFlex rRadius">'+[300,500,1000,2000].map(n=>button('rad'+n,n>=1000?n/1000+'km':n+'m',reach.rad===n)).join('')+button('custom',[300,500,1000,2000].includes(reach.rad)?'직접 입력':reach.rad+'m',![300,500,1000,2000].includes(reach.rad))+'</div>';
  const menu='<div class="rTabs">'+tabs.map(([k,l])=>button('tab'+k,l,reach.tab===k)).join('')+'</div>';
  const body=waiting?dataStatus(files):reach.tab==='travel'?travelPanel():reach.tab==='apply'?noticesPanel():reach.tab==='plans'?plansPanel():reach.tab==='compare'?comparePanel():reach.tab==='services'?servicesPanel():listHomes();
  panel.innerHTML=head+menu+'<div class="rContent">'+(!waiting&&['homes','services','compare'].includes(reach.tab)?radius+(reach.tab==='compare'?'':nearest()):'')+body+'<div class="rPrintInfo">보다픽 부동산 · '+esc(p.name)+' · '+distanceLabel(reach.rad)+' · '+asOf()+' 완료월 기준<br>국토교통부 실거래가 · 소상공인시장진흥공단 '+ym(shops.index?.period||atlas?.period||window.bodaVersions?.dates?.shops||'')+' · 청약홈 · 직선거리, 좌표 누락 및 추정 위치 포함 · 화면에 불러온 결과만 인쇄</div><div class="rFlex rBottom">'+button('saved','저장한 위치')+button('alert','조건 알림')+button('print','인쇄 · PDF')+'</div></div>';
@@ -342,8 +347,8 @@ function paintScope(){
  }
  }
  $('#pinbar').hidden=false;
- if(!reach.pick)$('#pinbar').innerHTML=button('pick',icon('pin',15)+' 위치 이동',true)+button('recenter','중심')+button('reset','단지 복귀');
- $('#mapnote').innerHTML=reach.tab==='travel'?'보행 경로 · 정류장 연결선':reach.tab==='apply'?(map.getZoom()<13&&reach.status==='전체'&&!reach.kw&&!reach.kind&&reach.order==='active'?'접수·예정 중심 · 확대하면 과거 공고 표시':'청약홈 · 추정 위치'):reach.tab==='plans'?'개발 위치 추정':reach.heat&&reach.tab==='homes'?'격자별 단지 중앙값 · 보라색이 높음':reach.tab==='homes'?(reach.basis==='last'?'최근 매매가':'매매 중앙값')+' · 단지 추정 좌표':'직선거리 · '+distanceLabel(reach.rad)
+ if(!reach.pick)$('#pinbar').innerHTML='<button data-do="viewHomes">'+icon('back',15)+'지도 시세</button>'+button('pick',icon('pin',15)+' 위치 이동')+button('recenter','중심');
+ $('#mapnote').innerHTML=reach.tab==='travel'?'보행 경로 · 정류장 연결선':reach.tab==='apply'?(map.getZoom()<13&&reach.status==='전체'&&!reach.kw&&!reach.kind&&reach.order==='active'?'접수·예정 중심 · 확대하면 과거 공고 표시':'청약홈 · 추정 위치'):reach.tab==='plans'?'개발 위치 추정':reach.heat&&reach.tab==='homes'?'격자별 단지 중앙값 · 보라색이 높음':reach.tab==='homes'?(reach.basis==='last'?'최근 '+reachKind()+'가':reachKind()+' 중앙값')+' · 단지 추정 좌표':'직선거리 · '+distanceLabel(reach.rad)
 }
 function paintGrid(group){
  const cells=new Map();
@@ -355,9 +360,10 @@ function paintGrid(group){
  }
 }
 function focusStore(o){return walkToShop(o)}
-function openHome(i){const h=reach.homes[i];if(h){state.type=0;selectApt(h.a,false,false,h.b)}}
-function settings(){const {band,cap,min,basis,period,rad}=reach;return {band,cap,min,basis,period,rad}}
+function openHome(i){const h=reach.homes[i];if(h){state.type=reach.type;selectApt(h.a,false,false,h.b)}}
+function settings(){const {band,cap,min,basis,period,rad}=reach;return {type:reach.type,band,cap,min,basis,period,rad}}
 function restoreSettings(o){
+ reach.restored=true;reach.type=Number(o.type===1);
  for(const [key,min,max] of [['band',-1,500],['cap',0,9990000],['min',0,20],['rad',100,3000]])if(Number.isInteger(o[key])&&o[key]>=min&&o[key]<=max)reach[key]=o[key];
  if(['mid','last','both'].includes(o.basis))reach.basis=o.basis;
  if([6,7,8].includes(o.period))reach.period=o.period
@@ -404,6 +410,7 @@ function switchScope(tab){
  else fitScope()
 }
 function doReach(k){
+ if(browse.active&&!reach.active&&k==='apply')return atMapCenter('apply');
  if(['travel','quick','open'].includes(k)&&chosen[9]!==1&&!chosen.manual){reach.adjust=chosen;toast('주소 중심 대신 실제 단지 위치를 먼저 찍어 주세요.');return beginPick('fix')}
  if(['travel','destPin','destB','cancelDest','again','reverseRoute'].includes(k))return travelAction(k);
  if(k==='fix'){if(!reach.active)setTab('map');reach.adjust=chosen;return beginPick('fix')}
@@ -422,6 +429,7 @@ function doReach(k){
  if(k.startsWith('cat')){reach.category=+k.slice(3);reach.keyword='';reach.limit=32}
  if(k==='dups')reach.dedup=!reach.dedup;
  if(k==='walk')return inspectRoads();
+ if(k==='filters')reach.advanced=!reach.advanced;
  if(k==='trend')return priceHistory();
  if(k==='history')return showHistory();
  if(k==='bus'){reach.showBus=!reach.showBus;if(reach.showBus)loadLocalBus()}
@@ -474,7 +482,8 @@ document.addEventListener('click',e=>{
  const el=e.target.closest('button');if(!el)return;
  const v=el.dataset;
  if(v.reach)return doReach(v.reach);
- if(v.rplace!=null){const a=placeHits[+v.rplace];if(a){const second=reach.pick==='b';cancelPick();if(!second){reach.tab='homes';trip.back=null;reach.b=null}setPoint(a.pos,a.n,second)}}
+ if(v.reachType!=null){reach.type=+v.reachType;reach.limit=32;return renderScope()}
+ if(v.rplace!=null){const a=placeHits[+v.rplace];if(a){if(!reach.pick&&!reach.active)return visitPlace(a);const second=reach.pick==='b';cancelPick();if(!second){reach.tab='homes';trip.back=null;reach.b=null}setPoint(a.pos,a.n,second)}}
  if(v.home!=null)openHome(+v.home);
  if(v.near!=null)focusStore(reach.rows[+v.near]);
  if(v.store!=null)focusStore(reach.filtered[+v.store]);

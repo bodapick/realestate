@@ -59,9 +59,9 @@ function unlocated(){
     const a=byKey.get(key);
     if(!a||a.manual||gap([y,x],reach.p.pos)>reach.rad+spread)continue;
     let candidate;
-    for(const row of byBand[a.id][0].values()){
+    for(const row of byBand[a.id][reach.type].values()){
         const b=row[2],v=row[reach.period];if(!v||b<0||reach.band>=0&&b!==reach.band||v[0]<reach.min)continue;
-        const last=newRows(a,0).find(t=>area(t[1])===b)?.[2]??row[5];
+        const last=newRows(a,reach.type).find(t=>area(t[1])===b)?.[2]??row[5];
         const price=reach.basis==='last'?last:reach.basis==='both'?Math.max(v[1],last):v[1];
         if(reach.cap&&price>reach.cap)continue;
         if(!candidate||v[0]>candidate.count)candidate={a,b,price,count:v[0]}
@@ -77,8 +77,8 @@ function userPosition(a){
  if(a.manual)return '<div class="fCaution">직접 지정한 위치 · 이 브라우저에만 저장 '+button('fix','수정')+button('undoFix','초기화')+'</div>';
  return '<div class="fCaution"><b>단지 좌표가 확인되지 않았습니다.</b><p>지금은 주소 지역을 보여 줍니다. 지도에 단지 위치를 찍으면 반경 검색과 도보 경로에 반영됩니다.</p>'+button('fix','단지 위치 지정',true)+'<a target="_blank" rel="noopener" href="https://map.kakao.com/link/search/'+encodeURIComponent(addr(a)+' '+a[3])+'">카카오맵 검색 ↗</a></div>'
 }
-function quickActions(a,g){
- return userPosition(a)+'<div class="rActions fQuick">'+button('open','주변 단지')+button('quick','주변 시설')+button('travel','길찾기',true)+busAction('apt','버스 도착')+'<button data-do="grade">입지 '+(g?.total!=null?g.total+'점':'분석')+'</button>'+button('apply','청약')+'</div>'
+function quickActions(a,g,compact=false){
+ return (compact?'':userPosition(a))+'<div class="rActions fQuick">'+button('open','주변 단지')+(compact?'':button('quick','주변 시설')+button('travel','길찾기',true))+busAction('apt','버스 도착')+'<button data-do="grade">입지 '+(g?.total!=null?g.total+'점':'분석')+'</button>'+button('apply','청약')+'</div>'
 }
 async function walkToShop(o){
  if(!o)return;
@@ -116,5 +116,5 @@ function otherHomes(priced){
 function otherList(){
  const n=reach.extra.length;
  if(!n)return '';
- return '<details class="fData"><summary>반경 안 '+num(n+reach.homes.length)+'곳 중 기간 내 매매 미확인 '+n+'곳</summary><p>매매 통계에 포함하지 않습니다. 단지를 열어 과거 매매와 전월세를 확인하세요.</p>'+reach.extra.map(o=>aptButton(o.a,addr(o.a),'','<b>'+distanceLabel(o.d)+'</b>')).join('')+'</details>'
+ return '<details class="fData"><summary>반경 안 '+num(n+reach.homes.length)+'곳 중 기간 내 '+reachKind()+' 미확인 '+n+'곳</summary><p>해당 통계에 포함하지 않습니다. 단지를 열어 과거 매매와 전월세를 확인하세요.</p>'+reach.extra.map(o=>aptButton(o.a,addr(o.a),'','<b>'+distanceLabel(o.d)+'</b>')).join('')+'</details>'
 }

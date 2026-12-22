@@ -58,7 +58,7 @@ const url=process.argv[2]||pathToFileURL(path.resolve('site/index.html')).href;
    assert.deepEqual(await p.evaluate(()=>[reach.homes.length+reach.extra.length,all.filter(a=>a[9]===1&&gap(a.slice(7,9),reach.p.pos)<=reach.rad).length]).then(([x,y])=>[x>0,x===y]),[true,true]);
    await click('[data-near]:not([disabled])');await p.waitForSelector('.leaflet-popup .tOpen');
    if(width>500){
-     await btn('example');await btn('commute');await p.fill('#commuteName','수원역');await click('#commuteList button');await btn('batch');
+     await btn('filters');await btn('example');await btn('commute');await p.fill('#commuteName','수원역');await click('#commuteList button');await btn('batch');
      await p.waitForFunction(()=>commute?.stats&&!commute.running);console.log('commute',await p.evaluate(()=>commute.stats));
      assert.ok(await p.evaluate(()=>commute.stats.checked>commute.stats.none));
      await click('[data-home-trip]');await p.waitForFunction(()=>!!trip.route&&!trip.pending);await btn('backHomes');

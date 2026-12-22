@@ -31,12 +31,16 @@ async function pageLoad(origin,failBinary=false){
       return r.continue()
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
-    await page.waitForSelector('#detail tr td');
+    await page.waitForSelector('.homeRow');
     assert.deepEqual(errors,[]);
-    assert.equal(await page.locator('#detail h1').textContent(),'잠실엘스');
+    assert.match(await page.locator('#browse h1').textContent(),/지도 안 아파트/);
     assert.ok(files.has(failBinary?'/data/catalog.js':'/data/catalog.bin'));
     if(!failBinary)assert.ok(!files.has('/data/catalog.js'));
     const initial=[...files];
+    assert.ok(!initial.some(u=>/data\/\d{5}\.js/.test(u)));
+    await page.evaluate(()=>openFromMap(byKey.get('11710-6346')));
+    await page.waitForSelector('#detail tr td');
+    assert.equal(await page.locator('#detail h1').textContent(),'잠실엘스');
     const stats=await page.evaluate(()=>[all.length,chosen[2],locationGrade(chosen).total]);
     if(!failBinary){
       await page.locator('#detail [data-reach=quick]').click();

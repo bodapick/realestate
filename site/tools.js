@@ -71,7 +71,7 @@ function offerDiff(){
 const layerOptions=['생활','철도','택지','정비','산단','청약','사업장'];
 function showLayers(){
  if(!contextDB)return pop('주변 지도',waitLab());
- const keys=layerOptions.filter(k=>k!=='생활'||contextDB.nearby[chosen.id]);
+ const keys=layerOptions.filter(k=>k!=='생활'||!browse.active&&contextDB.nearby[chosen.id]);
  pop('개발·생활 지도','<p class="hint">선택한 항목을 지도에 겹쳐 봅니다. 계획·공사·운영 구간이 섞여 있습니다. 노선과 사업 위치는 추정값입니다.</p><div class="layBtns">'+keys.map(k=>'<button class="'+(layerMode===k?'sel':'')+'" data-layer="'+k+'">'+k+'</button>').join('')+'<button data-layer="">표시 끄기</button></div><p class="hint">정비·산단은 주소에 해당 표현이 있는 청약 공고 사례입니다. 사업장은 국민연금 자료입니다. 아이콘을 선택해 내용을 확인하세요.</p><div class="rFlex"><button data-reach="tabplans">가까운 철도·택지·입주순으로 보기</button></div><h3>사업 위치 바로 보기</h3><div class="projectList">'+contextDB.points.map((q,i)=>['정비','산단'].includes(q[0])?'<button class="factLink" data-project="'+i+'"><span>'+esc(q[1])+'<small>'+esc(q[5])+'</small></span><b>'+q[0]+'</b></button>':'').join('')+'</div><h3>철도 사업</h3><div class="projectList">'+contextDB.projects.map(([_,n,s],i)=>'<button class="factLink" data-track="'+i+'"><span>'+esc(n)+'</span><b>'+esc(s)+'</b></button>').join('')+'</div>')
 }
 function selectLayer(k){
@@ -84,7 +84,7 @@ function selectLayer(k){
 function drawContext(){
  if(!map||!contextDB)return;
  if(!extraLayers)extraLayers=L.layerGroup().addTo(map);else extraLayers.clearLayers();
- const k=layerMode;$('#layerBtn').textContent=k||'주변';$('#layerBtn').classList.toggle('sel',!!k);
+ const k=layerMode;$('#layerBtn').textContent=k||'테마';$('#layerBtn').classList.toggle('sel',!!k);
  if(!k)return;
  const bounds=map.getBounds().pad(.15);
  if(k==='철도')for(const [_,name,stage,lines,date,url] of contextDB.projects){

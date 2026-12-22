@@ -44,6 +44,7 @@ function needData(names){
     if(state.tab==='rank'||state.tab==='future')renderRank();
     if(state.tab==='value')renderValue();
     if(state.tab==='map'&&state.panel!=='actual'&&records)renderDetail();
+    if(browse.active&&state.size!=null)drawMarkers();
     toast('자료를 열지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.');
     return false
   })
@@ -94,12 +95,6 @@ function ensureSearch(){
 $('#query').addEventListener('focus',ensureSearch);
 
 const narrowScreen=matchMedia('(max-width:760px)');
-function positionPrice(){
-  const title=$('#detail .summary>.row'),price=$('#detail .dealTop');
-  if(!title||!price)return;
-  if(narrowScreen.matches)title.after(price);
-  else $('#detail .pricing').prepend(price)
-}
 function layout(mode){
   const workspace=$('#workspace');
   workspace.dataset.view=mode;
@@ -120,7 +115,7 @@ $('#display').onclick=e=>{
   const key=e.target.closest('button')?.dataset.layout;
   if(key)layout(key)
 };
-narrowScreen.addEventListener('change',()=>{positionPrice();layout('both')});
+narrowScreen.addEventListener('change',()=>layout('both'));
 
 
 // Area selection and notice comparisons reuse the same, small price table.
