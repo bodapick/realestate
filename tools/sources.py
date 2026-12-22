@@ -34,9 +34,12 @@ def pages(kind,tail):
     url=BASE+kind+'LttotPblanc'+tail
     result=[]
     for page in range(1,301):
-        obj=query(url,dict(page=page,perPage=500))
+        params=dict(page=page,perPage=500)
+        if tail=='Detail':params['cond[RCRIT_PBLANC_DE::GTE]']='2000-01-01'
+        obj=query(url,params)
         if not obj or 'data' not in obj:return None
-        total=int(obj['totalCount'])
+        total=int(obj.get('matchCount',obj['totalCount']))
+        if page==1 or not obj['data']:print('Page',kind,tail,page,obj.get('totalCount'),obj.get('matchCount'),len(obj['data']),flush=True)
         batch=obj['data']
         if page==1:expected=total
         if total!=expected or not batch and total>0:return None
@@ -51,7 +54,7 @@ def homes(cache):
     def process(group):
         old={k:v for k,v in prior.items() if v.get('group','APT')==group}
         rows=pages(group,'Detail')
-        if rows is None or not rows and old:
+        if not rows:
             print('::warning::Incomplete details',group,flush=True)
             return old,cache.get('coverage',{}).get(group,{'date':cache.get('date'),'records':len(old)})
         units=pages(group,'Mdl')
@@ -81,7 +84,7 @@ def homes(cache):
                 head[11]='https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo='+k+'&pblancNo='+no
             def dates(n):
                 return sorted(set(v for field,v in a.items() if field.startswith('GNRL_RNK'+n+'_') and 'RCPTDE' in field and re.match(r'^\d{4}-',str(v))))
-            m=byid.get((k,no),[]) if units is not None else old.get(key,old.get(no,{})).get('units',[])
+            m=byid.get((k,no),[]) if units else old.get(key,old.get(no,{})).get('units',[])
             result[key]=dict(id=k,no=no,group=group,head=head,first=dates('1'),second=dates('2'),units=m,total=integer(a.get('TOT_SUPLY_HSHLDCO')),kind=a.get('RENT_SECD_NM') or a.get('HOUSE_DTL_SECD_NM') or a.get('HOUSE_SECD_NM') or GROUPS[group])
         stats=dict(records=len(rows),date=str(today),units=len(units) if units!=None else None,matched=sum(bool(v['units']) for v in result.values()))
         print('ApplyHome',group,stats,flush=True)
@@ -163,7 +166,7 @@ def run():
     old=json.loads(p.read_text('utf8')) if p.exists() else read('linked')
     result={}
     global deadline
-    for key,fn in [('bus',routes),('home',homes)]:
+    for key,fn in [('home',homes),('bus',routes)]:
         deadline=time.monotonic()+(220 if key=='home' else 85)
         data=None
         if os.environ.get('MOLIT_KEY'):
