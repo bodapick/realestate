@@ -163,7 +163,7 @@ function renderBrowse(reset=false){
   const more=list.length>browse.limit?'<button class="more" data-do="moreHomes">단지 더 보기 '+icon('down',16)+'</button>':'';
   const info='<footer>국토교통부 실거래 · 단지 위치 추정 포함<br>표시 가격은 신고된 계약 금액입니다. <button data-do="info">자료 기준</button></footer>';
   const previous=box.scrollTop;
-  box.innerHTML=header+(waiting?(failedFiles.has('stats')?'<button class="more" data-do="reloadBand">면적 자료 다시 받기</button>':'<p role="status" class="blank">면적별 거래를 불러오는 중…</p>'):list.length?line+rows+more+info:empty);
+  box.innerHTML=header+nearbyOffers('browse')+(waiting?(failedFiles.has('stats')?'<button class="more" data-do="reloadBand">면적 자료 다시 받기</button>':'<p role="status" class="blank">면적별 거래를 불러오는 중…</p>'):list.length?line+rows+more+info:empty);
   box.scrollTop=reset?0:previous
 }
 function paintPrices(list,size,zoom){

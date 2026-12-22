@@ -36,8 +36,6 @@
 #outputCost .factRow:first-child b{color:#5045d6;font-size:18px}
 .toolForm .primary{margin:12px 0;width:100%}
 .toolForm h3,#popbody h3{margin:14px 0 7px;font-size:16px}
-.offerItem{display:flex;align-items:center;gap:12px}
-.offerItem>button:last-child{color:#b54854;font-size:12px;flex-shrink:0}
 .layBtns{display:flex;gap:7px;flex-wrap:wrap;padding:10px 0}
 .layBtns button{padding:9px 14px;border:1px solid #dce1ee;border-radius:10px;font-size:14px;font-weight:600}
 .projectList{max-height:188px;overflow:auto}

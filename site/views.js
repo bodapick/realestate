@@ -124,7 +124,7 @@ document.addEventListener('change',e=>{
       state.area=state.size?0:+t.value;
       if(state.size)requestBand(state.size);
       if(records)renderDetail()
-    }else state[t.dataset.filter]=+t.value;
+    }else{state[t.dataset.filter]=+t.value;if(records&&state.panel==='actual')renderDetail()}
     drawFilters();drawMarkers()
   }
   if(t.id==='size'){state.size=t.value===''?null:+t.value;state.limit=8;renderDetail();drawMarkers()}

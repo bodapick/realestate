@@ -5,6 +5,8 @@ function annuity(p,rate,years){const i=rate/1200,n=Math.round(years*12);return i
 function readLocal(k,fallback){try{return JSON.parse(localStorage.getItem('boda-'+k))||fallback}catch{return fallback}}
 function saveLocal(k,v){try{localStorage.setItem('boda-'+k,JSON.stringify(v));return true}catch{return false}}
 let seen=readLocal('seen',{}),offers=readLocal('offers',[]);
+if(!Array.isArray(offers))offers=[];
+else offers=offers.filter(o=>o&&Number.isFinite(o.price)&&Number.isFinite(o.b));
 function markSeen(a){
  const k=a[2];seen[k]=[a[10]?.[0]||0,a[11]?.[0]||0,a[10]?.[2],a[11]?.[2]];
  saveLocal('seen',seen);alerts=alerts.filter(x=>x.a!==a);updateBadge()
@@ -38,7 +40,7 @@ function showAlerts(){
  (alerts.length?jumpBtn('새 거래 모두 확인','clearNews'):'<p class="hint">새로 확인할 거래가 없습니다.</p>')+'<h3>관심 단지 '+favorites.length+'곳</h3>'+favorites.map(k=>aptButton(byKey.get(k))).join('')+(!favorites.length?'<p class="blank">단지의 ☆를 눌러 알림을 시작하세요.</p>':''))
 }
 function toolkit(){
- pop('부동산 도구',[['finance','내 집 마련 계산기','매매가 · 원리금 · 세금 · 필요 현금','chart'],['offers','급매 후보 비교','직접 확인한 호가와 같은 면적의 매매 비교','tower'],['lowSales','낮은 실거래 찾기','최근 계약 중 직전 중앙 단가보다 5% 이상 낮은 사례','search'],['saved','새 거래 알림','관심 단지 최신 계약 및 신고가 '+alerts.length+'건','star'],['layers','개발·생활 지도','철도와 택지, 정비 공고, 사업장, 생활시설','map'],['info','자료와 갱신일','당월 수록 범위와 공식 자료','info']].map(([k,n,d,i])=>'<button class="item" data-do="'+k+'">'+icon(i,23)+'<span class="itemtext"><b>'+n+'</b><small>'+d+'</small></span>'+icon('next',16)+'</button>').join(''))
+ pop('부동산 도구',[['finance','내 집 마련 계산기','매매가 · 원리금 · 세금 · 필요 현금','chart'],['offers','저장 매물','매매·전세 호가와 실거래 비교 · 원문 링크','tower'],['lowSales','낮은 실거래 찾기','최근 계약 중 직전 중앙 단가보다 5% 이상 낮은 사례','search'],['saved','새 거래 알림','관심 단지 최신 계약 및 신고가 '+alerts.length+'건','star'],['layers','개발·생활 지도','철도와 택지, 정비 공고, 사업장, 생활시설','map'],['info','자료와 갱신일','당월 수록 범위와 공식 자료','info']].map(([k,n,d,i])=>'<button class="item" data-do="'+k+'">'+icon(i,23)+'<span class="itemtext"><b>'+n+'</b><small>'+d+'</small></span>'+icon('next',16)+'</button>').join(''))
 }
 function finance(){
  const price=(state.size!=null?getRow(chosen.id,state.size):bestRow(chosen.id))?.[7]?.[1]||chosen[10]?.[2]||0;
@@ -52,21 +54,6 @@ function calculate(){
  if($$('#popbody input').some(i=>!i.validity.valid)||debt>price||!Number.isInteger(n)){el.textContent='대출은 구입가 이하, 기간은 1~50년 정수로 입력하세요.';return}
  const monthly=annuity(debt,r,n),tax=price*t/100;
  el.innerHTML=labRow('필요 현금',money(price-debt+tax+f)||'0원')+labRow('월 원리금',num(Math.round(monthly*10000))+'원')+labRow('금리 1%p 상승 시 월 납입',num(Math.round(annuity(debt,r+1,n)*10000))+'원')+labRow('전체 이자',money(Math.max(0,monthly*n*12-debt))||'0원')+labRow('추정 세금',money(tax)||'0원')
-}
-function showOffers(){
- if(!byBand)return pop('급매 후보 비교',missingStats());
- const a=chosen,candidates=[...byBand[a.id][0].values()].filter(r=>r[2]>=0&&r[7]?.[0]>=3).sort((a,b)=>b[7][0]-a[7][0]);
- const r=candidates.find(x=>x[2]===state.size)||candidates[0];
- const passing=offers.map((o,i)=>({o,i,row:getRow(byKey.get(o.key)?.id,o.b)})).filter(x=>x.row?.[7]?.[0]>=3).map(x=>({...x,diff:100*(x.o.price/x.row[7][1]-1)})).sort((a,b)=>a.diff-b.diff);
- pop('급매 후보 · 호가 비교','<div class="toolForm"><h3>'+esc(a[3])+'</h3><p class="hint">지도에서 단지 선택 후 확인한 호가를 등록하세요. 이 기기에만 저장됩니다. 매물 제공처와 실시간으로 연결되지 않습니다.</p>'+
- (r?choose('offerBand','대상 전용면적',candidates.map(r=>[r[2],bandName(r[2])+' · '+r[7][0]+'건']),r[2])+numField('offerPrice','확인한 호가 (만원)','',1,1e8)+'<div id="askDelta"></div><button class="primary" data-do="saveOffer">내 매물 목록에 추가</button>':'<p class="hint">6개월 매매가 3건 이상인 면적이 없습니다.</p>')+
- '<h3>낮은 가격 차이 순 · '+passing.length+'건</h3>'+passing.map(({o,i,row,diff})=>'<div class="offerItem"><button class="factLink" data-peer="'+row[0]+'" data-b="'+o.b+'"><span>'+esc(all[row[0]][3])+'<small>'+bandName(o.b)+' · '+money(o.price)+' · '+esc(o.date)+'</small></span>'+rate(diff)+'</button><button data-remove="'+i+'" aria-label="매물 삭제">삭제</button></div>').join('')+
- '<p class="hint">'+asOf()+'까지 6개월 매매 중앙값 대비입니다. 같은 면적도 동·층·향에 따라 가격이 다릅니다. 표본 부족 매물은 숨깁니다.</p>'+jumpBtn('이미 체결된 저가 거래 보기','lowSales')+'</div>');offerDiff()
-}
-function offerDiff(){
- const el=$('#askDelta');if(!el)return;
- const v=getRow(chosen.id,+$('#offerBand').value)[7],price=+$('#offerPrice').value;
- el.innerHTML=labRow('6개월 중앙값',money(v[1]))+(price>0?labRow('호가 차이',rate((price/v[1]-1)*100)):'')
 }
 const layerOptions=['생활','철도','택지','정비','산단','청약','사업장'];
 function showLayers(){
@@ -106,13 +93,14 @@ function drawContext(){
 Object.assign(commands,{
  toolkit,finance,offers:showOffers,saved:showAlerts,layers:showLayers,lowSales:()=>openValue('fast'),
  clearNews:()=>{for(const key of favorites)markSeen(byKey.get(key));showAlerts()},
- saveOffer:()=>{if(!$('#offerPrice').reportValidity())return;offers.push({key:chosen[2],b:+$('#offerBand').value,price:+$('#offerPrice').value,date:new Date().toLocaleDateString('ko-KR')});if(!saveLocal('offers',offers))toast('이 탭에서만 저장됩니다.');showOffers()}
+ noteOffer,refreshOffers:()=>withDialog(['stats'],refreshOffers)
 });
 document.addEventListener('input',e=>{if(e.target.closest('.toolForm')){calculate();offerDiff()}});
 document.addEventListener('click',e=>{
  const el=e.target.closest('button');if(!el)return;const v=el.dataset;
  if(v.news!=null){const a=all[+v.news];state.type=+v.t;markSeen(a);selectApt(a)}
- if(v.remove!=null){offers.splice(+v.remove,1);saveLocal('offers',offers);showOffers()}
+ if(v.remove!=null){offers.splice(+v.remove,1);syncOffers()}
+ if(v.offerApt!=null){const o=offers[+v.offerApt];state.type=o.t===1?1:0;selectApt(byKey.get(o.key),false,false,o.b)}
  if(v.layer!=null)selectLayer(v.layer);
  if(v.project!=null){const q=contextDB.points[+v.project];selectLayer(q[0]);map.setView([q[2],q[3]],14,{animate:false});drawMarkers()}
  if(v.track!=null){const q=contextDB.projects[+v.track];selectLayer('철도');map.fitBounds(L.polyline(q[3]).getBounds(),{maxZoom:14,padding:[40,65],animate:false});drawMarkers()}

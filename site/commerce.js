@@ -143,7 +143,7 @@ function drawShops(){
  if(shops.layer)shops.layer.clearLayers();
  const panel=$('#commerce');panel.classList.toggle('expanded',shops.active);$('#canvas').classList.toggle('shopFocus',shops.active);
  if(!shops.active){
-   panel.innerHTML=browse.active?'<button data-do="viewServices" title="지도 중심 주변 시설">'+storeIcon(7)+' 주변 시설</button><button data-reach="pick">'+icon('pin',15)+'반경 검색</button><button data-do="viewTravel">길찾기</button>'+button('apply','청약'):
+   panel.innerHTML=browse.active?nearbyOffers('overlay')+'<button data-do="viewServices" title="지도 중심 주변 시설">'+storeIcon(7)+' 주변 시설</button><button data-reach="pick">'+icon('pin',15)+'반경 검색</button><button data-do="viewTravel">길찾기</button>'+button('apply','청약'):
      '<button data-do="listBack">'+icon('back',15)+'지도 목록</button>'+button('pick','반경 검색')+button('apply','청약')+'<button class="shopTrigger" data-do="shopMap" title="단지 주변 상권">'+storeIcon(7)+' 상권</button>';return
  }
  if(!shops.layer)shops.layer=L.layerGroup().addTo(map);

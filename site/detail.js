@@ -76,7 +76,7 @@ function renderDetail(){
   let html=scopeBack()+'<section class="summary"><div class="row start"><button class="square backList" aria-label="지도 목록으로" title="지도 목록으로" data-do="listBack">'+icon('back',21)+'</button><div class="title"><h1>'+esc(a[3])+'</h1><a class="addr" href="'+url+'" target="_blank" rel="noopener">'+esc(addr(a))+' '+icon('ext',13)+'</a></div><button class="square '+(fav?'filled':'')+'" data-do="star" title="관심 단지" aria-label="관심 단지" aria-pressed="'+fav+'">'+icon('star',21)+'</button><button class="square" data-do="share" aria-label="단지 링크 복사" title="단지 링크 복사">'+icon('share',20)+'</button></div>';
   if(!feedOK(a)||daysOld(meta.feed.asof)>2)html+='<button data-do="info" class="ageNote">'+icon('info',14)+(feedOK(a)?'갱신 지연 · '+esc(meta.feed.asof.slice(0,10))+' 집계':'잠정분 미수록 · '+asOf()+'까지')+'</button>';
   const facts='<div class="facts">'+(a[6]?a[6]+'년 준공':'준공연도 미상')+'<i></i>'+(a[9]===1?(atlas?.detail[a[2]]?.[0]||a.card?.label||'단지 위치 추정'):a[9]===2?'읍면동 중심 · 단지 좌표 미확인':'시군구 중심 · 단지 좌표 미확인')+'</div>';
-  if(state.panel==='actual')html+=pricePair(last)+'<div class="simpleActions">'+button('quick',icon('pin',15)+'주변 시설')+button('travel','길찾기')+'<button data-do="deals">거래 내역 '+icon('down',14)+'</button></div>';
+  if(state.panel==='actual')html+=pricePair(last)+nearbyOffers('detail')+'<div class="simpleActions">'+button('quick',icon('pin',15)+'주변 시설')+button('travel','길찾기')+'<button data-do="deals">거래 내역 '+icon('down',14)+'</button></div>';
   if(rs.length)html+='<div class="row sizeLine"><span>전용면적</span>'+selectSize+'</div>';
   if(state.panel!=='actual')html+=facts+evidenceLink(a);
   else html+=userPosition(a);

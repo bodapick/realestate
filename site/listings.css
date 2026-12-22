@@ -1,0 +1,51 @@
+/* Separate advertised prices on the provider from registered contracts. */
+.offerStrip,.offerLinks,.offerStrip a,.offerLinks a,.mapOffers a{display:flex;align-items:center}
+.offerStrip{background:#eff9f4;border:1px solid #d1eadc;border-radius:11px;padding:1px 5px 1px 12px;gap:5px;margin:12px 0 0;color:#176040;font-size:13px;font-weight:700;letter-spacing:-.04em;white-space:nowrap}
+#browse .offerStrip{margin:10px var(--pad)}
+.offerStrip a,.mapOffers a,.offerLinks a{gap:4px;justify-content:center;text-decoration:none;color:#126541;min-height:39px;font-weight:750}
+.offerStrip a:hover,.offerStrip button:hover,.offerLinks a:hover,.offerLinks button:hover,.mapOffers a:hover{text-decoration:underline}
+.offerStrip>button{margin-left:auto;min-height:36px;padding:0 8px;gap:4px;color:#38546a;font-size:13px;letter-spacing:-.04em}
+.offerStrip>a:only-of-type{flex:1;justify-content:flex-start}
+#detail .offerStrip{justify-content:space-between}
+#detail .offerStrip a{flex:1}
+#detail .offerStrip>button{margin:0;border-left:1px solid #c6e3d2;padding-left:11px}
+.offerStrip span{font-size:12px;font-weight:550}
+.offerNote{font-size:12px;margin:6px 0 10px;color:#60718a}
+#browse .offerNote{margin-inline:var(--pad)}
+.mapOffers{display:none}
+.offerFields{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center}
+.offerFields button[data-do=offers]{min-height:42px;background:#f0f4fa;border-radius:10px;color:#435274;font-weight:650}
+#offerForm .primary{background:#5049df;color:white;min-height:42px;font-size:14px;font-weight:700}
+#offerForm .facet,.offerField{display:flex;flex-direction:column;align-items:stretch;gap:6px;font-size:13px;color:#455571;font-weight:650}
+.offerField{margin:12px 0}
+#offerForm select,.offerField input{border-radius:9px;border:1px solid #cfd9ed;width:100%;height:44px;background:white;color:#182442;padding:0 10px;font-size:16px;max-width:none}
+#askDelta{padding:6px 12px;background:#f4f7fb;border-radius:10px}
+.offerCard{padding:12px 0 6px;border-bottom:1px solid #e6ebf2;overflow-wrap:anywhere}
+.offerCard .row{gap:8px;flex-wrap:wrap}
+.offerCard strong,.offerCard b{font-size:15px}
+.offerCard p{font-size:14px;margin-top:8px}
+.offerCard small{font-size:12px;color:#657490}
+.offerCard button{font-size:13px;min-height:36px;color:#576887}
+.offerCard button[data-remove]{padding-inline:9px;min-width:44px}
+.offerLinks{gap:14px;font-size:13px;margin-top:3px}
+.offerLinks small{margin-right:auto}
+.offerLinks button{color:#4944ce;font-weight:650}
+@media(max-width:760px){
+ #browse .offerStrip{margin:8px 14px}
+ #workspace.browsing[data-view=map] .mapOffers{display:block;position:absolute;bottom:calc(100% + 8px);left:0;background:white;border-radius:18px;box-shadow:0 2px 9px #18334626;border:1px solid #ccead8;padding:0 12px;font-size:13px}
+ .mapOffers a{min-height:35px}
+}
+@media(max-width:389px){
+ #detail .offerStrip{font-size:12px;padding-inline:6px;gap:2px}
+ #detail .offerStrip span{font-size:11px}
+ #detail .offerStrip button{padding-inline:5px;font-size:12px}
+ #detail .offerStrip a{gap:1px}
+ .offerFields{gap:6px}
+}
+@media(max-width:760px) and (max-height:660px){
+ #browse .viewHead{padding-block:2px 5px}
+ #browse .viewLegend{padding-block:5px}
+ #browse .offerStrip{margin-block:4px}
+ #browse .sortMap{margin-top:0}
+ #browse .homeRow{padding-block:9px}
+}

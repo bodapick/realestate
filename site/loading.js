@@ -83,7 +83,7 @@ async function withDialog(files,show){
     el.querySelector('button').onclick=()=>withDialog(files,show)
   }
 }
-for(const [key,files] of Object.entries({method:['stats'],addCurrent:labFiles,offers:['stats'],layers:['context'],explainValue:labFiles})){
+for(const [key,files] of Object.entries({method:['stats'],addCurrent:labFiles,layers:['context'],explainValue:labFiles})){
   const show=commands[key];
   commands[key]=()=>withDialog(files,show)
 }
