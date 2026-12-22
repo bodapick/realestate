@@ -10,7 +10,7 @@ function fairChange(last,prev,rows){
 }
 function evidenceLink(a){
  const grade=locationGrade(a);
- return (atlas?.residential[a[2]]?.[2]?'<p class="rSmall">'+esc(atlas.residential[a[2]][2])+'</p>':'')+'<div class="rActions">'+button('open',icon('pin',14)+' 생활권')+'<button data-do="grade">입지 '+(grade?pts(grade.total):'분석')+'</button>'+button('apply','청약')+button('saved','저장 핀')+'</div>'
+ return (atlas?.residential[a[2]]?.[2]?'<p class="rSmall">'+esc(atlas.residential[a[2]][2])+'</p>':'')+quickActions(a,grade)
 }
 function locationGrade(a){
  if(!atlas||a[9]!==1||!contextDB?.nearby[a.id])return;
@@ -30,6 +30,7 @@ function locationGrade(a){
  return a.grade={scores,total,available,bus,school,shops,residence}
 }
 function travelTime(a){
+ if(isTimed(a))return commute.timesByHome.get(a[2]);
  if(!commute||!contextDB?.nearby[a.id]?.[0])return null;
  const [m,n,y,x]=contextDB.nearby[a.id][0],min=commute.times.get(y+','+x);
  return Number.isFinite(min)?Math.max(1,Math.round(min+1.25*m/72)):null
@@ -53,7 +54,7 @@ function routeTimes(dest){
 }
 function commutePanel(){
  if(!atlas)return;
- pop('출근 역 기준 추정 시간','<div class="rDialog"><p>출근할 역을 선택하면 단지의 가까운 역을 거쳐 도착하는 시간을 추정합니다. 버스·대기·실시간 운행과 실제 보행 경로는 포함하지 않습니다.</p><input type="search" id="commuteName" placeholder="역 이름 검색"><select id="commuteMax" aria-label="최대 통근 시간"><option value="0">시간 제한 없음</option><option value="30">30분 이내</option><option value="60">60분 이내</option><option value="90">90분 이내</option></select><div id="commuteList"></div><button data-dest="-1">출근지 해제</button><p>직선거리 × 1.25, 도보 분당 72m, 역간 직선거리 분당 530m, 정차 45초, 환승 6분 가정. 철도 연결망이 없는 경우 제외합니다.</p></div>');
+ pop('출근 역과 통근 시간','<div class="rDialog"><p>먼저 인근 역과 철도 거리로 빠르게 비교합니다. 결과 상단에서 운행표로 다시 계산하면 도보·버스·환승·대기까지 반영됩니다.</p><input type="search" id="commuteName" placeholder="역 이름 검색"><select id="commuteMax" aria-label="최대 통근 시간"><option value="0">시간 제한 없음</option><option value="30">30분 이내</option><option value="60">60분 이내</option><option value="90">90분 이내</option></select><div id="commuteList"></div><button data-dest="-1">출근지 해제</button><p>직선거리 × 1.25, 도보 분당 72m, 역간 직선거리 분당 530m, 정차 45초, 환승 6분 가정. 철도 연결망이 없는 경우 제외합니다.</p></div>');
  const input=$('#commuteName');$('#commuteMax').value=reach.maxTrip||0;
  const update=()=>{$('#commuteList').innerHTML=atlas.stations.map(([n,y,x],i)=>[n,i,gap(reach.p?.pos||here(),[y,x])]).filter(([n])=>clean(n+'역').includes(clean(input.value))).sort((a,b)=>a[2]-b[2]).slice(0,12).map(([n,i,m])=>'<button data-dest="'+i+'">'+esc(n)+'역 · '+distanceLabel(m)+'</button>').join('')};
  input.oninput=update;update()
@@ -66,8 +67,8 @@ function gradePanel(){
  const score=(!g.total||commute&&!t)?null:Math.round(s.reduce((v,j,i)=>v+(j||0)*w[i],0)/included);
  const [rail,,park]=contextDB.nearby[a.id],show=v=>v?esc(v[1])+' '+measure(v[0]):'3km 내 미확인';
  const shop=k=>g.shops[k]!=null?storefront[k][0]+' '+measure(g.shops[k]):storefront[k][0]+' 미확인';
- const hints=[show(rail)+' · '+(g.bus?'정류장 '+esc(atlas.busInfo[g.bus[1]][0])+' '+measure(g.bus[0]):'1km 내 정류장 미확인'),g.school.map(([m,n])=>esc(n)+' '+measure(m)).join(' · ')||'통학구역 미확인',[1,2,7,0,8,12].map(shop).join(' · '),show(park),[3,4,5].map(shop).join(' · '),g.residence?.[1]&&g.residence[0]?'주차 '+g.residence[1]+'대 / '+g.residence[0]+'세대':'주차 자료 미확인',commute?esc(commute.n)+'역 · '+(t?'추정 '+t+'분':'경로 미확인'):'출근 역을 선택하면 반영합니다'];
- pop('단지 입지 · '+a[3],'<div class="rDialog"><div class="rNote">'+kv('공통 입지 · 자료 '+g.available+'/90',pts(g.total))+kv('내 조건 · 자료 '+included+'/100',pts(score))+'</div><div class="rFlex">'+profileNames.map((n,i)=>'<button class="'+(profile===i?'rOn':'')+'" data-profile="'+i+'">'+n+'</button>').join('')+'</div>'+['교통','교육·통학','상권','공원','의료','주거 쾌적성 · 주차','직주근접'].map((n,i)=>'<div class="rGrade">'+kv(n+' · 비중 '+w[i]+'%',pts(s[i]))+'<meter min="0" max="100" value="'+(s[i]||0)+'"></meter><p>'+hints[i]+'</p></div>').join('')+button('commute','출근 역 설정',true)+button('open','생활권 열기')+'<p>통학구역 자료 2026.09.20 · 공동 통학구역은 후보를 모두 표시합니다. 배정과 통학로는 <a href="https://schoolzone.emac.kr/" target="_blank" rel="noopener">학구도에서 확인</a>하세요. 공통 점수는 직주근접을 제외하고 기본 가중치를 적용합니다. 미확인 영역은 분모에서 제외합니다. 교통·교육 필수, 75/90 미만이면 순위를 보류합니다. 상권은 1km 안에 수록된 업종별 최단거리 기준으로 같은 업종을 중복 가산하지 않습니다.</p></div>')
+ const hints=[show(rail)+' · '+(g.bus?'정류장 '+esc(atlas.busInfo[g.bus[1]][0])+' '+measure(g.bus[0]):'1km 내 정류장 미확인'),g.school.map(([m,n])=>esc(n)+' '+measure(m)).join(' · ')||'통학구역 미확인',[1,2,7,0,8,12].map(shop).join(' · '),show(park),[3,4,5].map(shop).join(' · '),g.residence?.[1]&&g.residence[0]?'주차 '+g.residence[1]+'대 / '+g.residence[0]+'세대':'주차 자료 미확인',commute?esc(commute.n)+'역 · '+(t?(isTimed(a)?'운행표 '+trip.clock+' 출발 · ':'철도 추정 ')+t+'분':'경로 미확인'):'출근 역을 선택하면 반영합니다'];
+ pop('단지 입지 · '+a[3],'<div class="rDialog"><div class="rNote">'+kv('공통 입지 · 자료 '+g.available+'/90',pts(g.total))+kv('내 조건 · 자료 '+included+'/100',pts(score))+'</div><div class="rFlex">'+profileNames.map((n,i)=>'<button class="'+(profile===i?'rOn':'')+'" data-profile="'+i+'">'+n+'</button>').join('')+'</div>'+['교통','교육·통학','상권','공원','의료','주거 쾌적성 · 주차','직주근접'].map((n,i)=>'<div class="rGrade">'+kv(n+' · 비중 '+w[i]+'%',pts(s[i]))+'<meter min="0" max="100" value="'+(s[i]||0)+'"></meter><p>'+hints[i]+'</p></div>').join('')+button('commute','출근 역 설정',true)+button('open','생활권 열기')+(commute?button('travel','통근 경로 확인'):'')+'<p>통학구역 자료 2026.09.20 · 공동 통학구역은 후보를 모두 표시합니다. 배정과 통학로는 <a href="https://schoolzone.emac.kr/" target="_blank" rel="noopener">학구도에서 확인</a>하세요. 공통 점수는 직주근접을 제외하고 기본 가중치를 적용합니다. 미확인 영역은 분모에서 제외합니다. 교통·교육 필수, 75/90 미만이면 순위를 보류합니다. 상권은 1km 안에 수록된 업종별 최단거리 기준으로 같은 업종을 중복 가산하지 않습니다.</p></div>')
 }
 commands.grade=gradePanel;
 function relativeFacts(a,q){
@@ -77,37 +78,41 @@ function relativeFacts(a,q){
  return '<details class="rPrice"><summary>가격이 다른 이유 점검 · 입지와 층 비교</summary>'+kv('대상 / 주변 입지',pts(g?.total)+' / '+pts(valid.length?median(valid):null))+kv('거래 층 중앙값',q[0][2]+'층 / '+median(q[6].map(v=>v[4]))+'층')+kv('준공 연도',a[6]+'년 / '+Math.round(median(peers.map(b=>b[6])))+'년')+kv('단지 규모 · 세대수',(g?.residence?.[0]?num(g.residence[0]):'—')+' / '+(hh.length?num(Math.round(median(hh))):'—'))+kv('주변 통학구역 일치',evidence.filter(v=>v.school.some(s=>g?.school.some(q=>q[1]===s[1]))).length+'곳 / '+evidence.length+'곳')+'<p>신규 공급은 아래 지역 여건을 확인하세요. 브랜드·세대수·수리·동별 차이가 남을 수 있습니다. 상대적으로 낮은 가격만으로 초과 상승을 판단할 수 없습니다.</p></details>'
 }
 function notices(){
- const source=atlas?.apply?.rows||[],seen=new Set(),out=[];
+ const source=atlas?.apply?.rows||[],seen=new Set(),out=[],byId=new Map(source.map(r=>[String(r[0]),r]));
  function append(r,a,no){
-   const h=a?.head||[],name=h[0]||r?.[1]||'',address=h[1]||r?.[2]||'';
-   const pos=r&&r[3]&&r[4]?[r[3],r[4]]:null,begin=h[3]||h[5]||r?.[10],end=h[6]||r?.[11];
+   const h=(a?.head||[]).map((s,i)=>i>=2&&i<=9?noticeDate(s):s),name=h[0]||r?.[1]||'',address=h[1]||r?.[2]||'';
+   const coord=noticePoints[no],hit=coord&&coord[0]===address&&(!r||r[5]!==1);
+   const pos=hit?coord.slice(1,3):r&&r[3]&&r[4]?[r[3],r[4]]:null,quality=hit?coord[3]:r?.[5];
+   const begin=[h[3],h[5],noticeDate(r?.[10])].filter(Boolean).sort()[0],end=[h[4],h[6],noticeDate(r?.[11])].filter(Boolean).sort().at(-1);
    const now=new Date(Date.now()+32400000).toISOString().slice(0,10);
    const status=/취소공고|모집취소/.test(name)?'취소':!begin||!end?'확인 필요':now<begin?'예정':now>end?'종료':'접수 기간';
    const units=a?.units||[],amount=r?.[16]?.amt||[];
-   out.push({no,name,address,pos,begin,end,status,h,a,r,units,amount,d:pos?gap(reach.p.pos,pos):Infinity,tag:status+(r?.[5]===2?' *':''),c:status==='예정'?2:status==='접수 기간'?0:3})
+   out.push({no:a?.no||no,name,address,pos,quality,group:a?.group||'APT',date:h[2]||noticeDate(r?.[9]),begin,end,status,h,a,r,units,amount,d:pos?gap(reach.p.pos,pos):Infinity,tag:status+(quality===2?' *':''),c:status==='예정'?2:status==='접수 기간'?0:3})
  }
  for(const [no,a] of Object.entries(linked.home.rows||{})){
-  const r=source.find(r=>String(r[0])===a.id);seen.add(a.id);append(r,a,no)
+  const r=byId.get(a.id);seen.add(a.id);append(r,a,no)
  }
  for(const r of source)if(!seen.has(String(r[0])))append(r,null,r[0]);
  const q=clean(reach.kw||'');
- return out.filter(o=>(reach.status==='전체'||o.status===reach.status)&&clean(o.name+o.address).includes(q)).sort((a,b)=>a.d-b.d)
+ const recent=(a,b)=>b.date.localeCompare(a.date)||a.d-b.d;
+ const priority=(a,b)=>a.c-b.c||(a.c===0?a.end.localeCompare(b.end)||a.d-b.d:a.c===2?a.begin.localeCompare(b.begin)||a.d-b.d:recent(a,b));
+ return out.filter(o=>(!reach.kind||o.group===reach.kind)&&(reach.status==='전체'||o.status===reach.status)&&(!q||clean(o.name+o.address).includes(q))).sort(reach.order==='date'?recent:reach.order==='near'?(a,b)=>a.d-b.d||recent(a,b):priority)
 }
 function noticesPanel(){
  if(!atlas)return waitLab();
  const rows=reach.markers=notices();
  if(reach.notice){
   const o=reach.notice,{h,r,a}=o,link=h[11]||r?.[14],units=o.units;
-  const b=area(parseFloat(units[0]?.[0]||r?.[16]?.ty?.[0]||'')),peers=o.pos&&b&&r?.[5]===1?nearbyHomes(o,{rad:2000,period:7,min:3,band:b,sort:'dist'}):[];
+  const b=area(parseFloat(units[0]?.[0]||r?.[16]?.ty?.[0]||'')),peers=o.pos&&b&&o.quality===1?nearbyHomes(o,{rad:2000,period:7,min:3,band:b,sort:'dist'}):[];
   const url=/^https:\/\/(www\.)?applyhome\.co\.kr\//i.test(link)?link:'https://www.applyhome.co.kr/';
-  return button('noticeBack','‹ 공고 목록')+'<h2>'+esc(o.name)+'</h2><p>'+esc(o.address)+'</p><p class="rSmall">공고 '+esc(o.no)+' · '+(!o.pos?'좌표 미확인':r[5]===1?'주소 위치 추정':'지역 중심 추정 · 거리 참고용')+'</p><div class="rNote">'+kv(esc(o.status),esc([o.begin,o.end].filter(Boolean).join(' ~ ')||'일정 미확인'))+kv('공급',esc(a?.total||r?.[8]||'—')+'세대 · '+esc(a?.kind||r?.[6]))+'</div>'+
+  return button('noticeBack','‹ 공고 목록')+'<h2>'+esc(o.name)+'</h2><p>'+esc(o.address)+'</p><p class="rSmall">공고 '+esc(o.no)+' · '+esc(groups[o.group])+'<br>'+(!o.pos?'좌표 미확인':o.quality===1?'주소 위치 추정':'지역 중심 추정 · 거리 참고용')+'</p><div class="rNote">'+kv(esc(o.status),esc([o.begin,o.end].filter(Boolean).join(' ~ ')||'일정 미확인'))+kv('공급',esc(a?.total||r?.[8]||'—')+'세대 · '+esc(a?.kind||r?.[6]||groups[o.group]))+kv('자료 기준',esc(a?.archive||linked.home.coverage?.[o.group]?.date||atlas.apply.asOf))+'</div>'+
   [['모집공고',h[2]||r?.[9]],['특별공급',[h[3],h[4]].filter(Boolean).join(' ~ ')],['1순위',a?.first?.join(' · ')],['2순위',a?.second?.join(' · ')],['당첨 발표',h[7]||r?.[12]],['계약',[h[8],h[9]].filter(Boolean).join(' ~ ')],['입주 예정',ym(h[10]||r?.[13]||'')]].map(([k,v])=>kv(k,esc(v||'공고문 확인'))).join('')+
-  '<h3>주택형별 분양 최고액</h3>'+(units.length?'<table class="rTable"><tr><th>주택형</th><th>일반 / 특별</th><th>최고액</th></tr>'+units.map(([type,n,s,p])=>'<tr><td>'+esc(type)+'</td><td>'+n+' / '+s+'</td><td>'+(p?short(p):'—')+'</td></tr>').join('')+'</table>':esc((r?.[16]?.ty||[]).join(' · '))+'<p>최고액 범위 '+(o.amount.length?o.amount.map(short).join(' ~ '):'공고문 확인')+'</p>')+
+  '<h3>주택형별 공급 금액</h3>'+(units.length?'<table class="rTable"><tr><th>주택형</th><th>일반 / 특별</th><th>공급액·최고액</th></tr>'+units.map(([type,n,s,p])=>'<tr><td>'+esc(type)+'</td><td>'+n+' / '+s+'</td><td>'+(p?short(p):'—')+'</td></tr>').join('')+'</table>':esc((r?.[16]?.ty||[]).join(' · '))+'<p>최고액 범위 '+(o.amount.length?o.amount.map(short).join(' ~ '):'공고문 확인')+'</p>')+
   (peers.length?kv('2km 내 '+b+'㎡대 '+peers.length+'곳 · 6개월 중앙값',short(median(peers.map(t=>t.mid)))):'')+
   '<p class="rSmall">옵션 비용·정정·취소 여부와 신청 자격, 지역별 세부 일정은 공고 원문을 확인하세요. 접수 기간 중에도 신청할 수 없는 날짜가 있습니다.</p><a class="rGo" href="'+esc(url)+'" target="_blank" rel="noopener">청약홈 공고 확인 ↗</a>'
  }
- return '<form class="rForm" id="noticeSearch"><input placeholder="단지, 시군구 검색" value="'+esc(reach.kw||'')+'">'+button('findApply','검색',true)+'</form>'+selection('status',['전체','예정','접수 기간','종료','취소','확인 필요'].map(v=>[v,v]),'접수 상태')+'<p class="rSmall">전국 '+rows.length+'건 · 기준점 가까운 순 · '+esc(linked.home.date||atlas.apply.asOf)+' 자료<br>* 지역 중심 추정 포함 · 지도에 겹치는 공고는 목록에서 확인하세요.</p>'+
- rows.slice(0,reach.limit).map((o,i)=>'<button class="rApply" data-marker="'+i+'"><em>'+o.status+'</em><b>'+esc(o.name)+'</b><small>'+esc(o.begin||'미정')+' ~ '+esc(o.end||'미정')+' · '+(o.pos?distanceLabel(o.d):'위치 미확인')+'</small></button>').join('')+showMore(rows.length)
+ return '<form class="rForm" id="noticeSearch"><input placeholder="단지, 시군구 검색" value="'+esc(reach.kw||'')+'">'+button('findApply','검색',true)+'</form>'+noticeFilters(rows)+(rows.length?'':'<p>조건에 맞는 공고가 없습니다. 공급 유형이나 접수 상태를 변경해 보세요.</p>')+
+ rows.slice(0,reach.limit).map((o,i)=>'<button class="rApply" data-marker="'+i+'"><em class="state'+o.c+'">'+o.status+'</em><b>'+esc(o.name)+'</b><small>'+esc(groups[o.group])+' · '+esc(o.begin||'미정')+' ~ '+esc(o.end||'미정')+' · '+(o.pos?distanceLabel(o.d)+(o.quality===2?' *':''):'위치 미확인')+'</small></button>').join('')+showMore(rows.length)
 }
 function openMarker(i){
  const item=reach.markers[i];if(!item)return;
@@ -137,18 +142,13 @@ function plansPanel(){
  const years=[...new Set(actual.map(r=>Math.floor(+r[2]/100)))].sort();
  if(reach.plan){const v=reach.plan;return button('planBack','‹ 개발 목록')+'<h2>'+esc(v.name)+'</h2><p>'+esc(v.address)+'</p>'+kv(esc(v.stage),esc(v.date||'일정 미확인'))+'<p class="rSmall">발표 내용은 지연·변경될 수 있습니다. '+(v.pos?'사업지 추정 위치입니다.':'지도 위치를 확인하지 못했습니다.')+'</p>'}
  return '<form class="rForm" id="noticeSearch"><input placeholder="사업명 또는 입주 주소 검색" value="'+esc(reach.kw||'')+'">'+button('findApply','검색',true)+'</form>'+selection('year',[[0,'철도 · 택지 · 입주 전체'],...years.map(y=>[y,y+'년 입주 예정'])],'사업 구분')+'<p class="rSmall">'+num(rows.length)+'건 · 기준점 거리순 · 계획·공사·운영 포함 · 철도는 노선 표본점까지의 거리입니다. 청약홈 공급 자료 중 위치가 없는 사업은 목록 하단에서 볼 수 있습니다.</p>'+
- rows.slice(0,reach.limit).map((o,i)=>'<button class="rApply" data-marker="'+i+'"><em>'+o.tag+'</em><b>'+esc(o.name)+'</b><small>'+esc(o.stage)+' · '+esc(o.date||'미정')+' · '+(o.pos?distanceLabel(o.d):'위치 미확인')+'</small></button>').join('')+showMore(rows.length)
-}
-function routePanel(){
- const rows=Object.values(linked.bus.rows||{}).flatMap(([date,list])=>list.map(([number,name,start,end])=>[date,number,name,start,end]));
- pop('버스 노선 · 기점과 종점','<div class="rDialog"><p>출발·도착 정류장과 노선명으로 검색합니다. 경유 정류장과 배차는 포함되지 않습니다.</p><input type="search" id="busFilter" placeholder="노선번호나 정류장명"><div id="routeList"></div></div>');
- const el=$('#busFilter');const update=()=>{$('#routeList').innerHTML=rows.length?rows.filter(r=>clean(r.slice(1).join(' ')).includes(clean(el.value))).slice(0,55).map(([date,n,name,s,e])=>'<p><b>'+esc(n||name)+'</b> '+esc(s)+' → '+esc(e)+' · '+ymd(date)+'</p>').join('')||'수록 노선 중 일치 없음':'현재 국토부 노선 자료를 받지 못했습니다. 매일 자동으로 다시 확인합니다. 정류장 위치와 거리는 주변 탭에서 볼 수 있습니다.'};
- el.oninput=update;update()
+ rows.slice(0,reach.limit).map((o,i)=>'<button class="rApply" data-marker="'+i+'"><em>'+o.tag+'</em><b>'+esc(o.name)+'</b><small>'+esc(o.stage)+' · '+esc(o.date||'미정')+' · '+(o.pos?distanceLabel(o.d)+(o.quality===2?' *':''):'위치 미확인')+'</small></button>').join('')+showMore(rows.length)
 }
 document.addEventListener('click',e=>{
  const v=e.target.closest('button')?.dataset;if(!v)return;
  if(v.dest!=null){
-  const i=+v.dest;commute=i<0?null:{times:routeTimes(i),n:atlas.stations[i][0]};
+  const i=+v.dest;commute=i<0?null:{times:routeTimes(i),n:atlas.stations[i][0],dest:{pos:atlas.stations[i].slice(1,3),n:atlas.stations[i][0]+'역'},timesByHome:new Map(),clock:trip.clock};
+  trip.target=commute?.dest||null;trip.at=null;
   reach.maxTrip=commute?+$('#commuteMax').value:0;
   reach.sort=commute?'commute':'dist';closePop();
   if(reach.active)renderScope();else gradePanel()

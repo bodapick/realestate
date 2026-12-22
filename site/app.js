@@ -112,7 +112,7 @@ function setTab(tab){
   setHash();
 }
 function center(){
-  const zoom=chosen[9]===1?(map.getSize().x<540?14:15):chosen[9]===2?14:12;
+  const zoom=chosen[9]===1||chosen.manual?(map.getSize().x<540?14:15):chosen[9]===2?14:12;
   map.invalidateSize();
   const pt=map.project([chosen[7],chosen[8]],zoom);
   pt.y+=map.getSize().y>420?65:-16;
@@ -188,9 +188,9 @@ function drawMarkers(){
       if(g.count&&bounds.contains(ll))dot(ll,'<small>'+esc(g.n)+'</small><b>'+num(g.count)+'건</b>','region',g.n+' 12개월 '+kind()+' 거래량',()=>map.setView(ll,zoom<=9?11:13));
     }
   }else{
-    const within=a=>a[9]===1&&bounds.contains([a[7],a[8]])&&filtered(a);
+    const within=a=>(a[9]===1||a.manual)&&bounds.contains([a[7],a[8]])&&filtered(a);
     const candidates=all.filter(a=>!shops.active&&(!layerMode||a===chosen)&&within(a)).sort((a,b)=>volume(b)-volume(a));
-    if(bounds.contains([chosen[7],chosen[8]])&&chosen[9]!==1){
+    if(bounds.contains([chosen[7],chosen[8]])&&chosen[9]!==1&&!chosen.manual){
       const ll=[chosen[7],chosen[8]];
       L.circle(ll,{radius:chosen[9]===2?650:2400,weight:1.8,dashArray:'7 5',fillOpacity:.07,color:'#3564f5'}).addTo(marks);
       dot(ll,'<small>'+esc(chosen[9]===2?chosen[4]:meta.places[chosen[0]][1])+'</small><b>대략 위치</b>','rough','행정구역 중심',()=>searchFor(region(chosen)+(chosen[9]===2?' '+chosen[4]:'')));
@@ -209,7 +209,7 @@ function drawMarkers(){
     if(zoom<=14&&!predict&&!layerMode&&!shops.active){
       const districts=new Map();
       for(const a of all){
-        if(a[9]===1||!bounds.contains([a[7],a[8]])||!filtered(a))continue;
+        if(a[9]===1||a.manual||!bounds.contains([a[7],a[8]])||!filtered(a))continue;
         const key=a[0]+(a[9]===2?' '+a[4]:'');
         if(!districts.has(key))districts.set(key,[]);
         districts.get(key).push(a)

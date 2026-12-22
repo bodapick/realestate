@@ -143,12 +143,12 @@ function drawShops(){
  const visible=shops.visible=filtered.filter(r=>cat!==7||shops.meal===-1||r.sub===shops.meal);
  const menu='<button data-do="shopMenu" class="shopMore" aria-label="업종 전체 보기" title="모든 업종 보기">'+'<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 1.5h5v5h-5z M9.5 1.5h5v5h-5z M1.5 9.5h5v5h-5z M9.5 9.5h5v5h-5z"/></svg>'+' 업종</button>';
  const strip='<div class="shopStrip"><div class="shopPills">'+shopChoices()+'</div>'+menu+close+'</div>';
- const focus=esc(chosen[9]===1?chosen[3]:chosen[9]===2?chosen[4]+' 중심':meta.places[chosen[0]][1]+' 중심');
+ const focus=esc(chosen[9]===1||chosen.manual?chosen[3]:chosen[9]===2?chosen[4]+' 중심':meta.places[chosen[0]][1]+' 중심');
  const radius=[500,1000].map(m=>'<button data-srad="'+m+'" aria-pressed="'+(rad===m)+'" class="'+(rad===m?'cur':'')+'">'+(m===500?'500m':'1km')+'</button>').join('');
  panel.innerHTML=strip+(cat===7?mealChoices(filtered,shops.meal):'')+'<div class="shopMeta"><button data-do="backShop" class="origin">'+icon('focus',14)+focus+'</button>'+radius+'<button data-do="shopList">목록 '+visible.length+icon('next',13)+'</button></div>';
  for(const sel of panel.querySelectorAll('.shopPills .active,.mealStrip .cur'))sel.parentElement.scrollLeft=Math.max(0,sel.offsetLeft-sel.parentElement.clientWidth/2);
  L.circle(origin,{radius:rad,color:'#088a80',weight:2,opacity:.7,dashArray:'7 6',fillColor:'#26bca7',fillOpacity:.065,interactive:false}).addTo(shops.layer);
- L.marker(origin,{icon:L.divIcon({className:'bizCenter',iconSize:[28,28],iconAnchor:[14,14],html:miniHouse}),zIndexOffset:2500}).bindTooltip(esc(chosen[9]===1?chosen[3]:'행정구역 중심')).addTo(shops.layer);
+ L.marker(origin,{icon:L.divIcon({className:'bizCenter',iconSize:[28,28],iconAnchor:[14,14],html:miniHouse}),zIndexOffset:2500}).bindTooltip(esc(chosen[9]===1||chosen.manual?chosen[3]:'행정구역 중심')).addTo(shops.layer);
  const size=map.getSize(),mid=map.latLngToContainerPoint(origin),used=[{x:mid.x,y:mid.y,w:18}];
  let n=0,dots=0;
  for(const r of visible){
@@ -169,7 +169,7 @@ function drawShops(){
 function shopList(){
  const db=shops.index,cat=shops.category,sub=shops.meal;
  const title=cat<0?'주변 상권':cat===7&&sub>=0?db.meals[sub]:storefront[cat][0];
- const text=esc(chosen[9]===1?chosen[3]+' 추정 위치':'행정구역 중심 · 단지 위치 미확인')+' · 반경 '+measure(shops.radius)+' · 직선거리 순';
+ const text=esc(chosen[9]===1||chosen.manual?chosen[3]+' 추정 위치':'행정구역 중심 · 단지 위치 미확인')+' · 반경 '+measure(shops.radius)+' · 직선거리 순';
  const source='소상공인시장진흥공단 · '+db.period.slice(0,4)+'.'+db.period.slice(-2)+' 기준. 실제 위치·영업 여부와 다를 수 있습니다. 배경지도 표시는 집계와 다를 수 있습니다.';
  pop(title+' '+num(shops.visible.length)+'곳','<p class="hint">'+text+'</p><input id="shopQuery" type="search" autocomplete="off" placeholder="상호명, 메뉴 분류 또는 도로명 검색" aria-label="주변 업소 검색"><p class="hint sourceNote">'+source+'</p><div id="storeResults"></div>');
  const field=$('#shopQuery'),result=$('#storeResults');

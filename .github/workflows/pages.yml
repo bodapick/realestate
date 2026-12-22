@@ -31,7 +31,6 @@ jobs:
           python-version: '3.12'
       - uses: actions/cache/restore@v4
         continue-on-error: true
-        if: env.REFRESH == 'true'
         with:
           path: .public-inputs
           key: boda-stats-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -44,7 +43,7 @@ jobs:
         run: |
           python -m pip install openpyxl==3.1.5
           python tools/refresh.py
-      - name: Import approved ApplyHome and BusRoute data
+      - name: Import approved ApplyHome, TAGO and BusRoute data
         env:
           MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
         run: python tools/sources.py
@@ -52,7 +51,6 @@ jobs:
         run: python tools/verify.py
       - uses: actions/cache/save@v4
         continue-on-error: true
-        if: env.REFRESH == 'true'
         with:
           path: .public-inputs
           key: boda-stats-v1-${{ github.run_id }}-${{ github.run_attempt }}

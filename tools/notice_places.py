@@ -13,12 +13,22 @@ def run():
         named[simple(a[3])].append(a)
         loc[a[0],a[4]].append(a[7:9])
     region_map={'서울':'서울','인천':'인천','경기':'경기','세종':'세종','강원':'강원','부산':'부산','경상남':'경남','경상북':'경북','충청남':'충남','충청북':'충북','전라남':'전남','전라북':'전북','제주':'제주','광주':'광주','대구':'대구','울산':'울산','대전':'대전'}
+    # Public notices keep pre-reorganization district names (e.g. 2026 Incheon).
+    old={'28125':['동구','중구'],'28155':['중구'],'28275':['서구'],'28290':['서구']}
+    counties=defaultdict(list)
+    for c,(s,t,*_) in d['places'].items():
+        counties[sources(c)[0]].append((c,[t,t.split()[0],*old.get(c,[])]))
     coords={}
     for key,row in feed['home']['rows'].items():
         nm,raw=row['head'][:2]
         address=raw.replace(',',' ').strip()
         region=next((v for k,v in region_map.items() if address.startswith(k)),address[:2])
-        district=[c for c,(s,t,*_) in d['places'].items() if region==sources(c)[0] and (simple(t) in simple(address) or (s=='세종' and region=='세종'))]
+        if region not in counties:
+            region=next((v for k,v in region_map.items() if re.search(r'\('+k,address)),region)
+        text=simple(address)
+        district=[c for c,names in counties[region] if any(simple(n) in text for n in names) or region=='세종']
+        if len(district)>1:
+            district.sort(key=lambda k:not any(name in address for code,name in loc if k==code))
         if not district:continue
         best=None
         for c in district:

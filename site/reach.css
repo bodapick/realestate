@@ -78,3 +78,72 @@ button.rOn{background:#00796e!important;color:white!important;border-color:#0079
 #playTrend{padding:7px 12px;border-radius:8px;background:#00796e;color:white}
 .rTable th{overflow-wrap:anywhere}
 @media print{.rContent,#scope,#estate,#workspace,#aside{max-height:none!important;position:static!important}#scope{overflow:visible!important}}
+/* One-tap navigation and transport */
+.fQuick{display:grid;grid-template-columns:1.18fr 1.18fr 1fr 1.3fr .75fr;gap:5px}
+.fQuick button,#detail .fQuick button{padding:8px 1px;letter-spacing:-.25px;white-space:nowrap;min-height:35px}
+.rHead h2{overflow-wrap:anywhere;word-break:keep-all}
+.tFind,.fGrid{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:8px;margin-top:12px}
+.fGrid{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 12px}
+.tFind input,.fGrid select{border:1px solid #d5dfec;background:#fff;border-radius:10px;color:#203750;padding:10px 9px;min-width:0;width:100%;font-weight:600;font-size:13px;min-height:42px}
+.tFind #tDest{background:#f6fafc;font-size:14px}
+:is(#scope,.rDialog,.fQuick) :is(button,input,select,a,summary):focus-visible{outline:2px solid #564aec;outline-offset:1px}
+.fGrid select{font-size:12px;padding:7px;min-height:36px}
+#scope .fChips button{flex:auto;padding-inline:5px}
+.fData{border-radius:10px;background:#f5f7fb;padding:10px 12px;margin:12px 0;font-size:12px;line-height:1.55}
+.fData summary{cursor:pointer;font-weight:700;color:#37567a}
+.fData>div{padding:8px 0;border-bottom:1px solid #e0e6ee}
+.fData small,.fData p{color:#4e627a;font-size:11.5px}
+.fCaution,.tInfo{font-size:12px;line-height:1.65;color:#805513;background:#fff7e8;padding:10px 12px;border-radius:10px;margin:12px 0}
+.tInfo{font-size:11.5px}.tInfo strong{display:block}.fCaution p{margin:3px 0 7px}
+.rApply em.state3{background:#f2f4f8;color:#5a6b80}.rApply em.state2{background:#eeedff;color:#5343c8}.rApply em.state0{background:#00796e;color:white}
+.rApply b{font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.tCard{padding:15px;border-radius:14px;border:1px solid #bde6df;background:linear-gradient(165deg,#effbf8,white 75%);margin:12px 0;line-height:1.55;color:#163251;font-size:13px}
+.tCard small{font-size:12px;color:#007366;font-weight:650}
+#scope .tCard h3{margin:3px 0 4px;font-size:22px;line-height:1.35}
+.tCard em{font-style:normal;font-size:12px;background:#d9f4eb;color:#007569;border-radius:6px;padding:3px 6px;vertical-align:middle}
+.tCard p{margin:3px 0 9px;font-size:12px;color:#46617e}
+.tLeg{display:flex;gap:8px;align-items:baseline;justify-content:space-between;border-top:1px solid #ddebe8;padding:10px 0 4px}
+.tLeg span{font-size:12px;color:#50677f;white-space:nowrap}.tLeg b{text-align:right}
+.tCard button[data-line],#scope .tStop,.rDialog .tStop{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:13px;font-weight:550;gap:10px;min-height:43px;padding:11px 1px;text-align:left;border:0;border-radius:0;border-bottom:1px solid #e4eaf0;background:transparent;color:#233750}
+.tCard button[data-line] b{max-width:42%;overflow-wrap:anywhere;color:#1363b1}
+.tCard button[data-line] span{font-size:12px;flex:1}
+.tCard strong,.tStop strong{color:#007368;font-size:12px;white-space:nowrap}
+.tStop small{display:block;color:#64748d;font-size:11.5px;margin-top:3px;font-weight:500}
+.tOpen{display:inline-block;color:#5045bc;font-size:12px;font-weight:650;text-decoration:none;padding:7px 0}
+.tCard .tOpen{margin-top:8px;padding-bottom:0}
+.tWait{font-size:13px;color:#00796e;padding:12px 0}
+#tHits:not(:empty){padding:0 10px;max-height:260px;overflow:auto;background:#fff;border:1px solid #dbe4ed;border-radius:10px;box-shadow:0 6px 16px #20395512}
+@media(max-width:760px){
+ .fQuick{gap:4px}#scope .rTabs button{font-size:12px;padding:11px 3px}
+ #commerce:not(.expanded){flex-wrap:nowrap;white-space:nowrap}
+ #commerce:not(.expanded) button{padding-inline:clamp(3px,1.8vw,9px)}
+ .tFind{grid-template-columns:minmax(0,1fr) 120px}
+ #scope .tFind input{font-size:16px;padding:9px 6px}#scope #tTime{font-size:13px}
+}
+@media(max-width:355px){
+ #detail .fQuick button{font-size:10.5px}
+ #commerce:not(.expanded) button{font-size:11px;padding-inline:4px}
+ .rTabs{padding:0 3px}
+}
+
+.tInfo strong{display:inline}.tInfo{padding:7px 10px}.tFind{margin-top:0}
+.rListing .tGo{font-size:11.5px;background:#edf7f5;color:#007568;border-radius:7px;padding:6px}
+.rListing>div{flex-wrap:wrap}.rContent .fCover{margin:8px 0;padding:8px 12px}
+#scope[data-mode=travel] .rContent>.rFlex{margin:8px 0;gap:5px}
+#scope[data-mode=travel] .rFlex button{padding:7px 8px}
+#scope .tFind input{height:42px}
+#scope[data-mode=travel] .tCard{margin-top:8px}
+@media(max-width:760px){
+ #scope[data-mode=travel] .rFlex button{font-size:11px;padding:6px 7px}
+ #scope[data-mode=travel] .tInfo{margin:7px 0;font-size:11px}
+ .fGrid{margin:0 0 8px}
+ #scope[data-mode=apply] .fChips{margin:8px 0}
+ #scope .tCard h3{font-size:20px}
+ .tLeg{font-size:12px}
+ .tCard{padding:12px}
+}
+
+.leaflet-tooltip.tTip{width:max-content;max-width:210px;word-break:keep-all;overflow-wrap:anywhere}
+
+.tCard .tCheck{font-size:12px;color:#006c63;padding:6px 8px;border-radius:7px;background:#eaf8f5;margin:0 0 9px}
+.fCaution a{font-size:12px;font-weight:650;color:#335b83;margin-left:8px}

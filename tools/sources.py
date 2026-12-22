@@ -10,18 +10,24 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 failures=defaultdict(int)
 def query(url,params):
-    if failures[url]>=5 or time.monotonic()>deadline:return None
+    tago='/BusRouteInfoInqireService/' in url
+    if failures[url]>=(15 if tago else 5) or time.monotonic()>deadline:return None
     key=urllib.parse.unquote(os.environ.get('MOLIT_KEY','').strip())
     bus=url.endswith('getBusRoute')
     for attempt in range(1 if bus else 2):
+        if time.monotonic()>deadline:return None
         try:
             req=urllib.request.Request(url+'?'+urllib.parse.urlencode(dict(params,serviceKey=key)),headers={'User-Agent':'Bodapick-Map/2'})
-            with urllib.request.build_opener(NoRedirect).open(req,timeout=15 if bus else 10) as res:
+            with urllib.request.build_opener(NoRedirect).open(req,timeout=15 if bus else 6 if tago else 10) as res:
                 data=json.loads(res.read(6000000))
+                if tago:failures[url]=0
                 return data
         except Exception as err:
             if bus or attempt or isinstance(err,urllib.error.HTTPError) and err.code in (401,403,429):
                 failures[url]+=1
+                if isinstance(err,urllib.error.HTTPError) and err.code in (401,403,429):
+                    print('Source status',url.rsplit('/',1)[-1],err.code,flush=True)
+                    failures[url]=1000
                 if failures[url]==1:print('Source request',url.rsplit('/',1)[-1],type(err).__name__,getattr(err,'code',''),type(getattr(err,'reason',None)).__name__,flush=True)
                 return None
             time.sleep(.6)
@@ -193,7 +199,7 @@ def run():
     result={}
     global deadline
     for key,fn in [('home',homes),('tago',tago),('bus',routes)]:
-        deadline=time.monotonic()+(220 if key=='home' else 120 if key=='tago' else 85)
+        deadline=time.monotonic()+(220 if key=='home' else 165 if key=='tago' else 85)
         data=None
         if os.environ.get('MOLIT_KEY'):
             try:data=fn(old.get(key,{}))

@@ -5,7 +5,7 @@ from collections import defaultdict
 from statistics import median
 folder=Path(__file__).resolve().parents[1]/'site'/'data'
 def unpack(name):
-    assert re.fullmatch('catalog|stats|peers|stores|atlas|stops|history|linked|shops/[0-9]+-[0-9]+|context|[0-9]{5}',name)
+    assert re.fullmatch('network|footIndex|noticePoints|catalog|stats|peers|stores|atlas|stops|history|linked|shops/[0-9]+-[0-9]+|context|[0-9]{5}',name)
     payload=(folder/(name+'.js')).read_text(encoding='utf-8').split("'")[-2]
     return json.loads(gzip.decompress(base64.b64decode(payload,validate=True)))
 d=unpack('catalog')
@@ -24,9 +24,40 @@ def verify_atlas():
         assert len(shops)==15 and all(m is None or 0<=m<=1000 for m in shops)
     linked=unpack('linked')
     assert all(len(row['head'])==12 for row in linked['home']['rows'].values())
+    directory=linked.get('tago',{})
+    cities=directory.get('cities',{})
+    keys={code+'-'+rid for code,(date,city,lines) in cities.items() for rid in lines}
+    assert all(len(row)==6 for _,_,lines in cities.values() for row in lines.values())
+    for rid,(date,items) in directory.get('paths',{}).items():
+        assert rid in keys and len(items)>1
+        assert all(n and 32<y<40 and 123<x<133 for n,y,x in items)
+    if cities:print('TAGO verified',len(cities),'areas',len(keys),'routes',len(directory.get('paths',{})),'patterns')
     assert all(len(r)==4 for _,rows in linked['bus']['rows'].values() for r in rows)
     print('Atlas',len(v['facts']),'buildings',len(v['residential']),'bus stops',len(stops))
 verify_atlas()
+def verify_transport():
+    rail=unpack('network')
+    foot=unpack('footIndex')
+    assert foot['edges']>1000000 and len(rail['stops'])>=rail['served']>100000
+    assert rail['trips']==sum(row[3] for row in rail['routes'])
+    sizes={}
+    for group,files in [('foot',foot['tiles']),('departures',rail['parts'])]:
+        for name,pointer in files.items():
+            assert re.fullmatch('([0-9]+-[0-9]+|rail)',name)
+            assert re.fullmatch(re.escape(name)+'-[0-9a-f]{12}',pointer)
+            raw=(folder/group/(pointer+'.js')).read_text('utf8').split("'")
+            assert raw[1]==name and raw[0]==('footTile(' if group=='foot' else 'initClocks(')
+            data=base64.b64decode(raw[3],validate=True)
+            assert hashlib.sha256(data).hexdigest()[:12]==pointer[-12:]
+            sizes[name]=len(gzip.decompress(data))
+    for label,kind,ids,n,k,offset in rail['routes']:
+        assert kind in (0,1,5) and n and k in rail['parts'] and 0<=offset<sizes[k]
+        assert len(ids)>1 and min(ids)>=0 and max(ids)<len(rail['stops'])
+    for raw,y,x,quality in unpack('noticePoints').values():
+        assert raw and 32<y<40 and 123<x<133 and quality in (1,2)
+    assert sum(a[9]==1 for a in d['names'])==d['totals']['geo1']
+    print('Transport',rail['trips'],'runs',rail['served'],'stops',foot['edges'],'walk edges',len(unpack('noticePoints')),'notice locations')
+verify_transport()
 observed=[0]*len(stores['types'])
 for tile,stamp in stores['tiles'].items():
     assert re.fullmatch('[0-9]+-[0-9]+',tile)
