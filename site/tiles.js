@@ -34,10 +34,12 @@ function addStreetLayer(map) {
         if(!tmpl)throw Error('Unavailable');
         const url=tmpl.replace('{x}',x).replace('{y}',y).replace('{z}',z);
         const layers=await vector(url);
+        if(!tile.isConnected)return;
         paint(ctx,layers,coord.z,sub,coord.x%sub,coord.y%sub);
         document.querySelector('#maperror').hidden=true;
         done(null,tile);
       }).catch(err=>{
+        if(!tile.isConnected)return;
         const msg=document.querySelector('#maperror');msg.hidden=false;
         msg.textContent='배경 지도를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.';
         done(err,tile);

@@ -75,6 +75,7 @@ function showLayers(){
  pop('개발·생활 지도','<p class="hint">선택한 항목을 지도에 겹쳐 봅니다. 계획·공사·운영 구간이 섞여 있습니다. 노선과 사업 위치는 추정값입니다.</p><div class="layBtns">'+keys.map(k=>'<button class="'+(layerMode===k?'sel':'')+'" data-layer="'+k+'">'+k+'</button>').join('')+'<button data-layer="">표시 끄기</button></div><p class="hint">정비·산단은 주소에 해당 표현이 있는 청약 공고 사례입니다. 사업장은 국민연금 자료입니다. 아이콘을 선택해 내용을 확인하세요.</p><div class="rFlex"><button data-reach="tabplans">가까운 철도·택지·입주순으로 보기</button></div><h3>사업 위치 바로 보기</h3><div class="projectList">'+contextDB.points.map((q,i)=>['정비','산단'].includes(q[0])?'<button class="factLink" data-project="'+i+'"><span>'+esc(q[1])+'<small>'+esc(q[5])+'</small></span><b>'+q[0]+'</b></button>':'').join('')+'</div><h3>철도 사업</h3><div class="projectList">'+contextDB.projects.map(([_,n,s],i)=>'<button class="factLink" data-track="'+i+'"><span>'+esc(n)+'</span><b>'+esc(s)+'</b></button>').join('')+'</div>')
 }
 function selectLayer(k){
+ revealMap();
  if(k==='청약')return switchScope('apply');pauseScope();
  closePop();shops.active=false;layerMode=k;if(state.tab!=='map')setTab('map');
  if(k==='생활'){center();const d=contextDB.nearby[chosen.id].filter(Boolean);if(d.length)map.fitBounds([[chosen[7],chosen[8]],...d.map(v=>[v[2],v[3]])],{padding:[64,86],maxZoom:17,animate:false})}

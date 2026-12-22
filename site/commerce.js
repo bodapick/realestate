@@ -36,8 +36,20 @@ const shops={active:false,category:-1,meal:-1,radius:500,data:null,index:null,la
 const storeIcon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="'+shopsGlyph[storefront[k][2]]+'"/></svg>';
 const shopOrder=[7,0,8,1,2,3,4,5,6,14,10,11,12,13,9];
 function shopFail(){shops.error=true;shops.loading=false;drawShops()}
+function indexFailed(){
+ shops.loading=false;
+ if(reach.active&&reach.p){reach.p.error=true;renderScope()}
+ if(shops.active)shopFail()
+}
+function requestStoreIndex(){
+ if(shops.loading||shops.index)return;
+ shops.loading=true;
+ if(typeof storesPacked!=='undefined')return loadStores(storesPacked);
+ const s=document.createElement('script');s.src=dataFile('stores');
+ s.onerror=()=>{s.remove();indexFailed()};s.onload=()=>s.remove();document.body.append(s)
+}
 async function loadStores(b){
- try{shops.index=await unpack(b);shops.loading=false;requestStores();loadScope()}catch{if(reach.active){reach.indexPending=false;reach.p.error=true;renderScope()}else shopFail()}
+ try{shops.index=await unpack(b);shops.loading=false;requestStores();loadScope()}catch{indexFailed()}
 }
 function loadStoreTile(key,bytes){
  const pending=shops.pending.get(key);if(!pending)return;
@@ -63,13 +75,7 @@ function tileRequest(key){
 function requestStores(){
  if(!shops.active||!chosen)return;
  shops.error=false;
- if(!shops.index){
-   if(shops.loading)return;
-   shops.loading=true;
-   if(typeof storesPacked!=='undefined'){loadStores(storesPacked);return}
-   const s=document.createElement('script');s.src=dataFile('stores');
-   s.onerror=()=>{s.remove();shopFail()};s.onload=()=>s.remove();document.body.appendChild(s);return
- }
+ if(!shops.index)return requestStoreIndex();
  const id=chosen[2];
  if(shops.data&&shops.requested===id){drawShops();return}
  shops.requested=id;shops.data=null;shops.loading=true;
@@ -89,6 +95,7 @@ function centerShop(){
  map.setView(map.unproject(focus,z),z,{animate:false});drawMarkers()
 }
 function showCommerce(){
+ revealMap();
  pauseScope();
  closePop();layerMode='';shops.active=true;shops.category=-1;shops.meal=-1;shops.anchor=chosen.id;requestStores();
  centerShop()

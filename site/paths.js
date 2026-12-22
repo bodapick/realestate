@@ -43,7 +43,7 @@ function initNetwork(b){
 }
 async function loadNet(){await loadPack('network');return network=await network}
 async function inflatePart(b){
- const compressed=Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+ const compressed=Uint8Array.fromBase64?Uint8Array.fromBase64(b):Uint8Array.from(atob(b),c=>c.charCodeAt(0));
  return new Uint8Array(await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
 }
 function footTile(k,b){footParts.set(k,inflatePart(b))}

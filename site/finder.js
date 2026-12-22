@@ -16,7 +16,7 @@ function fitNotices(){
 function noticeFilters(rows){
  const cov=linked.home.coverage||{}, allRows=Object.values(linked.home.rows);
  const ids=new Set(allRows.map(a=>a.id));
- for(const r of (atlas?.apply?.rows||[]))if(!ids.has(String(r[0])))allRows.push({group:'APT',head:['','',r[9]]});
+ for(const r of ((linked.apply||atlas?.apply)?.rows||[]))if(!ids.has(String(r[0])))allRows.push({group:'APT',head:['','',r[9]]});
  const groupCount=k=>allRows.filter(r=>r.group===k).length;
  const count=s=>num((reach.unfiltered||[]).filter(o=>o.status===s).length);
  return '<div class="rFlex fChips">'+['전체','접수 기간','예정','종료'].map((v,i)=>button('stage'+i,(v==='접수 기간'?'접수 중':v)+(i===1||i===2?' '+count(v):''),reach.status===v)).join('')+'</div><div class="fGrid">'+selection('kind',[['','모든 공급 유형'],...Object.entries(groups).map(([k,n])=>[k,n+' '+num(groupCount(k))])],'공급 유형')+selection('order',[['active','접수·예정 먼저'],['near','거리순'],['date','최근 공고순']],'정렬')+'</div>'+
@@ -73,7 +73,7 @@ function unlocated(){
  return '<details class="fData"><summary>위치 확인이 필요한 인근 후보 '+near.length+'곳</summary><p>주소 지역의 단지 분포로 찾은 후보입니다. 반경 내 확정 수와 가격 통계에서 제외합니다. 단지를 열고 위치를 지정할 수 있습니다.</p>'+near.map(o=>aptButton(o.a,addr(o.a)+(o.b?' · '+o.b+'㎡대':''),'',o.price?'<b>'+short(o.price)+'</b>':'')).join('')+'</details>'
 }
 function userPosition(a){
- if(a[9]===1)return atlas?.detail[a[2]]?.[0]?.startsWith('공용 지번')?'<div class="fCaution">여러 단지가 같은 지번을 씁니다. 실제 출입구에서 재려면 '+button('pick','지도에서 지정')+'</div>':'';
+ if(a[9]===1)return (atlas?.detail[a[2]]?.[0]||a.card?.label)?.startsWith('공용 지번')?'<div class="fCaution">여러 단지가 같은 지번을 씁니다. 실제 출입구에서 재려면 '+button('pick','지도에서 지정')+'</div>':'';
  if(a.manual)return '<div class="fCaution">직접 지정한 위치 · 이 브라우저에만 저장 '+button('fix','수정')+button('undoFix','초기화')+'</div>';
  return '<div class="fCaution"><b>단지 좌표가 확인되지 않았습니다.</b><p>지금은 주소 지역을 보여 줍니다. 지도에 단지 위치를 찍으면 반경 검색과 도보 경로에 반영됩니다.</p>'+button('fix','단지 위치 지정',true)+'<a target="_blank" rel="noopener" href="https://map.kakao.com/link/search/'+encodeURIComponent(addr(a)+' '+a[3])+'">카카오맵 검색 ↗</a></div>'
 }

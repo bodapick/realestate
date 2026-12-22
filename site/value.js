@@ -21,8 +21,12 @@ function feedNote(){
   const missing=f.skipped.map(c=>meta.places[c].slice(0,2).join(' '));
   return '<b>'+esc(f.asof)+' 잠정 집계</b><br>'+f.regions+'개 지역 추가 매매 '+num(f.count[0])+'건, 전세 '+num(f.count[1])+'건. '+(f.source==='국토부 API'?'국토부 API':'<a href="https://github.com/gerald0704/apt-data/tree/'+encodeURIComponent(f.source)+'/details" target="_blank" rel="noopener">국토부 공개자료 재집계</a>')+' · 단지 미연결 '+num(f.miss[0]+f.miss[1])+'건 제외. '+(missing.length?'보완 자료 없음 · '+esc(missing.join(', ')):'')+'<br>검색 최근가와 실거래 내역은 잠정분을 포함합니다. 순위·전망·가치 평가는 '+asOf()+'까지 완료 월 기준입니다. <br>'
 }
+function daysOld(value){
+  const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  return (Date.parse(today)-Date.parse(String(value).slice(0,10)))/86400000
+}
 function feedLine(a){
-  return '<button class="feedline" data-do="info">'+icon('info',14)+(feedOK(a)?esc(meta.feed.asof.slice(0,10))+' 집계 · 당월 잠정분 포함':asOf()+'까지 · 이후 자료 미수록')+' '+icon('next',13)+'</button>'
+  return '<button class="feedline" data-do="info">'+(feedOK(a)&&daysOld(meta.feed.asof)>2?'갱신 지연 · ':'')+icon('info',14)+(feedOK(a)?esc(meta.feed.asof.slice(0,10))+' 집계 · '+ym(meta.feed.months.at(-1))+' 잠정분 포함':asOf()+'까지 · 이후 자료 미수록')+' '+icon('next',13)+'</button>'
 }
 function labError(){labFailed=true;refreshLab()}
 function refreshLab(){
@@ -33,8 +37,8 @@ function refreshLab(){
 }
 async function initPeers(encoded){try{peerDB=await unpack(encoded);refreshLab()}catch(e){console.error(e);labError()}}
 async function initContext(encoded){try{contextDB=await unpack(encoded);lab.jobs=Object.values(contextDB.places).map(x=>x.jobs).filter(Boolean).sort((a,b)=>a-b);syncExplorer();refreshLab()}catch(e){console.error(e);labError()}}
-const readyLab=()=>byBand&&contextDB&&peerDB&&peerDB.end===meta.months.at(-1)&&contextDB.end===peerDB.end;
-const waitLab=()=>'<p class="blank">'+(labFailed||statsFailed?'분석 자료 오류 · 파일 구성을 확인하세요.':'비교 단지와 지역 통계를 준비하고 있습니다.')+'</p>';
+const readyLab=()=>byBand&&(!staged||atlas)&&contextDB&&peerDB&&peerDB.end===meta.months.at(-1)&&contextDB.end===peerDB.end;
+const waitLab=()=>staged?dataStatus(labFiles,'retryAnalysis'):'<p class="blank">'+(labFailed||statsFailed?'분석 자료 오류 · 파일 구성을 확인하세요.':'비교 단지와 지역 통계를 준비하고 있습니다.')+'</p>';
 const clampScore=n=>Math.max(0,Math.min(100,n));
 const scoreAvg=arr=>{const valid=arr.filter(x=>x!=null);return valid.length?valid.reduce((n,x)=>n+x,0)/valid.length:null};
 const relativeChange=q=>q&&q[2]!=null?(q[0][1]/q[1]-1)*100-q[2]/100:null;

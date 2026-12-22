@@ -25,7 +25,7 @@ function statsReady(){
   if(state.tab==='map'&&records){renderDetail();drawMarkers()}if(reach.active)renderScope();checkPins()
   if(state.tab==='future'||state.tab==='rank')renderRank();if(state.tab==='value')renderValue()
 }
-const missingStats=()=>'<p class="blank">'+(statsFailed?'분석 자료를 읽지 못했습니다. 새로고침하거나 파일 구성을 확인해 주세요.':'전국 단지의 순위와 전망을 준비하고 있습니다.')+'</p>';
+const missingStats=()=>staged?dataStatus(['stats'],'retryAnalysis'):'<p class="blank">'+(statsFailed?'분석 자료를 읽지 못했습니다. 새로고침하거나 파일 구성을 확인해 주세요.':'전국 단지의 순위와 전망을 준비하고 있습니다.')+'</p>';
 function getRow(id,band,t=0){return byBand?.[id]?.[t].get(band)}
 function prediction(r){return r&&r[1]===0&&stats?.pred[r[0]]?.[r[2]]}
 function bestRow(id,predict=false,t=0){
@@ -60,16 +60,17 @@ function pinSummary(a){
     const r=pickRow(a),f=scenario(r,state.horizon);
     return f?[r[3],r[2],f.mid,r[8][0]]:null
   }
-  if(state.size==null||!byBand)return summary(a);
-  const r=getRow(a.id,state.size,state.type);
+  if(state.size==null)return summary(a);
+  if(!bandReady(state.size))return null;
+  const r=getRow(a.id,state.size,state.type)||bandRows.get(state.size)?.get(2*a.id+state.type);
   const fresh=newRows(a,state.type).filter(x=>area(x[1])===state.size);
-  const rolling=(r?.[8]?.[0]||0)+fresh.length-(meta.feed?.expired?.[a.id]?.[state.type]?.[state.size]||0);
+  const rolling=(r?.[8]?.[0]??r?.year??0)+fresh.length-(meta.feed?.expired?.[a.id]?.[state.type]?.[state.size]||0);
   if(fresh.length)return [...fresh[0].slice(0,3),rolling];
   if(!r&&a===chosen&&records){
     const q=records[state.type].find(r=>area(r[1])===state.size);
     if(q)return [q[0],q[1],q[2],0]
   }
-  return r?[r[3],r[4],r[5],rolling]:null
+  return r?(byBand?[r[3],r[4],r[5],rolling]:[r.day,r.size,r.price,rolling]):null
 }
 function housePin(a,vol,predict){
   const r=pinSummary(a),pick=predict?pickRow(a):null;
@@ -84,12 +85,23 @@ function panelBar(){
   return '<div class="subtabs"><button class="'+(state.panel==='actual'?'on':'')+'" data-do="actual">실거래</button><button class="'+(state.panel==='estimate'?'on':'')+'" data-do="estimate">가격 전망</button><button class="'+(state.panel==='research'?'on':'')+'" data-do="research">가치 분석</button><button data-do="localRank">순위</button><button data-do="addCurrent">'+icon('chart',14)+'비교</button></div>'
 }
 function quickInsight(a){
-  if(!byBand)return '';
-  const r=activeRow(a);
+  const card=a.card;
+  if(!byBand&&!card)return '';
+  const local=(t,b)=>card.rank.find(q=>q[0]===t&&q[1]===b);
+  let r=byBand?activeRow(a):null,preview;
+  if(!byBand){
+    const rows=card.rank.filter(q=>q[0]===state.type&&(state.size==null||q[1]===state.size));
+    rows.sort((x,y)=>y[3][0]-x[3][0]||y[2]-x[2]);
+    const best=(!state.type&&rows.find(q=>card.pred?.[q[1]]))||rows[0];
+    if(!best)return '';
+    r={2:best[1],7:best[3]};
+    const p=!state.type&&card.pred?.[best[1]];
+    if(p)preview={mid:best[3][1]*(1+p[state.horizon+2]/10000),change:p[state.horizon+2]/100}
+  }
   if(!r?.[7])return '';
-  const f=scenario(r,state.horizon);
+  const f=byBand?scenario(r,state.horizon):preview;
   if(f)return '<button class="previewF" data-do="estimate"><span>'+icon('chart',16)+' '+bandName(r[2])+' · '+periodsF[state.horizon]+' 예상<small>기준 '+short(r[7][1])+' 대비</small></span><strong>'+pretty(f.mid)+'</strong>'+rate(f.change)+icon('next',14)+'</button>';
-  const v=getRow(a.id,r[2],1-state.type);
+  const v=byBand?getRow(a.id,r[2],1-state.type):{7:local(1-state.type,r[2])?.[3]};
   if(v?.[7]?.[0]>=3&&r[7][0]>=3){
     const ratio=100*(state.type?r[7][1]/v[7][1]:v[7][1]/r[7][1]);
     return '<button class="previewF" data-do="addCurrent"><span>'+bandName(r[2])+' · 6개월 전세가율</span><b>'+ratio.toFixed(1)+'%</b>비교 '+icon('next',13)+'</button>'

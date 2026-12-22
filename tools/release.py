@@ -45,9 +45,90 @@ def split_lines(out):
     pack(linked, 'initLinked', feed)
     pack(out / 'data/busLines.js', 'initBusLines', directory)
 
+def decode(path):
+    return json.loads(gzip.decompress(base64.b64decode(path.read_text('utf-8').split("'")[-2])))
+
+def packed(data):
+    raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
+    return base64.b64encode(gzip.compress(raw, compresslevel=5, mtime=0)).decode()
+
+def local_summaries(out, versions):
+    """Only send location evidence and preview inputs for the selected district."""
+    folder = out / 'data'
+    catalog, atlas, context, stats = (decode(folder / (k+'.js')) for k in ('catalog', 'atlas', 'context', 'stats'))
+    end = catalog['months'][-1]
+    if any(db['end'] != end for db in (atlas, context, stats)):
+        raise ValueError('Mismatched snapshots')
+    # Search doesn't need the national score inputs, store clusters or forecasts.
+    search = {k: atlas[k] for k in ('stations', 'schools', 'primary')}
+    search['points'] = [r[:6] for r in context['points'] if r[0] in ('사업장', '택지')]
+    search['apply'] = {'rows': [r[:5] for r in atlas['apply']['rows']]}
+    search['roads'] = []
+    ranks = defaultdict(list)
+    bands = defaultdict(list)
+    for i, t, band, day, exact, price, _, six, year in stats['rank']:
+        if band >= 0:
+            bands[band].append([i, t, day, exact, price, year[0] if year else 0, six[:2] if six and not t else None])
+        if band >= 0 and six:
+            ranks[i].append([t, band, day, six[:2]])
+    # Area links and ApplyHome price comparisons need only one size across the country.
+    (folder / 'bands').mkdir(exist_ok=True)
+    for band, rows in bands.items():
+        asset = f'bands/{band}'
+        content = f"initBand({band},'{packed(rows)}');\n".encode()
+        (folder / (asset+'.js')).write_bytes(content)
+        versions[asset] = hashlib.sha256(content).hexdigest()[:16]
+    districts = defaultdict(dict)
+    for i, a in enumerate(catalog['names']):
+        code, key = a[0], a[2]
+        res, detail = atlas['residential'].get(key), atlas['detail'].get(key)
+        search['roads'].append((res and res[2]) or (detail and detail[1]) or '')
+        facts = atlas['facts'].get(key)
+        primary, bus = (facts[:2] if facts else ([], None))
+        nearby = context['nearby'].get(str(i))
+        districts[code][i] = {
+            'res': res, 'label': detail and detail[0], 'facts': facts,
+            'primary': {k: atlas['primary'][k][:3] for k in primary if k in atlas['primary']},
+            'bus': atlas['busInfo'].get(str(bus[1]), [''])[0] if bus else None,
+            'near': [nearby[0], None, nearby[2]] if nearby else None,
+            'rank': ranks[i], 'pred': stats['pred'].get(str(i)),
+        }
+    for code, rows in districts.items():
+        path = folder / (code+'.js')
+        original = path.read_text('utf-8').rstrip()
+        if not original.startswith(f"loadArea.bind(null,'{code}')(") or not original.endswith(');'):
+            raise ValueError(code)
+        path.write_bytes((original[:-2]+",'"+packed(rows)+"');\n").encode())
+    (folder / 'lookup.js').write_bytes(f"initLookup('{packed(search)}');\n".encode())
+    stores = folder / 'stores.js'
+    directory = decode(stores)
+    directory['pairs'] = atlas['pairs']
+    stores.write_bytes(f"loadStores('{packed(directory)}');\n".encode())
+    linked = folder / 'linked.js'
+    feed = decode(linked)
+    feed['apply'] = atlas['apply']
+    linked.write_bytes(f"initLinked('{packed(feed)}');\n".encode())
+    rail_dates = sorted({r[6] for r in decode(folder / 'network.js')['routes'] if len(r) > 6 and r[6]})
+    return dict(rail=[rail_dates[0], rail_dates[-1]] if rail_dates else [],
+                walk=decode(folder / 'footIndex.js')['period'],
+                shops=atlas['period'], jobs=context['nps'], migration=context['migration'],
+                supply=context['supply'], unsold=context['unsold'], notices=feed['home'].get('date'),
+                count=len(feed['home']['rows']), lines=feed['lineCounts'])
+
+def bundle(out, page, ext, pattern, tag):
+    files = re.findall(pattern, page)
+    if not files:
+        raise ValueError('Empty ' + ext)
+    sep = '\n;\n' if ext == 'js' else '\n'
+    (out / ('boda.bundle.'+ext)).write_bytes(sep.join((out / file).read_text('utf-8') for file in files).encode())
+    page = re.sub(pattern, '', page, count=len(files)-1)
+    return re.sub(pattern, tag, page)
+
 def build(src, out):
     shutil.copytree(src, out)
     split_lines(out)
+    versions = {}
+    dates = local_summaries(out, versions)
     def version(name):
         return hashlib.sha256((out / name).read_bytes()).hexdigest()[:16]
     shards = {p.stem: version(p.relative_to(out)) for p in sorted((out / 'data').glob('?????.js'))
@@ -56,6 +137,14 @@ def build(src, out):
         raise ValueError('Missing data files')
     index = out / 'index.html'
     page = index.read_text('utf-8')
+    shards.update(versions)
+    shards['dates'] = dates
+    for key in ('lookup', 'stats', 'atlas', 'peers', 'context', 'linked', 'noticePoints'):
+        shards[key] = version('data/'+key+'.js')
+        page = re.sub(r'<script src="data/'+key+r'\.js"[^>]*></script>', '', page)
+    page = bundle(out, page, 'js', r'<script src="([\w-]+\.js)"></script>', '<script src="boda.bundle.js"></script>')
+    page = bundle(out, page, 'css', r'<link rel="stylesheet" href="([\w-]+\.css)">', '<link rel="stylesheet" href="boda.bundle.css">')
+    page = page.replace('</head>', '<link rel="preload" as="script" href="data/catalog.js">\n</head>')
     page = re.sub(r'((?:src|href)=")([\w./-]+\.(?:css|js|svg))"',
                   lambda m: m[1]+m[2]+'?v='+version(m[2])+'"', page)
     for key in ('footIndex','network','busLines'):
@@ -65,6 +154,13 @@ def build(src, out):
     shards['stops'] = version('data/stops.js')
     shards['stores'] = version('data/stores.js')
     header = '<script>window.bodaVersions='+json.dumps(shards, separators=(',',':'))+'</script>'
+    # Fetch the selected district in parallel with the catalog. No user-supplied URL.
+    header += """<script>
+    {const v=window.bodaVersions,apt=new URLSearchParams(location.hash.slice(1)).get('apt')||'11710-6346',code=apt.slice(0,5);
+     if(/^[0-9]{5}$/.test(code)&&v[code]){
+       const l=document.createElement('link');l.rel='preload';l.as='script';l.href='data/'+code+'.js?v='+v[code];document.head.append(l)
+     }}
+    </script>"""
     page = page.replace('</head>',header+'\n</head>')
     index.write_text(page, encoding='utf-8')
 

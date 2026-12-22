@@ -12,7 +12,7 @@ const url=process.argv[2]||pathToFileURL(path.resolve('site/index.html')).href;
    const click=s=>p.locator(s).first().click(),btn=k=>click('[data-reach="'+k+'"]:visible'),shot=async k=>{if(process.env.BODA_SCREENSHOTS){await p.waitForTimeout(400);await p.screenshot({path:path.join(process.env.BODA_SCREENSHOTS,k+width+'.png')})}};
    const fit=async()=>assert.ok(await p.evaluate(()=>['#scope','#scope .rContent','#canvas','body'].every(k=>{const e=document.querySelector(k);return !e||e.scrollWidth<=e.clientWidth+2})));
    await p.goto(url+'#apt=41590-2063&type=sale&area=84'+(width===390?'&travel=1&via=bus':''),{waitUntil:'domcontentloaded'});
-   await p.waitForFunction(()=>typeof atlas!=='undefined'&&!!atlas&&!!byBand&&!!contextDB&&!!records&&!!linked.home.date&&Object.keys(noticePoints).length>4000);
+   await p.waitForFunction(()=>typeof chosen!=='undefined'&&!!records&&bandReady(84));
    if(width!==390){
      assert.ok(!requests.some(u=>/data\/(departures|foot\/|network\.js)/.test(u)));
      await btn('travel')
@@ -43,7 +43,7 @@ const url=process.argv[2]||pathToFileURL(path.resolve('site/index.html')).href;
    await click('#routeList [data-tago]');await p.waitForSelector('#popbody .rDialog h3');await click('[data-do=close]');
    if(await p.evaluate(()=>!!window.bodaVersions?.busLines))assert.equal(requests.filter(u=>u.includes('/data/busLines.js')).length,1);
    assert.ok(!requests.some(u=>u.includes('/departures/')&&!u.includes('/rail-')));
-   await btn('tabapply');await p.waitForSelector('.rApply');await fit();await shot('openings');
+   await btn('tabapply');await p.waitForSelector('.rApply');await p.waitForFunction(()=>!!linked.home.date&&Object.keys(noticePoints).length>4000);await fit();await shot('openings');
    const counts=await p.evaluate(()=>[reach.markers.length,reach.markers.filter(o=>!!o.pos).length,...Object.keys(groups).map(k=>reach.markers.filter(o=>o.group===k).length)]);
    console.log('notices, locations, five groups',counts);assert.ok(counts[0]>5000&&counts.slice(2).every(v=>v>0));
    assert.ok(await p.evaluate(()=>reach.markers.length===new Set(reach.markers.map(o=>o.group+'-'+o.no)).size));
@@ -71,8 +71,8 @@ const url=process.argv[2]||pathToFileURL(path.resolve('site/index.html')).href;
      assert.deepEqual(missing,[]);
      for(const key of ['26440-328','11590-6147','31710-1080']){
        await p.goto(url+'#apt='+key);await p.reload();
-       await p.waitForFunction(k=>typeof chosen!=='undefined'&&chosen?.[2]===k&&!!atlas&&!!byBand,key);
-       await btn('open');await btn('rad500');
+       await p.waitForFunction(k=>typeof chosen!=='undefined'&&chosen?.[2]===k&&!!records,key);
+       await btn('open');await btn('rad500');await p.waitForFunction(()=>!!atlas&&!!contextDB&&!!byBand);
        assert.ok(await p.evaluate(k=>[...reach.homes,...reach.extra].some(o=>o.a[2]===k),key))
      }
    }

@@ -31,7 +31,8 @@ function toast(t){clearTimeout(notifyTimer);$('#toast').textContent=t;$('#toast'
 const pop=(title,html)=>{$('#pophead h2').textContent=title;$('#popbody').innerHTML=html;$('#popup').showModal();$('#popup').scrollTop=0};
 const closePop=()=>$('#popup').close();
 const unpack=async b64=>{
-  const stream=new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(b64):Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Response(stream).json();
 };
 const loads=new Map();
@@ -39,11 +40,27 @@ function dataFile(code){
   const v=window.bodaVersions?.[code];
   return 'data/'+code+'.js'+(v?'?v='+v:'')
 }
-function loadArea(code,encoded){
-  unpack(encoded).then(loads.get(code).ok,loads.get(code).fail);
+async function loadArea(code,encoded,cards){
+  const slot=loads.get(code);
+  if(!slot)return;
+  try{
+    const [data,extra]=await Promise.all([unpack(encoded),cards?unpack(cards).catch(()=>null):null]);
+    if(extra)for(const [id,card] of Object.entries(extra))all[id].card=card;
+    slot.done=true;slot.ok(data);
+    // Keep active selections and pending downloads. Revisit older districts via HTTP cache.
+    for(const [k,v] of loads){
+      if(loads.size<=6)break;
+      if(k!==chosen?.[0]&&v.done){
+        loads.delete(k);
+        for(const a of byDistrict.get(k)||[])delete a.card
+      }
+    }
+  }catch(e){loads.delete(code);slot.fail(e)}
 }
 function requestArea(code){
-  if(loads.has(code))return loads.get(code).promise;
+  if(loads.has(code)){
+    const slot=loads.get(code);loads.delete(code);loads.set(code,slot);return slot.promise
+  }
   let ok,fail; const promise=new Promise((resolve,reject)=>{ok=resolve;fail=reject});
   loads.set(code,{promise,ok,fail});
   const s=document.createElement('script');s.src=dataFile(code);
@@ -64,8 +81,6 @@ async function initCatalog(encoded){
     meta=await unpack(encoded);all=meta.names;byKey=new Map();byDistrict=new Map();
     all.forEach((a,id)=>{
       a.id=id;byKey.set(a[2],a);
-      const w=clean(addr(a)),n=clean(a[3]);a.titleKey=n;
-      a.text=[n,w,w.replace(/[시구동읍면군]/g,''),clean(a[4]+a[3]),clean(a[4].replace(/[동리]$/,'')+a[3]),n.replaceAll('아파트',''),clean(region(a)+a[4]+a[3])].join(' ');
       if(!byDistrict.has(a[0]))byDistrict.set(a[0],[]);
       byDistrict.get(a[0]).push(a);
     });
@@ -85,7 +100,8 @@ async function initCatalog(encoded){
     if(q.has('value'))setTab('value');
     if(q.has('market'))setTab('market');
     if(q.has('rank')||q.has('future'))setTab(q.has('future')?'future':'rank');
-    statsReady();initExplorer(q);
+    statsReady();initExplorer(q);setTimeout(warmNames,120);
+    if(savedList().some(p=>p.alert))needData(['stats']);
   }catch(e){console.error(e);$('#loading').hidden=false;$('#loading').textContent='자료를 열 수 없습니다. 최신 Chrome, Edge, Safari로 다시 열어 주세요.'}
 }
 function setHash(){
@@ -99,6 +115,8 @@ function setHash(){
 }
 function setTab(tab){
   state.tab=tab;hideResults();closePop();
+  if(tab==='value')needData(labFiles);
+  if(tab==='rank'||tab==='future')needData(['stats']);
   $('#service')?.blur();$('#svc').textContent=tab==='dates'?'생활 도구':'부동산';
   $('#dates').hidden=tab!=='dates';$('#estate').hidden=tab==='dates';$('#nav').hidden=tab==='dates';
   $('#workspace').hidden=tab!=='map';$('#dashboard').hidden=!['rank','market','future','value'].includes(tab);
@@ -115,12 +133,12 @@ function center(){
   const zoom=chosen[9]===1||chosen.manual?(map.getSize().x<540?14:15):chosen[9]===2?14:12;
   map.invalidateSize();
   const pt=map.project([chosen[7],chosen[8]],zoom);
-  pt.y+=map.getSize().y>420?65:-16;
+  pt.y+=map.getSize().y>420?65:map.getSize().y<270?-36:-19;
   map.setView(map.unproject(pt,zoom),zoom,{animate:false});drawMarkers();
 }
 async function selectApt(a,initial=false,keepFilters=false,band=null,panel='actual'){
   if(!a)return;
-  if(!initial){shops.active=false;pauseScope()}
+  if(!initial){shops.active=false;pauseScope();revealMap(true)}
   const token=++version;chosen=a;records=null;
   $('#query').value='';$('#clear').hidden=true;hideResults();
   if(!initial){state.size=band;if(!keepFilters)state.budget=state.age=state.area=0}
@@ -132,12 +150,15 @@ async function selectApt(a,initial=false,keepFilters=false,band=null,panel='actu
   if(panel!=='estimate'&&!summary(a)&&a[11-state.type]){state.type=1-state.type;toast(kind()+' 거래가 있는 단지입니다.')}
   state.period=Math.min(state.period,state.type?12:36);
   $('#detail').innerHTML='<p class="blank">거래 내역을 불러오는 중입니다.</p>';
+  if(panel==='estimate')needData(['stats']);
+  else if(state.size!=null)requestBand(state.size);
+  if(panel==='research')needData(labFiles);
   setTab('map');center();
   try{
     const data=await requestArea(a[0]);if(token!==version)return;
     records=data[a[1]].map((rows,t)=>[...(newRows(a,t)),...rows]);
     renderDetail();drawMarkers();$('#detail').scrollTop=0;
-  }catch(e){$('#detail').innerHTML='<p class="blank">거래 자료를 열 수 없습니다. 압축을 모두 풀어 주세요.</p><button data-apt="'+a.id+'">다시 시도</button>'}
+  }catch(e){if(token!==version)return;console.error(e);$('#detail').innerHTML='<p class="blank">거래 자료를 열지 못했습니다. 연결 상태를 확인해 주세요.</p><button data-apt="'+a.id+'">다시 시도</button>'}
 }
 function seg(opts,selected,action){
   return '<div class="seg">'+opts.map(([k,l])=>'<button data-'+action+'="'+k+'" aria-pressed="'+(k===selected)+'" class="'+(k===selected?'on':'')+'">'+l+'</button>').join('')+'</div>'
@@ -145,7 +166,8 @@ function seg(opts,selected,action){
 const tradeSwitch=()=>seg([[0,'매매'],[1,'전세']],state.type,'type');
 function drawFilters(){
   const options=[['budget',['가격 전체','3억 이하','3억 초과 ~ 6억','6억 초과 ~ 10억','10억 초과 ~ 20억','20억 초과']],['area',['면적 전체','60㎡ 미만','60 ~ 85㎡ 미만','85 ~ 115㎡ 미만','115㎡ 이상']],['age',['준공 전체','5년 이내','10년 이내','20년 이내','20년 초과']]];
-  $('#filters').innerHTML=tradeSwitch()+options.map(([k,choices])=>'<label class="drop '+(state[k]?'filteron':'')+'"><span>'+choices[state[k]]+'</span>'+icon('down',15)+'<select aria-label="'+choices[0]+'" data-filter="'+k+'">'+choices.map((v,i)=>'<option value="'+i+'" '+(state[k]===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>').join('')+'<button class="reset" title="지도 필터 초기화" aria-label="지도 필터 초기화" data-do="reset">'+icon('refresh')+'</button>';
+  const compact={budget:['가격','3억↓','3~6억','6~10억','10~20억','20억↑'],area:['면적','60 미만','60~85','85~115','115 이상'],age:['준공','5년↓','10년↓','20년↓','20년↑']};
+  $('#filters').innerHTML=tradeSwitch()+options.map(([k,choices])=>'<label class="drop '+(state[k]?'filteron':'')+'" title="'+choices[state[k]]+'"><span data-short="'+compact[k][state[k]]+'">'+choices[state[k]]+'</span>'+icon('down',15)+'<select aria-label="'+choices[0]+'" data-filter="'+k+'">'+choices.map((v,i)=>'<option value="'+i+'" '+(state[k]===i?'selected':'')+'>'+v+'</option>').join('')+'</select></label>').join('')+'<button class="reset" title="지도 필터 초기화" aria-label="지도 필터 초기화" data-do="reset">'+icon('refresh')+'</button>';
   $('#mode').innerHTML=seg([['price','실거래가'],['vol','거래량'],...(!state.type?[['forecast',periodsF[state.horizon]+' 전망']]:[])],state.metric,'metric')+(state.metric==='forecast'?seg(periodsF.map((v,i)=>[i,v]),state.horizon,'map-h'):'');
 }
 function filtered(a){
@@ -188,8 +210,9 @@ function drawMarkers(){
       if(g.count&&bounds.contains(ll))dot(ll,'<small>'+esc(g.n)+'</small><b>'+num(g.count)+'건</b>','region',g.n+' 12개월 '+kind()+' 거래량',()=>map.setView(ll,zoom<=9?11:13));
     }
   }else{
-    const within=a=>(a[9]===1||a.manual)&&bounds.contains([a[7],a[8]])&&filtered(a);
-    const candidates=all.filter(a=>!shops.active&&(!layerMode||a===chosen)&&within(a)).sort((a,b)=>volume(b)-volume(a));
+    const west=bounds.getWest(),east=bounds.getEast(),north=bounds.getNorth(),south=bounds.getSouth();
+    const within=a=>(a[9]===1||a.manual)&&a[7]>=south&&a[7]<=north&&a[8]>=west&&a[8]<=east&&filtered(a);
+    const candidates=(shops.active?[]:layerMode?[chosen]:all).filter(within).sort((a,b)=>volume(b)-volume(a));
     if(bounds.contains([chosen[7],chosen[8]])&&chosen[9]!==1&&!chosen.manual){
       const ll=[chosen[7],chosen[8]];
       L.circle(ll,{radius:chosen[9]===2?650:2400,weight:1.8,dashArray:'7 5',fillOpacity:.07,color:'#3564f5'}).addTo(marks);
@@ -201,7 +224,8 @@ function drawMarkers(){
       const act=()=>selectApt(a,false,true,pin.band,predict?'estimate':'actual');
       const placed=dot([a[7],a[8]],pin.html,(chosen===a?'selected ':'')+pin.cls,pin.hint,act,true);
       if(!placed&&a!==chosen&&zoom>=14){
-        if(used.some(v=>Math.abs(v.x-map.latLngToContainerPoint([a[7],a[8]]).x)<42&&Math.abs(v.y-map.latLngToContainerPoint([a[7],a[8]]).y)<41))continue;
+        const point=map.latLngToContainerPoint([a[7],a[8]]);
+        if(used.some(v=>Math.abs(v.x-point.x)<42&&Math.abs(v.y-point.y)<41))continue;
         const mini=L.divIcon({className:'minihome',iconSize:[21,21],iconAnchor:[10,11],html:miniHouse});
         L.marker([a[7],a[8]],{icon:mini,keyboard:false,zIndexOffset:-1500}).bindTooltip(esc(pin.hint)).on('click',act).addTo(marks);
       }
@@ -221,16 +245,27 @@ function drawMarkers(){
     }
   }
   const basis=state.size==null?(predict?'대표 면적':'전체 면적'):bandName(state.size);
-  const note=zoom<=11?basis+' 지역별 12개월 거래량':predict?basis+' · 6개월 중앙값 대비 전망':(vol?'':'최근 1건 · ')+basis+' 12개월 거래량';
-  $('#mapnote').innerHTML=esc(note)+'<span> · '+(predict||!meta.feed?asOf()+'까지':ym(meta.feed.months.at(-1))+' 잠정 · 일부 지역 제외')+'</span>';
+  const busy=!byBand&&(predict||state.size!=null&&!bandReady(state.size));
+  const note=busy?(failedFiles.has('stats')?'자료 오류 · 다시 시도해 주세요':'지도 가격을 불러오는 중…'):zoom<=11?basis+' 지역별 12개월 거래량':predict?basis+' · 6개월 중앙값 대비 전망':(vol?'':'최근 1건 · ')+basis+' 12개월 거래량';
+  $('#mapnote').innerHTML=esc(note)+'<span> · '+(predict||!meta.feed?asOf()+'까지':ym(meta.feed.months.at(-1))+' 잠정'+(meta.feed.skipped.length?' · 일부 지역 제외':''))+'</span>';
 }
 function hideResults(){$('#results').hidden=true;searchIndex=-1}
+function indexName(a){
+  if(a.text)return a.text;
+  const w=clean(addr(a)),n=clean(a[3]);a.titleKey=n;
+  return a.text=[n,w,w.replace(/[시구동읍면군]/g,''),clean(a[4]+a[3]),clean(a[4].replace(/[동리]$/,'')+a[3]),n.replaceAll('아파트',''),clean(region(a)+a[4]+a[3])].join(' ')
+}
+function warmNames(i=0){
+  const end=Math.min(i+900,all.length);
+  for(;i<end;i++)indexName(all[i]);
+  if(i<all.length)(window.requestIdleCallback||setTimeout)(()=>warmNames(i))
+}
 function showResults(){
   if(!all)return;
   const val=$('#query').value.trim(),words=val.split(/\s+/).map(clean).filter(Boolean);
   $('#clear').hidden=!val;
   const q=clean(val),panel=$('#results');
-  const match=all.filter(a=>words.every(w=>a.text.includes(w)));
+  const match=all.filter(a=>words.every(w=>indexName(a).includes(w)));
   match.sort((a,b)=>(b.titleKey===q?1:0)-(a.titleKey===q?1:0)||volume(b)-volume(a));
   let html='<div class="listTitle">'+(q?'단지 '+num(match.length)+'곳 · '+kind()+' 거래량순':'최근 12개월 '+kind()+' 거래가 많은 단지')+'</div>';
   if(!q)html+='<div class="suggest">'+['병점역아이파크캐슬','잠실엘스','만세구','헬리오시티','해운대구'].map(x=>'<button data-q="'+x+'">'+x+'</button>').join('')+'</div>';
@@ -246,6 +281,11 @@ $('#query').onkeydown=e=>{
     list.forEach((b,i)=>b.classList.toggle('highlight',i===searchIndex));list[searchIndex].scrollIntoView({block:'nearest'})
   }
 };
-$('#finder').onsubmit=e=>{e.preventDefault();$('#query').blur();$$('#results [data-rplace],#results [data-apt]')[Math.max(0,searchIndex)]?.click()};
+$('#finder').onsubmit=async e=>{
+  e.preventDefault();
+  const value=$('#query').value;
+  if(value&&searchIndex===-1&&!placesIndex.length)await ensureSearch();
+  if($('#results').hidden||$('#query').value!==value)return;
+  $('#query').blur();$$('#results [data-rplace],#results [data-apt]')[Math.max(0,searchIndex)]?.click()};
 document.addEventListener('keydown',e=>{if(e.key==='/'&&state.tab==='map'&&!$('#popup').open&&e.target.tagName!=='INPUT'){e.preventDefault();$('#query').focus()}});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#searchbox'))hideResults()});

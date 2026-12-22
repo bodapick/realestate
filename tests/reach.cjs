@@ -8,12 +8,12 @@ for(const width of [1360,390]){
  p.on('pageerror',e=>{console.log(e.stack?.slice(0,390));errors.push(e.message)});
  const click=async s=>p.locator(s).first().click(),wait=async s=>p.waitForSelector(s),read=async s=>p.locator(s).first().innerText(),btn=k=>click('[data-reach="'+k+'"]:visible'),shot=async k=>{if(process.env.BODA_SCREENSHOTS){await p.waitForTimeout(850);await p.screenshot({path:path.join(process.env.BODA_SCREENSHOTS,k+width+'.png')})}};
  await p.goto(root+'#apt=41590-2063&type=sale&area=84',{waitUntil:'domcontentloaded'});
- await p.waitForFunction(()=>typeof atlas!='undefined'&&!!byBand&&!!contextDB&&!!records);
+ await p.waitForFunction(()=>typeof chosen!=='undefined'&&!!records&&bandReady(84));
  await wait('.rPrice');console.log(width,(await read('.rPrice')).slice(0,100));await shot('overview');
  await click('[data-do=grade]');console.log('grade',(await read('#popbody')).slice(0,132));await click('[data-do=close]');
  await p.fill('#query','병점노을로 31');await wait('#results [data-apt]');assert.match(await read('#results'),/병점역아이파크캐슬/);
  await p.fill('#query','병점역');await click('[data-rplace="0"]');await wait('[data-near="0"] , .rNearest strong');
- await btn('example');
+ await p.waitForFunction(()=>!!contextDB&&!!atlas);await btn('example');
  console.log('1km',await p.evaluate(()=>[reach.p.name,reach.p.rows.length,reach.homes.map(v=>v.a[3]),reach.rows.filter(r=>r.dup).length]));
  assert.equal(await p.evaluate(()=>reach.p.rows.length),1354);
  assert.ok(await p.evaluate(()=>reach.homes.length>0&&reach.homes.every(h=>h.mid<=50000&&h.b===84&&h.count>=3)));
@@ -32,7 +32,7 @@ for(const width of [1360,390]){
  await btn('dups');await btn('cat-2');await shot('near');
  await btn('tabcompare');await btn('second');const box=await p.locator('#map').boundingBox();await p.mouse.click(box.x+box.width*.4,box.y+box.height*.54);await wait('#scope .rTable');await p.waitForFunction(()=>!!reach.b?.rows);await shot('compare');
  await btn('options');const share=await p.inputValue('#linkPin');await click('[data-do=close]');
- await btn('tabapply');await wait('.rApply');await click('.rApply');await wait('.rGo');await shot('notice');
+ await btn('tabapply');await wait('.rApply');await p.waitForFunction(()=>Object.keys(linked.home.rows).length>4000);await click('.rApply');await wait('.rGo');await shot('notice');
  await btn('tabplans');await wait('.rApply');console.log('plans',await p.locator('.rApply').count());
  await btn('tabhomes');await btn('rad2000');await p.waitForFunction(()=>reach.p.radius===2000);assert.ok(await p.evaluate(()=>reach.p.rows.length>1354));
  await btn('shape');for(const [x,y] of [[.42,.46],[.55,.45],[.5,.60]])await p.mouse.click(box.x+box.width*x,box.y+box.height*y);
@@ -43,7 +43,7 @@ for(const width of [1360,390]){
  await btn('reset');
  await p.goto(share);await p.reload();await p.waitForFunction(()=>reach.tab==='compare'&&reach.b?.radius===500);
  assert.equal(await p.evaluate(()=>reach.band),84);
- console.log('imported notices and models',await p.evaluate(()=>[Object.keys(linked.home.rows).length,Object.values(linked.home.rows).filter(o=>o.units.length).length]));
+ await p.waitForFunction(()=>!!byBand&&!!atlas&&!!contextDB&&reach.rows.length>0);
  await p.close()
 }
 await browser.close();assert.deepEqual(errors,[])

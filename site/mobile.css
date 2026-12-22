@@ -1,0 +1,95 @@
+/* While picking, only the base map should receive taps, even on canvas dots. */
+#canvas.picking .leaflet-map-pane,#canvas.picking .leaflet-map-pane *{pointer-events:none!important}
+#display{display:none}
+.dataDates{border-radius:12px;padding:12px 15px;background:#f4f6fb;font-size:14px}
+.dataDates .rKv{padding:4px 0;flex-wrap:wrap;gap:4px}
+.ageNote{padding:6px 10px;margin:8px 0;background:#fff4e8;color:#92410e;border-radius:8px;gap:6px;font-size:13px}
+.asof.old{color:#9a4915;font-weight:650}
+#workspace button:focus-visible,header button:focus-visible{outline:2px solid #403bd1;outline-offset:-2px}
+@media screen and (max-width:760px){
+ body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+ header{padding-inline:12px}
+ .actions{gap:5px}
+ .actions button{min-width:34px;min-height:40px;justify-content:center}
+ .actions button svg{height:19px;width:19px}
+ #nav{gap:1px;justify-content:space-between}
+ #nav button{white-space:nowrap;font-size:clamp(11px,3.25vw,14px);padding-inline:2px}
+ #finder input{min-width:0;font-size:16px}
+ #results{max-height:min(55dvh,450px);overscroll-behavior:contain}
+ #workspace{--area:clamp(225px,31dvh,365px);grid-template-rows:57px var(--area) 40px minmax(0,1fr)}
+ #display{grid-row:3;display:flex;position:relative;z-index:6;background:#fff;border-block:1px solid #dfe5f2}
+ #display button{position:relative;flex:1;gap:5px;justify-content:center;font-size:13px;font-weight:650;color:#50617b}
+ #display button svg{width:16px;height:16px}
+ #display button[aria-pressed=true]{color:#413ad9;background:#f1f1ff}
+ #display button[aria-pressed=true]::after{content:'';position:absolute;inset:auto 18% 0;height:2px;background:#554de9;border-radius:3px}
+ #detail,#scope{grid-row:4;grid-column:1;box-shadow:none;scroll-padding-bottom:14px}
+ #workspace[data-view=map]{grid-template-rows:57px minmax(0,1fr) 40px 0}
+ #workspace[data-view=map] :is(#detail,#scope){visibility:hidden}
+ #workspace[data-view=detail]{grid-template-rows:57px 0 40px minmax(0,1fr)}
+ #workspace[data-view=detail] #canvas{visibility:hidden;height:var(--area)}
+ #detail .summary{padding-top:12px;padding-bottom:10px}
+ #detail .dealTop{margin-top:9px;border-top:1px solid #e6eaf1;padding-top:9px}
+ #detail .dealTop .value{font-size:27px;margin:2px 0}
+ #detail .dealTop .asof{font-size:12px}
+ #detail .facts{margin-top:10px}
+ #detail .rActions.fQuick button{min-height:40px;font-size:13px}
+ #detail .square{min-width:37px;min-height:37px}
+ #detail .sizeLine button{min-height:36px}
+ #detail .sizeLine{flex-wrap:wrap}
+ #detail .sizeLine>div{flex-wrap:wrap}
+ #scope .rFlex button,#scope .rHead button{min-height:36px;font-size:12px}
+ #scope .rHead button{min-width:36px}
+ #scope .rTabs button{min-height:42px;font-size:13px}
+ #scope input:not([type=checkbox]):not([type=radio]),#popup input[type=search]{font-size:16px}
+ #filters{top:5px;left:6px;right:6px;overflow:visible;gap:4px;padding:3px;display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr)) 36px}
+ #filters .drop,#filters .seg,#filters .reset{height:37px}
+ #filters .drop{min-width:0;gap:1px;padding:0 2px;justify-content:center}
+ #filters .drop svg{width:12px;flex:none}
+ #filters .drop span{font-size:0;letter-spacing:0}
+ #filters .drop span::before{content:attr(data-short);font-size:13px;letter-spacing:-.04em}
+ #filters .filteron span::before{font-size:clamp(10px,3vw,13px)}
+ #filters .reset{width:36px}
+ #filters .seg button{height:31px;padding:0 clamp(5px,2vw,11px)}
+ #commerce:not(.expanded){top:51px;left:9px;max-width:calc(100% - 18px);gap:4px}
+ #commerce:not(.expanded) button,#pinbar button{min-height:35px;font-size:12px;padding-inline:clamp(4px,1.9vw,10px)}
+ #mapTools button{width:36px;height:36px}
+ #mode{bottom:19px;left:8px}
+ #mode .seg button{font-size:12px}
+ #mapnote{font-size:9px}
+ #scope .rContent,#detail section{overflow-wrap:anywhere}
+ #workspace[data-view=map] #mapTools button{height:42px;width:42px}
+ #workspace[data-view=map] #mapTools{bottom:32px}
+ #workspace[data-view=map] #mode{bottom:31px}
+ #workspace[data-view=map] #mapnote{bottom:14px}
+}
+@media screen and (max-width:360px){
+ header{padding-inline:8px}
+ #nav button{padding-inline:0}
+ #filters{gap:3px;left:3px;right:3px}
+ #filters .filteron svg{display:none}
+ #commerce:not(.expanded) button,#pinbar button{font-size:11.5px;padding-inline:5px}
+ #display button{font-size:12px}
+ #mode .seg button{padding-inline:6px}
+ #scope .rTabs button{font-size:12px}
+}
+@media screen and (max-width:760px) and (max-height:700px){
+ #workspace{--area:212px}
+ #mapTools{gap:3px;bottom:19px}
+ #mapTools #layerBtn{display:none}
+ #mapTools>button{display:flex}
+ #workspace[data-view=map] #mapTools #layerBtn{display:flex}
+ #display button{font-size:12px}
+ #detail .summary{padding-top:8px}
+ #detail .dealTop{margin-top:5px;padding-top:5px}
+ #detail .dealTop .value{font-size:24px}
+}
+@media screen and (max-width:760px) and (max-height:510px){
+ #workspace{--area:185px}
+ #workspace:not([data-view=map]){grid-template-rows:53px 0 38px minmax(0,1fr)}
+ #workspace:not([data-view=map]) #canvas{visibility:hidden;height:var(--area)}
+ #display [data-layout=both]{display:none}
+ #workspace:not([data-view=map]) [data-layout=detail]{background:#f1f1ff;color:#413ad9}
+ #workspace:has(#scope input:focus) #display{display:none}
+ #workspace:has(#scope input:focus){grid-template-rows:53px 0 0 minmax(0,1fr)}
+}
+@media print{#display{display:none}}
