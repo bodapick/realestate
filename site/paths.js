@@ -2,12 +2,22 @@
 const trip={clock:'08:00',version:0,mode:'rail',hits:[]};
 const packs=new Map(),clocks=new Map(),footParts=new Map(),graphs=new Map();
 let network,footIndex;
+const packQueue=[];
+let loadingPacks=0;
+function drainPacks(){
+ while(loadingPacks<4&&packQueue.length){
+   loadingPacks++;
+   const job=packQueue.shift();
+   job().finally(()=>{loadingPacks--;drainPacks()}).catch(()=>{})
+ }
+}
 function loadPack(name){
  if(!packs.has(name)){
    const task=new Promise((resolve,reject)=>{
      const el=document.createElement('script');
      el.src=dataFile(name);el.onload=()=>{el.remove();resolve()};el.onerror=()=>{el.remove();reject(new Error(name))};
-     document.head.append(el)
+     packQueue.push(()=>{document.head.append(el);return task});
+     queueMicrotask(drainPacks)
    }).catch(e=>{packs.delete(name);throw e});
    packs.set(name,task)
  }

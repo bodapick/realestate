@@ -101,6 +101,7 @@ function notices(){
 }
 function noticesPanel(){
  if(!atlas)return waitLab();
+ if(!linked.home.date&&!reach.supplyFailed)return '<div role="status" class="tWait">청약 공고와 접수 일정을 불러오는 중…</div>';
  const rows=reach.markers=notices();
  if(reach.notice){
   const o=reach.notice,{h,r,a}=o,link=h[11]||r?.[14],units=o.units;
@@ -112,7 +113,7 @@ function noticesPanel(){
   (peers.length?kv('2km 내 '+b+'㎡대 '+peers.length+'곳 · 6개월 중앙값',short(median(peers.map(t=>t.mid)))):'')+
   '<p class="rSmall">옵션 비용·정정·취소 여부와 신청 자격, 지역별 세부 일정은 공고 원문을 확인하세요. 접수 기간 중에도 신청할 수 없는 날짜가 있습니다.</p><a class="rGo" href="'+esc(url)+'" target="_blank" rel="noopener">청약홈 공고 확인 ↗</a>'
  }
- return '<form class="rForm" id="noticeSearch"><input placeholder="단지, 시군구, 공고번호 검색" value="'+esc(reach.kw||'')+'">'+button('findApply','검색',true)+'</form>'+noticeFilters(rows)+(rows.length?'':'<p>조건에 맞는 공고가 없습니다. 조건을 초기화하면 지난 공고까지 확인할 수 있습니다.</p>')+
+ return (reach.supplyFailed?'<p class="rWarn">공고 파일을 열지 못해 보관 목록만 표시합니다. <button type="button" data-reach="retrySupply">다시 불러오기</button></p>':'')+'<form class="rForm" id="noticeSearch"><input placeholder="단지, 시군구, 공고번호 검색" value="'+esc(reach.kw||'')+'">'+button('findApply','검색',true)+'</form>'+noticeFilters(rows)+(rows.length?'':'<p>조건에 맞는 공고가 없습니다. 조건을 초기화하면 지난 공고까지 확인할 수 있습니다.</p>')+
  rows.slice(0,reach.limit).map((o,i)=>'<button class="rApply" data-marker="'+i+'"><em class="state'+o.c+'">'+o.status+'</em><b>'+esc(o.name)+'</b><small>'+esc(groups[o.group])+' · '+esc(o.begin||'미정')+' ~ '+esc(o.end||'미정')+' · '+(o.pos?distanceLabel(o.d)+(o.quality===2?' *':''):'위치 미확인')+'</small></button>').join('')+showMore(rows.length)
 }
 function openMarker(i){

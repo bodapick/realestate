@@ -19,10 +19,19 @@ def run():
     for c,(s,t,*_) in d['places'].items():
         counties[sources(c)[0]].append((c,[t,t.split()[0],*old.get(c,[])]))
     coords={}
+    # One newly assigned street address absent from the older road DB.
+    # https://findby.co.kr/details/18494-415974852395-st-69820962a50871f495567f7c
+    confirmed=[('화성시','동탄신리천로8길 46',37.173969,127.139061)]
     for key,row in feed['home']['rows'].items():
         nm,raw=row['head'][:2]
         address=raw.replace(',',' ').strip()
         region=next((v for k,v in region_map.items() if address.startswith(k)),address[:2])
+        exact=next(([y,x] for city,road,y,x in confirmed if city in address and re.search(re.escape(road)+r'(?![0-9-])',address)),None)
+        if exact:
+            coords[key]=[raw,*exact,1]
+            continue
+        if address.startswith('전남광주통합특별시'):
+            region='광주' if re.match(r'전남광주통합특별시\s*(?:북구|남구|동구|서구|광산구)',address) else '전남'
         if region not in counties:
             region=next((v for k,v in region_map.items() if re.search(r'\('+k,address)),region)
         text=simple(address)

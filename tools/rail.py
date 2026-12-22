@@ -53,6 +53,11 @@ def compile_rail(net,tt,ss):
         try:y,x=float(r[9]),float(r[10])
         except (ValueError,TypeError):continue
         if 33<y<39 and 124<x<132:stations[line(r[3])][norm(r[1])]=(round(y*1e5),round(x*1e5))
+    # Resolve mismatched homonyms and station displacements against a separate station index.
+    corrections={('경의중앙선','양원'):(3760658,12710793), ('서울4호선','이촌'):(3752244,12697336),
+                 ('서울5호선','마곡'):(3756025,12682475), ('동해선','동래'):(3519720,12909133)}
+    for (l,n),xy in corrections.items():
+        if n in stations[l] and math.dist(xy,stations[l][n])>750:stations[l][n]=xy
     for l in ['경춘선','수인분당선','경의중앙선']:
         for n in ['청량리','회기','왕십리','용산','서울']:
             for src in ['서울1호선','경의중앙선']:
@@ -103,6 +108,10 @@ def compile_rail(net,tt,ss):
             a+=late;b+=late
             if pts and pts[-1][2]>82800 and a<14400:a+=86400;b+=86400;late=86400
             if a>82800 and b<14400:b+=86400;late=86400
+            # Skip a corrupt intermediate clock only when its two neighbours agree.
+            if pts and j+1<len(data) and not late and a<pts[-1][2]:
+                following=data[j+1][1] or data[j+1][2]
+                if following and 0<following-pts[-1][2]<=600:continue
             if b<a or b-a>1800:finish();continue
             if pts:
                 prev,_,t=pts[-1]

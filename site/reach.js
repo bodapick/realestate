@@ -26,7 +26,14 @@ function syncExplorer(){
 }
 async function initAtlas(b){try{atlas=await unpack(b);syncExplorer()}catch(e){console.error(e);atlasError()}}
 function atlasError(){toast('생활권 자료를 열 수 없습니다. 새로고침해 주세요.')}
-async function initLinked(b){linked=await unpack(b);if(reach.active)renderScope()}
+function supplyError(){
+ reach.supplyFailed=true;
+ if(reach.active&&reach.tab==='apply')renderScope()
+}
+async function initLinked(b){
+ try{linked=await unpack(b)}catch{return supplyError()}
+ if(reach.active){renderScope();if(reach.tab==='apply'&&!reach.kw&&!reach.notice)fitNotices()}
+}
 async function initStops(b){stopDB=await unpack(b);if(reach.active&&reach.tab==='services')renderScope();if(!$('#results').hidden)showResults()}
 function placeResults(val){
  if(!val)return '';

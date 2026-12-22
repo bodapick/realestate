@@ -46,10 +46,16 @@ def locations(d,db):
     return detail
 def link_parcels(d,detail):
     parcel=json.load(gzip.open(ROOT/'parcels.json.gz'))
+    fixes=json.loads((ROOT/'locations.json').read_text('utf8'))
     groups=defaultdict(list)
     def dist(a,b):return math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*89000)
     for a in d['names']:
         value=parcel.get(a[2])
+        reviewed=fixes.get(a[2])
+        if not value and reviewed and reviewed[:3]==a[3:6]:
+            y,x,method,road=reviewed[3:7]
+            value=[y,x,method]
+            if a[9]!=1:detail[a[2]]=['',road]
         if value:
             y,x,method=value
             if not(32<y<40 and 124<x<132):continue

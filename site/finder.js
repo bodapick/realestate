@@ -73,7 +73,7 @@ function unlocated(){
  return '<details class="fData"><summary>위치 확인이 필요한 인근 후보 '+near.length+'곳</summary><p>주소 지역의 단지 분포로 찾은 후보입니다. 반경 내 확정 수와 가격 통계에서 제외합니다. 단지를 열고 위치를 지정할 수 있습니다.</p>'+near.map(o=>aptButton(o.a,addr(o.a)+(o.b?' · '+o.b+'㎡대':''),'',o.price?'<b>'+short(o.price)+'</b>':'')).join('')+'</details>'
 }
 function userPosition(a){
- if(a[9]===1)return '';
+ if(a[9]===1)return atlas?.detail[a[2]]?.[0]?.startsWith('공용 지번')?'<div class="fCaution">여러 단지가 같은 지번을 씁니다. 실제 출입구에서 재려면 '+button('pick','지도에서 지정')+'</div>':'';
  if(a.manual)return '<div class="fCaution">직접 지정한 위치 · 이 브라우저에만 저장 '+button('fix','수정')+button('undoFix','초기화')+'</div>';
  return '<div class="fCaution"><b>단지 좌표가 확인되지 않았습니다.</b><p>지금은 주소 지역을 보여 줍니다. 지도에 단지 위치를 찍으면 반경 검색과 도보 경로에 반영됩니다.</p>'+button('fix','단지 위치 지정',true)+'<a target="_blank" rel="noopener" href="https://map.kakao.com/link/search/'+encodeURIComponent(addr(a)+' '+a[3])+'">카카오맵 검색 ↗</a></div>'
 }
@@ -95,6 +95,7 @@ async function walkToShop(o){
 }
 document.addEventListener('click',e=>{
  const k=e.target.closest('button')?.dataset.reach;
+ if(k==='retrySupply')return location.reload();
  if(k==='fitNotices')return fitNotices();
  if(k==='clearNotices'){Object.assign(reach,{kw:'',kind:'',status:'전체',order:'active',limit:32});renderScope();fitNotices();return}
  if(k?.startsWith('stage')){reach.status=['전체','접수 기간','예정','종료'][+k.at(-1)];reach.limit=32;renderScope();fitNotices()}

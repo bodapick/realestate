@@ -96,6 +96,14 @@ function liveDirections(dest){
  const src=target(reach.p.name||'출발',reach.p.pos),end=target(dest.n||'도착',dest.pos);
  return '<div class="liveLinks">'+[['traffic','지금 대중교통'],['car','도로 교통'],['walk','도보']].map(([type,label])=>'<a href="https://map.kakao.com/link/by/'+type+'/'+src+'/'+end+'" target="_blank" rel="noopener noreferrer" aria-label="카카오맵 '+label+' 길찾기 새 창">'+label+' ↗</a>').join('')+'</div>'
 }
+function liveBoard(s){
+ if(!s)return '';
+ const metro=s.rail&&stopLines(s).some(([,n])=>/^서울[1-8]호선/.test(n));
+ const capital=!s.rail&&s.pos[0]>=36.92&&s.pos[0]<=38.25&&s.pos[1]>=126.36&&s.pos[1]<=127.86;
+ if(!metro&&!capital)return '';
+ const link=metro?'https://smss.seoulmetro.co.kr/traininfo/traininfoUserView.do':'https://www.gbis.go.kr/gbis2014/schBus.action';
+ return '<a class="tOpen" rel="noopener noreferrer" target="_blank" href="'+link+'">'+(metro?'서울교통공사 실시간 열차 위치':'경기버스 실시간 조회')+' ↗</a>'
+}
 function serviceDate(line){
  return line[1]===1?'철도공단 '+line[6].replaceAll('-','.'):'과거 버스 · 2023'
 }
@@ -128,9 +136,10 @@ async function transitLoad(){
    moveTab()
  }catch(e){if(trip.version===seq){trip.error='교통 지도를 읽지 못했습니다.';moveTab()}}
 }
-async function stopInfo(s){
+async function stopInfo(s,past=false){
  trip.activeStop=s;trip.error=null;trip.route=null;trip.walk=null;trip.target=null;trip.departures=null;
  const seq=++trip.version;trip.pending=false;moveTab();
+ if(!s.rail&&!past){trip.departures=false;moveTab();return}
  const ids=[...network.lines[s.id]],after=clockSecs(),list=[];
  try{
    const data=await clocksFor(ids,()=>seq===trip.version);
@@ -185,15 +194,15 @@ function stopCard(s){
  if(!s)return '';
  const deps=trip.departures;
  return '<div class="tCard"><small>'+(s.rail?'철도역 · '+serviceDate(network.routes[[...network.lines[s.id]][0]]):'버스 정류장 · 2023년 기록')+' · 직선 '+distanceLabel(s.d)+'</small><h3>'+esc(s.n)+'</h3><b>'+displayWalk(s.walk)+'</b>'+
-  (deps?deps.slice(0,5).map(({id,i,d})=>{
+  (deps===false?'<div class="rFlex">'+button('pastBus','2023년 시각표 펼치기')+'</div>':deps?deps.slice(0,5).map(({id,i,d})=>{
     const [n,,stops]=network.routes[id];
     return '<button data-line="'+id+'"><b>'+esc(n)+'</b><span>'+esc(network.stops[stops[i+1]].n)+' 방면</span><strong>'+tripAt(d)+'</strong></button>'
-  }).join('')||'<p>선택 시각 이후 확인된 출발편이 없습니다.</p>':'<p>운행표 확인 중…</p>')+liveDirections(s)+'<small>카카오맵에서 현재 경로 확인</small></div>'
+  }).join('')||'<p>선택 시각 이후 확인된 출발편이 없습니다.</p>':'<p>운행표 확인 중…</p>')+liveDirections(s)+'<small>카카오맵에서 현재 경로 확인</small><br>'+liveBoard(s)+'</div>'
 }
 function travelPanel(){
  const dest=trip.target;
  const form='<div class="tFind"><input id="tDest" type="search" autocomplete="off" placeholder="도착 역·아파트·정류장" aria-label="도착지" value="'+esc(dest?.n||'')+'"><input type="time" aria-label="출발 시각" id="tTime" value="'+trip.clock+'"></div><div id="tHits"></div>';
- const actions='<div class="rFlex">'+button('destPin',dest?'지도 선택':'지도에서 도착지 찍기')+(dest?button('reverseRoute','출발↔도착'):'')+(reach.b?button('destB','B까지 이동'):'')+button('routes','노선 검색')+(dest?button('cancelDest','주변 정류장'):'')+'</div>';
+ const actions='<div class="rFlex">'+button('destPin',dest?'지도 선택':'지도에서 도착지 찍기')+(dest?button('reverseRoute','출발↔도착'):'')+(reach.b?button('destB','B까지 이동'):'')+button('routes','노선 검색')+button('nowTrip','현재 시각')+(dest?button('cancelDest','주변 정류장'):'')+'</div>';
  const recent=dest?trip.mode==='rail':trip.activeStop?.rail!==false;
  const status='<div class="tInfo '+(recent?'current':'')+'"><strong>'+(recent?'철도 · 평일 운행표':'버스는 2023년 참고용')+'</strong> · '+(recent?'노선별 2025~26년 기준':'현재 배차와 다를 수 있습니다')+'</div>';
  const near=trip.stops;
@@ -303,6 +312,14 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',e=>{
  const v=e.target.closest('button')?.dataset;if(!v)return;
+ if(v.reach==='pastBus'&&trip.activeStop)return stopInfo(trip.activeStop,true);
+ if(v.reach==='nowTrip'){
+    trip.clock=new Date(Date.now()+9*3600000).toISOString().slice(11,16);
+    if(commute)commute.stats=null;
+    if(trip.target)return runTrip();
+    if(trip.activeStop)return stopInfo(trip.activeStop);
+    moveTab();return
+ }
  if(v.homeTrip!=null)return fromListing(+v.homeTrip);
  if(v.trip!=null){trip.target=trip.hits[+v.trip];runTrip()}
  if(v.tstop!=null)selectStop(+v.tstop);
