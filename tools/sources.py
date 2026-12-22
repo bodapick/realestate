@@ -35,7 +35,9 @@ def pages(kind,tail):
     result=[]
     for page in range(1,301):
         params=dict(page=page,perPage=500)
-        if tail=='Detail':params['cond[RCRIT_PBLANC_DE::GTE]']='2000-01-01'
+        if tail=='Detail':
+            if page==1:since='2000-01-01'
+            if since:params['cond[RCRIT_PBLANC_DE::GTE]']=since
         obj=query(url,params)
         if tail=='Detail' and page==1 and obj and obj.get('totalCount')==0:
             time.sleep(1)
@@ -44,9 +46,8 @@ def pages(kind,tail):
                 if start:probe['cond[RCRIT_PBLANC_DE::GTE]']=start
                 reply=query(url,probe)
                 if reply and reply.get('data'):
-                    if start:
-                        print('Only a limited date window available',kind,len(reply['data']),flush=True)
-                        break
+                    since=start
+                    if start:print('Only a limited date window available',kind,len(reply['data']),flush=True)
                     obj=reply
                     break
         if not obj or 'data' not in obj:return None
@@ -96,12 +97,14 @@ def homes(cache):
                 head[11]='https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo='+k+'&pblancNo='+no
             def dates(n):
                 return sorted(set(v for field,v in a.items() if field.startswith('GNRL_RNK'+n+'_') and 'RCPTDE' in field and re.match(r'^\d{4}-',str(v))))
-            m=byid.get((k,no),[]) if units else old.get(key,old.get(no,{})).get('units',[])
+            m=byid.get((k,no)) or old.get(key,old.get(no,{})).get('units',[])
             result[key]=dict(id=k,no=no,group=group,head=head,first=dates('1'),second=dates('2'),units=m,total=integer(a.get('TOT_SUPLY_HSHLDCO')),kind=a.get('RENT_SECD_NM') or a.get('HOUSE_DTL_SECD_NM') or a.get('HOUSE_SECD_NM') or GROUPS[group])
-        if len(result)<len(old)*.85:
-            print('::warning::Unexpected reduction in notice count',group,flush=True)
-            return old,cache.get('coverage',{}).get(group,{})
         stats=dict(records=len(rows),date=str(today),units=len(units) if units!=None else None,matched=sum(bool(v['units']) for v in result.values()))
+        if len(result)<len(old)*.85:
+            print('::warning::Limited notice response, preserving archive',group,flush=True)
+            stats['partial']=True
+            stats['archive']=cache.get('coverage',{}).get(group,{}).get('archive')
+            result={**old,**result}
         print('ApplyHome',group,stats,flush=True)
         return result,stats
     out={};coverage={}
@@ -175,6 +178,9 @@ def routes(cache):
         for region,entry in fresh.items():
             if region not in rows or entry[0]>=rows[region][0]:rows[region]=entry
         return dict(date=str(today),rows=rows)
+def tago(cache):
+    from tago import collect
+    return collect(cache,query,today)
 def run():
     p=Path('.public-inputs/linked.json')
     p.parent.mkdir(exist_ok=True)
@@ -182,11 +188,12 @@ def run():
     if p.exists():
         cached=json.loads(p.read_text('utf8'))
         if cached.get('bus',{}).get('rows'):old['bus']=cached['bus']
+        if cached.get('tago',{}).get('cities'):old['tago']=cached['tago']
         if len(cached.get('home',{}).get('rows',{}))>=len(old['home']['rows']):old['home']=cached['home']
     result={}
     global deadline
-    for key,fn in [('home',homes),('bus',routes)]:
-        deadline=time.monotonic()+(220 if key=='home' else 85)
+    for key,fn in [('home',homes),('tago',tago),('bus',routes)]:
+        deadline=time.monotonic()+(220 if key=='home' else 120 if key=='tago' else 85)
         data=None
         if os.environ.get('MOLIT_KEY'):
             try:data=fn(old.get(key,{}))
