@@ -36,7 +36,7 @@ const prefix=process.argv[3]||'run';
    console.log(width,JSON.stringify(values),errors.slice(0,3));
    if(process.env.BODA_SCREENSHOTS)await p.screenshot({path:path.join(process.env.BODA_SCREENSHOTS,prefix+width+'.png')});
    assert.deepEqual(errors,[]);
-   assert.ok(!requests.some(s=>/data\/([0-9]{5}|stats|peers|atlas|context|linked|noticePoints|lookup|stores|network|stops)\.js/.test(s)),'unneeded download');
+   assert.ok(!requests.some(s=>/data\/([0-9]{5}|stats|forces|outlook|peers|atlas|context|linked|noticePoints|lookup|stores|network|stops)\.js/.test(s)),'unneeded download');
    if(base.startsWith('http')){
      assert.ok(values.raw>0&&values.raw<4500000,'startup budget');
      assert.ok(values.own<=14,'too many requests')

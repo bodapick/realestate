@@ -70,7 +70,8 @@ function replayBase(blocks,end,region,h){
   const base=median([...left,...right]);
   const own=Math.max(-.12,Math.min(.12,2*Math.log(median(right)/median(left))));
   const correction=.35*n/(n+5)*(own-region);
-  const logChange=[.95,1.35,1.70][h]*region+[.95,.8,.55][h]*correction;
+  const move=.6*Math.min(.08,Math.max(-.08,Math.log(median(right)/base)))*n/(n+2);
+  const logChange=h<2?signalScale(region)*([.95,1.35][h]*region+move):1.70*region+.55*correction;
   return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
 }
 function historicalChecks(a,trades,h){
@@ -103,7 +104,7 @@ function errorReport(a,trades,h){
     '<p class="hint">절대오차율 중앙값 · 낮을수록 정확합니다.</p>'+
     '<table><thead><tr><th>검증 범위</th><th>확인 수</th><th>전망</th><th>보합 가정</th></tr></thead><tbody>'+row(city,v)+row('전국',nation.all)+'</tbody></table>'+
     '<p class="auditVerdict">'+verdict+'</p><p class="hint">지역 내 거래 요건을 충족한 모든 면적을 합쳐 '+num(v[4])+'건 중 '+num(v[0])+'건을 확인했습니다. '+(v[5]?'기준 시점 '+v[5]+'회 중 '+v[6]+'회에서 전망의 중앙 오차가 더 작았습니다. ':'')+'같은 단지와 기간이 겹쳐 독립된 사례는 아닙니다.</p>'+
-    replayReport(a,trades,h)+'</section>'
+    districtAudit(a,h)+replayReport(a,trades,h)+'</section>'
 }
 function comparableOutlook(a,band,h){
   const peers=[];
@@ -137,7 +138,7 @@ function noProjection(a,rows){
   return '<section class="insufficient"><h2>매매 전망을 보류했어요</h2><p>'+detail+'</p><p>같은 단지·전용면적대에서 6개월 동안 3건 이상, 앞뒤 3개월에 각각 거래가 필요합니다. 잠정 거래는 제외합니다.</p>'+
     (rows.length?'<h3>전망이 있는 면적</h3><div class="altBands">'+rows.map(v=>'<button data-size="'+v[2]+'">'+bandName(v[2])+' · '+v[7][0]+'건</button>').join('')+'</div>':'')+
     jumpBtn('같은 지역의 전망 가능 단지 보기','localFuture')+jumpBtn('거래와 무관한 입지 근거 보기','grade')+'</section>'+
-    customPrices(sample.length?median(sample.map(t=>t[2])):null,sample.length?bandName(b)+' 6개월 매매 중앙값으로 시작합니다. 거래가 드문 면적이므로 참고만 하세요.':'매매가 또는 확인한 호가를 직접 입력하세요.')
+    marketPanel(a,b,sample.length?median(sample.map(t=>t[2])):null,null)+customPrices(sample.length?median(sample.map(t=>t[2])):null,sample.length?bandName(b)+' 6개월 매매 중앙값으로 시작합니다. 거래가 드문 면적이므로 참고만 하세요.':'매매가 또는 확인한 호가를 직접 입력하세요.')
 }
 function forecastPanel(a){
   const db=outlookData();
@@ -172,9 +173,9 @@ function forecastPanel(a){
       const v=scenario(r,k);
       return '<button data-map-h="'+k+'" aria-pressed="'+(k===h)+'"><span>'+label+'<small>'+horizonDate(k)+'</small></span><span>'+money(v.mid)+'<small>'+deltaMoney(v.mid-base)+'</small></span>'+rate(v.change)+'</button>'
     }).join('')+'</div><p class="hint">'+outlookWindow(h)+' 매매 중앙값 추정치입니다. 범위는 '+(bound>nation[3]?district:'전국')+' 과거 절대 로그 오차의 80번째 백분위수로 계산했습니다. 향후 포함 확률을 뜻하지 않습니다.</p></section>';
-  html+=errorReport(a,trades,h);
+  html+=marketPanel(a,band,base,f)+errorReport(a,trades,h);
   const regionShift=db.audit[a[0]].history.at(-1)[1];
-  const regionRate=100*Math.expm1([.95,1.35,1.70][h]*regionShift);
+  const regionRate=100*Math.expm1([.95,1.35,1.70][h]*regionShift*(h<2?signalScale(regionShift):1));
   const delta=f.change-regionRate;
   const rent=getRow(a.id,band,1)?.[7]||a.card?.rank.find(q=>q[0]===1&&q[1]===band)?.[3];
   const g=locationGrade(a);

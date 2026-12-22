@@ -1,0 +1,27 @@
+.marketBox{font-size:14px;line-height:1.55;color:#23314b;word-break:keep-all;overflow-wrap:anywhere}
+#detail .marketBox h2{font-size:17px;margin-bottom:12px}
+.marketBox details{border-top:1px solid #e7ecf5;margin-top:5px}
+.marketBox details:first-child{border-top:none;margin:0}
+.marketBox summary,.areaAudit summary,.compareAudit summary{font-weight:730;color:#4042ae;cursor:pointer;padding:12px 0;min-height:44px}
+.marketBox a{color:#4247b7;text-decoration:underline;text-underline-offset:3px}
+.marketBox small,.compareAudit small{display:block;font-size:12px;font-weight:500;color:#546681;margin-top:4px}
+.bokStrip,.loanHero,.fundEdit{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bokStrip,.loanHero{padding:12px 14px;font-size:13px;color:#436070;background:#edf8f6;border-radius:12px;margin:8px 0}
+.bokStrip b,.loanHero b{display:block;color:#006d65;font-size:18px;letter-spacing:-.02em}
+.loanHero{background:#f2f3ff;color:#454f7a}
+.loanHero b{color:#393eb3}
+#detail .marketBox input:not([type=checkbox]){box-sizing:border-box;width:100%;min-width:0;border-radius:9px;border:1px solid #cbd6ea;font-size:16px;background:white;color:#172340;padding:9px;height:44px;margin:4px 0}
+.marketBox label{min-width:0;font-size:13px;font-weight:650}
+.capLabel{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.capLabel input{width:18px;height:18px;accent-color:#4b43d8}
+.projectMatch{background:#fff7e9;border-radius:10px;padding:11px 12px;font-size:13px;color:#85420f;font-weight:700;margin:10px 0}
+.eventLine{padding:9px 0;font-size:13px;line-height:1.6;font-weight:500;color:#243456}
+.eventLine+.eventLine{border-top:1px solid #e9edf4}
+.projectMatch .eventLine{padding-bottom:0}
+.projects{max-height:285px;overflow:auto;overscroll-behavior:contain}
+#detail .scoreProof th,#detail .scoreProof td,.scoreProof td,.scoreProof th{padding:9px 1px;text-align:right;font-size:12px;word-break:normal;white-space:normal}
+#detail .scoreProof :is(th,td):first-child,.scoreProof :is(th,td):first-child{text-align:left}
+.scoreProof table{width:100%;table-layout:auto;font-variant-numeric:tabular-nums}
+.scoreProof summary small{font-size:13px;color:#087065}
+#popbody .compareAudit :is(th,td){padding:7px 3px;font-size:12px;white-space:normal}
+@media(max-width:360px){.scoreProof summary small{font-size:12px}.marketBox{font-size:13px}.bokStrip b,.loanHero b{font-size:16px}}

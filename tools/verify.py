@@ -5,7 +5,7 @@ from collections import defaultdict
 from statistics import median
 folder=Path(__file__).resolve().parents[1]/'site'/'data'
 def unpack(name):
-    assert re.fullmatch('network|footIndex|noticePoints|catalog|stats|peers|stores|atlas|stops|history|linked|shops/[0-9]+-[0-9]+|context|[0-9]{5}',name)
+    assert re.fullmatch('network|footIndex|noticePoints|catalog|forces|stats|peers|stores|atlas|stops|history|linked|shops/[0-9]+-[0-9]+|context|[0-9]{5}',name)
     payload=(folder/(name+'.js')).read_text(encoding='utf-8').split("'")[-2]
     return json.loads(gzip.decompress(base64.b64decode(payload,validate=True)))
 d=unpack('catalog')
@@ -106,6 +106,14 @@ assert stores['counts']==observed and stores['count']==sum(observed)>1000000 and
 print('Store records',stores['count'])
 del stores
 stats=unpack('stats')
+forces=unpack('forces')
+assert forces['end']==stats['end'] and forces['rates']==sorted(forces['rates'])
+assert len(forces['rates'])>=15 and forces['rates'][-1][0]<=forces['checked'] and forces['asof']<=forces['survey']
+assert sum(map(len,forces['rows'].values()))>=1200 and forces['scores']['saved']>1000
+assert forces['total']>=sum(map(len,forces['rows'].values()))
+for code,links in forces['links'].items():
+    for i,idx in links.items():
+        assert d['names'][int(i)][0]==code and all('재건축' in forces['rows'][code][j][2] for j in idx)
 peers=unpack('peers');context=unpack('context')
 assert context['end']==peers['end']==stats['end']
 assert context['places'].keys()==d['places'].keys()
@@ -143,11 +151,19 @@ for horizon,series in stats['eval'].items():
     assert all(math.isfinite(v) and v>=0 for v in series['all'])
     assert sum(v[0] for v in series['cuts'].values())==series['all'][0]
     assert sum(v['by'][horizon][0] for v in stats['audit'].values()) == series['all'][0]
+    n,err,up,down=series['rateTest']
+    assert n==series['all'][0] and math.isfinite(err) and up+down<=len(series['cuts'])
+    assert series['comparison'][0]==series['all'][0] and series['eligible']>=len(series['prior'])
+    assert set(series['remaining'])=={k for k,v in stats['audit'].items() if (r:=v['by'][horizon])[0]>=200 and r[5]>=3 and r[1]>=r[2]}
+    for n,observed,over,delta in forces['scores']['back'][horizon]:
+        assert n>=observed>=over>0 and math.isfinite(delta)
     for district in stats['audit'].values():
         hist = district['history']
         assert [row[0] for row in hist] == [d['months'][i-1] for i in (6,9,12,15,18,21,24,27,30,36)]
         assert all(math.isfinite(r) and abs(r)<=.120001 for _,r in hist)
         size, model, naive, err, eligible, cuts, wins = district['by'][horizon]
+        comp=district['comparison'][horizon]
+        assert comp[0]==size and 0<=sum(comp[-2:])<=size
         assert 0 <= size <= eligible and 0 <= wins <= cuts <= len(series['cuts'])
         assert (not size and model is naive is err is None) or (size and min(model,naive,err)>=0)
     top,observed,over,_=series['top84']
@@ -219,7 +235,10 @@ for i,a in enumerate(d['names']):
                     signal=max(-.12,min(.12,2*math.log(recent/prior)))
                     adjust=.35*pred[1]/(pred[1]+5)*(signal-region)
                     for j,(weight,local) in enumerate(((.95,.95),(1.35,.8),(1.7,.55))):
-                        raw=10000*math.expm1(weight*region+local*adjust)
+                        scale=min(1,max(.15,abs(region)/.02))
+                        recent_move=.6*max(-.08,min(.08,math.log(recent/checked[7][1])))*pred[1]/(pred[1]+2)
+                        growth=scale*(weight*region+recent_move) if j<2 else weight*region+local*adjust
+                        raw=10000*math.expm1(growth)
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1
 assert not ranked and tested==stats['count']

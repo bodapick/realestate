@@ -1,0 +1,136 @@
+"""Rebuild score comparisons and freeze a first genuinely prospective cohort."""
+import json, gzip, math, sys
+from collections import defaultdict
+from statistics import median
+from current import read,write
+from insights import H,bp,trend,model
+import market_inputs as source
+
+COHORT=source.BASE.with_name('value-202611.json.gz')
+def clamp(x):return max(0,min(100,x))
+def distance(p,q):
+    a,b,c,d=map(math.radians,[*p,*q])
+    z=math.sin((a-c)/2)**2+math.cos(a)*math.cos(c)*math.sin((b-d)/2)**2
+    return math.floor(.5+12742000*math.atan2(math.sqrt(z),math.sqrt(1-z)))
+
+def grade(a,atlas,near):
+    item=atlas['facts'].get(a[2])
+    if not item or a[9]!=1 or not near:return
+    ids,bus,shops=item
+    schools=[distance(a[7:9],atlas['primary'][key][1:3]) for key in ids if key in atlas['primary']]
+    if not schools or not (near[0] or bus):return
+    def prox(m,k):return 0 if m is None else clamp(110-m/k*100)
+    def shop(*ks):return sum(prox(shops[k],1000) for k in ks)/len(ks)
+    items=[(.65*prox(near[0][0] if near[0] else None,1800)+.35*prox(bus[0] if bus else None,750),25),
+           (.8*prox(min(schools),1600)+.2*shop(6,14),20),(shop(1,2,7,0,8,12),20),(shop(3,4,5),10)]
+    if near[2]:items.append((prox(near[2][0],1300),10))
+    r=atlas['residential'].get(a[2])
+    if r and r[0] and r[1]:items.append((clamp(100*r[1]/r[0]/1.5),5))
+    return math.floor(.5+sum(x*w for x,w in items)/sum(w for _,w in items))
+
+def context(reg,annual,jobs):
+    supply=sum(p[1] for p in reg['plans'])
+    items=[clamp(50+reg['flow']/100) if reg['flow'] is not None else None,
+           100*jobs.index(reg['jobs'])/len(jobs) if reg['jobs'] else None,
+           clamp(100-reg['unsold'][0]/annual*200) if reg['unsold'] and annual else None,
+           clamp(100-supply/annual*100/3) if supply and annual else None]
+    return [x for x in items if x is not None]
+
+def scores(base,change,location,local):
+    rate=.04/12
+    payment=base*.5*rate/(1-(1+rate)**-360)
+    total=3*clamp(50+change*5)+clamp(100-payment/5)
+    partial=math.floor(total/4*10+.5)/10
+    full=math.floor((total+2*location+sum(local))/(6+len(local))*10+.5)/10
+    return full,partial,change
+
+def collect(buckets,entries):
+    # Select before checking whether any particular home resold.
+    if len(entries)<10:return
+    actual=[r[-1] for r in entries if r[-1] is not None]
+    if len(actual)<10:return
+    ref=median(actual)
+    for k,bucket in enumerate(buckets):
+        top=sorted(entries,key=lambda r:(-r[0][k],-r[1],r[2]))[:len(entries)//5]
+        bucket.extend(None if r[-1] is None else r[-1]-ref for r in top)
+
+def summary(bucket):
+    valid=[v for v in bucket if v is not None]
+    return [len(bucket),len(valid),sum(v>0 for v in valid),round(median(valid),2) if valid else None]
+
+def compare(d,stats,atlas,ctx,districts,freeze):
+    jobs=sorted(r['jobs'] for r in ctx['places'].values() if r['jobs'])
+    city={c:(v[0],v[1].split()[0]) for c,v in d['places'].items()}
+    annual=defaultdict(int)
+    for a in d['names']:
+        if a[10]:annual[city[a[0]]]+=a[10][3]
+    months={int(m):k+1 for k,m in enumerate(d['months'])}
+    back={h:[[],[],[]] for h in H}
+    saved=defaultdict(list)
+    past={}
+    if COHORT.exists():past=json.loads(gzip.decompress(COHORT.read_bytes()))
+    elif not freeze:raise FileNotFoundError(COHORT)
+    actuals={}
+    for code,homes in districts.items():
+        rows=read(code)
+        local=context(ctx['places'][code],annual[city[code]],jobs)
+        groups=[];loc={};series={}
+        for i,a in homes:
+            trades=[(months[day//100],p) for day,area,p,*_ in rows[a[1]][0] if int(area)==84]
+            if a[2] in past.get('keys',{}):actuals[a[2]]=trades
+            if len(trades)<3 or len(local)<2:continue
+            location=grade(a,atlas,ctx['nearby'].get(str(i)))
+            if location is None:continue
+            loc[i]=location
+            series[i]=trades
+            groups.append((i,84,trades))
+        for ym,region in stats['audit'][code]['history']:
+            cut=months[int(ym)]
+            board={h:[] for h in H}
+            for i,b,base,x,n,logs,_ in model(trend(groups,cut)[0],region):
+                trades=series[i]
+                count=sum(cut-6<m<=cut for m,p in trades)
+                values=[scores(base,bp(v)/100,loc[i],local) for v in logs]
+                if cut==36:
+                    if freeze:saved[code].append([d['names'][i][2],base,count,values])
+                    continue
+                for h,score in zip(H,values):
+                    if cut+h>36:continue
+                    obs=[p for m,p in trades if cut+h-6<m<=cut+h]
+                    board[h].append((score,count,i,100*(median(obs)/base-1) if len(obs)>=3 else None))
+            for h in H:collect(back[h],board[h])
+    if freeze:
+        assert not past and d['months'][-1]=='202611'
+        past={'end':'202611','rows':saved,'keys':{v[0]:1 for group in saved.values() for v in group}}
+        COHORT.write_bytes(gzip.compress(json.dumps(past,separators=(',',':')).encode(),mtime=0))
+    verified={}
+    for idx,h in enumerate(H):
+        start=int(past['end'])
+        month=start%100-1+h
+        target=(start//100+month//12)*100+month%12+1
+        if target not in months or months[target]<6:continue
+        buckets=[[],[],[]]
+        for group in past['rows'].values():
+            entries=[]
+            for i,(key,base,count,values) in enumerate(group):
+                obs=[p for m,p in actuals.get(key,[]) if months[target]-6<m<=months[target]]
+                entries.append((values[idx],count,i,100*(median(obs)/base-1) if len(obs)>=3 else None))
+            collect(buckets,entries)
+        verified[h]=[summary(v) for v in buckets]
+    return {'back':{h:[summary(v) for v in arr] for h,arr in back.items()},'verified':verified,
+            'origin':past['end'],'saved':len(past['keys'])}
+
+def run(data,freeze=False):
+    d,stats,atlas,ctx=map(read,['catalog','stats','atlas','context'])
+    districts=defaultdict(list)
+    for i,a in enumerate(d['names']):districts[a[0]].append((i,a))
+    rows,other=source.district_projects(d,data)
+    links={code:source.project_links(districts[code],group) for code,group in rows.items()}
+    audit=compare(d,stats,atlas,ctx,districts,freeze)
+    print('Scores',audit,'Projects',sum(map(len,rows.values())),'Candidates',sum(map(len,links.values())))
+    write('forces','initForces',dict(end=stats['end'],scores=audit,rows=rows,links=links,other=other,total=len(data['rows']),
+          **{k:data[k] for k in ['rates','checked','survey','asof']}))
+
+if __name__=='__main__':
+    data=source.CACHE if '--cached' in sys.argv else source.BASE
+    run(json.loads(data.read_text('utf8')),'--freeze' in sys.argv)

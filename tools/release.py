@@ -94,10 +94,13 @@ def write_catalog(folder, catalog):
 def local_summaries(src, out, versions):
     """Only send location evidence and preview inputs for the selected district."""
     folder = out / 'data'
+    forces = decode(folder / 'forces.js')
     catalog, atlas, context, stats = (decode(folder / (k+'.js')) for k in ('catalog', 'atlas', 'context', 'stats'))
+    context['scoreAudit'] = forces['scores']
+    (folder / 'context.js').write_bytes(f"initContext('{packed(context)}');\n".encode())
     write_catalog(folder, catalog)
     end = catalog['months'][-1]
-    if any(db['end'] != end for db in (atlas, context, stats)):
+    if any(db['end'] != end for db in (atlas, context, stats, forces)):
         raise ValueError('Mismatched snapshots')
     # Search doesn't need the national score inputs, store clusters or forecasts.
     search = {k: atlas[k] for k in ('stations', 'schools', 'primary')}
@@ -149,6 +152,7 @@ def local_summaries(src, out, versions):
             'peers': peers['peers'].get(str(i)),
             'rank': ranks[i], 'pred': stats['pred'].get(str(i)),
         }
+    economy = {k:v for k,v in forces.items() if k not in ('rows','links','other')}
     for code, rows in districts.items():
         # Carry only this district's score inputs and national percentile. The
         # same values are used by the full comparison and ranking screens.
@@ -156,6 +160,8 @@ def local_summaries(src, out, versions):
         jobs = 100*employment.index(reg['jobs'])/len(employment) if reg['jobs'] else None
         rows['_market'] = {k:context[k] for k in ('nps','migration','unsold','supply','end')}
         rows['_market'].update(reg=reg, jobs=jobs, check=peers['check'], count=peers['count'])
+        rows['_market']['economy'] = dict(economy, rows=forces['rows'].get(code, []),links=forces['links'].get(code, {}),
+                                         other=forces['other'].get(code, []))
         path = folder / (code+'.js')
         original = path.read_text('utf-8').rstrip()
         if not original.startswith(f"loadArea.bind(null,'{code}')(") or not original.endswith(');'):
@@ -199,7 +205,7 @@ def build(src, out):
     page = index.read_text('utf-8')
     shards.update(versions)
     shards['dates'] = dates
-    for key in ('lookup', 'stats', 'atlas', 'peers', 'context', 'linked', 'noticePoints'):
+    for key in ('lookup', 'forces', 'stats', 'atlas', 'peers', 'context', 'linked', 'noticePoints'):
         shards[key] = version('data/'+key+'.js')
         page = re.sub(r'<script src="data/'+key+r'\.js"[^>]*></script>', '', page)
     page = bundle(out, page, 'js', r'<script src="([\w-]+\.js)"></script>', '<script src="boda.bundle.js"></script>')

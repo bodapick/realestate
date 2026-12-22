@@ -67,7 +67,9 @@ def refresh(folder):
     from public_inputs import publish
     publish(folder,reused)
     subprocess.run([sys.executable,str(SCRIPT/'prepare.py'),str(source),str(weekly)],check=True)
-    subprocess.run([sys.executable,str(SCRIPT/'insights.py'),str(weekly)],check=True)
+    import market_inputs
+    market_inputs.refresh()
+    subprocess.run([sys.executable,str(SCRIPT/'insights.py'),str(weekly),str(market_inputs.CACHE)],check=True)
     # Update stores, duplicate candidates, parcel evidence and history together.
     # Atlas then recomputes all location scores against that same quarter.
     from sync_public import update_stores
@@ -75,6 +77,7 @@ def refresh(folder):
     subprocess.run([sys.executable,str(SCRIPT/'atlas.py'),str(raw)],check=True)
     for script,args in [('value',[]),('context',[raw,CACHE]),('current',[day])]:
         subprocess.run([sys.executable,str(SCRIPT/(script+'.py')),*map(str,args)],check=True)
+    subprocess.run([sys.executable,str(SCRIPT/'market.py'),'--cached'],check=True)
     note_reuse(reused)
     subprocess.run([sys.executable,str(SCRIPT/'verify.py')],check=True)
 if __name__=='__main__':

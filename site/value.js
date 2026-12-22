@@ -120,6 +120,7 @@ function renderValue(){
   let html='<div class="frame board lab"><div class="row dashhead"><div><h1>아파트 가치 분석</h1><p>'+ym(meta.months.at(-6))+' – '+asOf()+' 완료 월 기준 · 매매</p></div><button class="mutebtn" data-do="explainValue">'+icon('info',16)+' 평가 기준</button></div>';
   html+='<div class="sortLine">'+viewTabs.map(([k,n])=>'<button data-vtab="'+k+'" class="'+(mode===k?'on':'')+'">'+n+'</button>').join('')+'</div>'+leagueFilters();
   html+='<div class="alertF">'+icon('info',18)+'<span>'+msg+(under?'<br>과거 검증에서 보정 후 5% 이상 저렴한 엄선 후보의 <b>'+(100*c[2]/c[1]).toFixed(1)+'%</b>가 이후 6개월간 주변 중앙 등락률을 넘었습니다.':'')+'</span>'+(under?'<label class="safe"><input type="checkbox" id="strict" '+(lab.strict?'checked':'')+'> 엄선만</label>':future?'<button data-do="tune">가중치·금리 조정 '+icon('next',14)+'</button>':quick?'<button data-do="offers">매물 비교 '+icon('next',14)+'</button>':'')+'</div>';
+  if(future&&(contextDB.scoreAudit||forceDB?.scores))html+='<div class="marketBox">'+scoreComparison(contextDB.scoreAudit||forceDB.scores,lab.h)+'</div>';
   if(under)html+='<label class="focusCheck"><input type="checkbox" id="wider" '+(lab.wider?'checked':'')+'> 전 반기보다 주변 대비 가격이 5%p 이상 낮아진 곳만</label>';
   const headers=under?['비교 단지','보정 단가','대상 단가','가격 차이']:future?['예상 변화','생활 접근','매매 중앙값','가치 점수']:quick?['계약일','종전 기준가','계약가','가격 차이']:supply?['시군','미분양','입주 예정','공급 부담']:['철도역','초등학교','공원','접근 점수'];
   html+='<section class="leagueList"><div class="row regionHead"><div><h2>'+esc(zoneName())+' <small>'+num(total)+(quick?'개 사례':'개 단지')+'</small></h2><p>'+(under?'단가는 전용 3.3㎡당 가격입니다. 단지를 누르면 비교 근거를 볼 수 있습니다.':future?periodsF[lab.h]+' 전망 · 대출 연 '+lab.interest+'% 가정 · 평가 비중 75% 이상 확보':'단지를 선택해 세부 근거를 확인하세요.')+'</p></div><button data-do="versus">비교함 '+compareSet.length+' '+icon('next',14)+'</button></div>';
@@ -166,7 +167,7 @@ function researchPanel(a){
   const fallback=a.card?.rank.filter(v=>!v[0]).sort((x,y)=>y[3][0]-x[3][0]||y[2]-x[2])[0];
   const r=pickRow(a),b=state.size??r?.[2]??bestRow(a.id)?.[2]??fallback?.[1],q=peer(a,b),e=evaluation(a,r);
   const d=localFacts(a),reg=d.reg;
-  let html=valueSummary(a,r,b,e,d)+'<section class="research"><div class="row"><h2>'+(b!=null?bandName(b)+' · ':'')+'주변 가격 비교</h2><button class="explain" data-do="explainValue">산출 기준 '+icon('info',14)+'</button></div><p class="hint">'+asOf()+'까지 6개월 · 3층 이상 중개 매매</p>';
+  let html=valueSummary(a,r,b,e,d)+scoreReport(a)+marketPanel(a,b,r?.[7]?.[1],e?.f)+'<section class="research"><div class="row"><h2>'+(b!=null?bandName(b)+' · ':'')+'주변 가격 비교</h2><button class="explain" data-do="explainValue">산출 기준 '+icon('info',14)+'</button></div><p class="hint">'+asOf()+'까지 6개월 · 3층 이상 중개 매매</p>';
   if(q){
     const [own,base,past,mad,change,stable,picks]=q;html+=relativeFacts(a,q);
     html+='<div class="verdict"><div><small>보정 기준 대비</small>'+rate(change/100)+'</div><div><small>비교 단지</small><strong>'+picks.length+'곳</strong></div><div><small>표본 조건</small><strong>'+(stable?'엄선':'참고')+'</strong></div></div>';
