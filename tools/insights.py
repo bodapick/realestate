@@ -51,7 +51,14 @@ def read_indexes(file,d):
             if day is None or (stop-day).days>17:continue
             old=day-dt.timedelta(weeks=26)
             if old not in sales or old not in rent: continue
-            return math.log(sales[day]/sales[old]),math.log(rent[day]/rent[old]),key[1],day.isoformat()
+            sale=math.log(sales[day]/sales[old])
+            # Put both shorter windows on a 26-week scale, using the same
+            # index, release buffer and fallback geography as the long window.
+            def pace(weeks):
+                start=day-dt.timedelta(weeks=weeks)
+                x=26/weeks*math.log(sales[day]/sales[start]) if start in sales else sale
+                return min(.10,max(-.10,x))
+            return sale,math.log(rent[day]/rent[old]),key[1],day.isoformat(),(pace(8)+pace(13))/2
         raise ValueError('Missing historical indices')
     return changes
 
@@ -85,15 +92,30 @@ def calibrate(old,region,recent,offset,drift):
     latest=.20*max(-.04,min(.04,recent))*strength
     return [max(-.25,min(.25,correction+(v*trend_weight+latest if j<2 else v))) for j,v in enumerate(old)]
 
-def model(records,region):
+def stabilize(v,j,region,shift,pace,sale,recent=0,offset=0):
+    anchor=.7*offset+.2*min(.05,max(-.05,recent))
+    if shift is not None and shift>0:
+        # Avoid extrapolating a boom through a tightening cycle. A single
+        # quarter-point move leaves modest local trends intact.
+        keep=(.4,.2,0)[j]
+        if shift<=.25:keep=max(keep,min(1,1-(abs(region)-.02)/.08))
+        v=keep*v+(1-keep)*(anchor-.01*min(1.5,shift))
+    elif j==1:
+        strength=min(1.15,max(.15,abs(pace)/(.015 if region>0 else .04)))
+        accel=.25*min(.04,max(-.04,pace-min(.10,max(-.10,sale))))
+        v=(v+2*(strength*(v+accel)+(1-strength)*anchor))/3
+    return min(.25,max(-.25,v))
+
+def model(records,region,shift,pace,sale):
     scale=min(1,max(.15,abs(region)/.02))
     for i,b,price,x,n,recent,offset,drift in records:
         weight=.35*n/(n+5)
         own=weight*(clip(2*x)-region)
         move=.6*min(.08,max(-.08,recent))*n/(n+2)
         legacy=[scale*(g*region+move) for g in PERSIST[:2]]+[PERSIST[2]*region+LOCAL[2]*own]
-        updated=calibrate(legacy,region,recent,offset,drift)
-        yield i,b,price,x,n,updated,legacy
+        previous=calibrate(legacy,region,recent,offset,drift)
+        updated=[stabilize(v,j,region,shift,pace,sale,recent,offset) for j,v in enumerate(previous)]
+        yield i,b,price,x,n,updated,previous
 def evaluate(vals):
     model_errors=sorted(abs(e) for e,base in vals)
     ape=[abs(math.exp(-e)-1)*100 for e,_ in vals]
@@ -169,14 +191,16 @@ def run(file,macro=None):
         local={h:defaultdict(list) for h in H}
         attempts={h:0 for h in H}
         history=[]
+        yearly={}
         for cut in [*range(6,31),36]:
             change=indexes(prov,city,months[cut-1])
             signals,peer,n=trend(groups,cut)
             region=region_signal(peer,change)
+            inputs=region,rate_change(months[cut-1]),change[4],change[0]
             # Check the locked formula at the intermediate monthly origins.
             # They overlap the main sample and are not a prospective test.
             if cut%3:
-                for i,b,base,x,count,logs,legacy in model(signals,region):
+                for i,b,base,x,count,logs,legacy in model(signals,*inputs):
                     for h,v,old in zip(H,logs,legacy):
                         if cut+h>36:continue
                         obs=[p for m,p in future[i,b] if cut+h-6<m<=cut+h]
@@ -184,11 +208,12 @@ def run(file,macro=None):
                 continue
             # Recreate each apartment's old estimates on demand, using the same
             # district input and no transactions after this cutoff.
-            history.append([months[cut-1],region])
+            history.append([months[cut-1],*inputs])
             if cut==36:
-                features[code]=[bp(change[0]),bp(change[1]),*change[2:],None if peer==None else bp(peer),n]
+                features[code]=[bp(change[0]),bp(change[1]),*change[2:4],None if peer==None else bp(peer),n]
             boards=defaultdict(list)
-            for i,b,base,x,count,logs,legacy in model(signals,region):
+            matched=[]
+            for i,b,base,x,count,logs,legacy in model(signals,*inputs):
                 if cut==36:
                     pred.setdefault(i,{})[b]=[bp(x),count,*[bp(v) for v in logs]]
                     seen+=1
@@ -203,9 +228,13 @@ def run(file,macro=None):
                         boards[h].append((bp(v),len(past),last,-i,median(obs)/base-1 if len(obs)>=3 else None))
                     if len(obs)<3:continue
                     truth=math.log(median(obs)/base)
+                    if h==12:matched.append((truth,old,v))
                     parallel[h][code].append((truth,old,v))
                     reports[h][months[cut-1]].append((truth-v,truth))
                     local[h][months[cut-1]].append((truth-v,truth))
+            if matched:
+                yearly[months[cut-1]]=[len(matched),*[round(median(100*math.expm1(x) for x in seq),2)
+                                         for seq in zip(*matched)],*comparison(matched)[1:4]]
             for h,entries in boards.items():
                 if len(entries)<10:continue
                 realized=[r[-1] for r in entries if r[-1] is not None]
@@ -213,7 +242,7 @@ def run(file,macro=None):
                 ref=median(realized)
                 top=sorted(entries,reverse=True)[:len(entries)//5]
                 rankcheck[h].extend((None if r[-1] is None else r[-1]-ref) for r in top)
-        audit[code]={'history':history,'by':{h:audit_summary(local[h],attempts[h]) for h in H},
+        audit[code]={'history':history,'yearly':yearly,'by':{h:audit_summary(local[h],attempts[h]) for h in H},
                      'comparison':{h:comparison(parallel[h][code]) for h in H}}
     results={}
     for h,segments in reports.items():

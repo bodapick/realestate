@@ -45,7 +45,10 @@ async function loadArea(code,encoded,cards){
   if(!slot)return;
   try{
     const [data,extra]=await Promise.all([unpack(encoded),cards?unpack(cards).catch(()=>null):null]);
+    if(meta.annual&&meta.feed&&!extra?._fresh)throw Error('Missing provisional data');
     if(extra){
+      slot.fresh=extra._fresh;
+      delete extra._fresh;
       slot.market=extra._market;
       delete extra._market;
       for(const [id,card] of Object.entries(extra))all[id].card=card
@@ -81,19 +84,23 @@ function aptButton(a,sub,pre='',suffix=''){
   return '<button class="item" data-apt="'+a.id+'">'+pre+'<span class="itemtext"><b>'+esc(a[3])+'</b><small>'+esc(sub||addr(a))+'</small></span>'+(suffix|| (row?'<span class="tr"><b>'+money(row[2])+'</b><small>'+area(row[1])+'㎡대 · '+ymd(row[0]).slice(2)+'</small></span>':'<small>'+kind()+' 없음</small>'))+'</button>'
 }
 async function openCatalog(){
-  const data=await window.catalogRequest;
-  if(data){
+  const catalog=await window.catalogRequest;
+  window.catalogRequest=null;
+  if(catalog){
     try{
-      const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
-      const catalog=await new Response(stream).json(),cols=catalog.columns;
-      if(cols?.length!==12||!cols[0]?.length||cols.some(c=>c.length!==cols[0].length))throw Error('catalog');
-      catalog.names=cols[0].map((_,i)=>cols.map(c=>c[i]));
+      const cols=catalog.columns;
+      if(cols?.length!==18||!cols[0]?.length||cols.some(c=>c.length!==cols[0].length))throw Error('catalog');
+      const [code,num,key,name,town,lot,year,dy,dx,quality,day,size,price,count,lease,area,rent,total]=cols;
+      let y=0,x=0;
+      const names=catalog.names=new Array(code.length);
+      for(let i=0;i<names.length;i++){
+        y+=dy[i];x+=dx[i];
+        names[i]=[code[i],num[i],typeof key[i]==='number'?code[i]+'-'+key[i]:key[i],name[i],town[i],lot[i],year[i],y/1e6,x/1e6,quality[i],
+          day[i]?[day[i],size[i],price[i],count[i]]:null,lease[i]?[lease[i],area[i],rent[i],total[i]]:null]
+      }
       delete catalog.columns;
-      window.catalogRequest=null;
       return initCatalog(null,catalog)
-    }catch{
-      window.catalogRequest=null
-    }
+    }catch{/* The original snapshot is also the offline fallback. */}
   }
   const script=document.createElement('script');
   script.src=dataFile('catalog');

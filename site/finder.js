@@ -61,7 +61,7 @@ function unlocated(){
     let candidate;
     for(const row of byBand[a.id][reach.type].values()){
         const b=row[2],v=row[reach.period];if(!v||b<0||reach.band>=0&&b!==reach.band||v[0]<reach.min)continue;
-        const last=newRows(a,reach.type).find(t=>area(t[1])===b)?.[2]??row[5];
+        const last=latestBand(a,reach.type,b)?.[3]??row[5];
         const price=reach.basis==='last'?last:reach.basis==='both'?Math.max(v[1],last):v[1];
         if(reach.cap&&price>reach.cap)continue;
         if(!candidate||v[0]>candidate.count)candidate={a,b,price,count:v[0]}

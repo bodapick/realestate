@@ -22,4 +22,18 @@ def export(path):
             w.writerow([stats['end'],'1년',*d['places'][k][:2],status,'감소' if b<a else '증가' if b>a else '같음',
                         n,a,b,flat,round(b-a,3),total,opp,overshoot,round(100*opp/total,2) if total else '',*row['by']['12'][5:]])
 
-if __name__=='__main__':export(sys.argv[1])
+def trajectory(path,codes):
+    d=read('catalog')
+    rows=read('stats')['audit']
+    with open(path,'w',encoding='utf-8-sig',newline='') as out:
+        w=csv.writer(out)
+        w.writerow(['시도','시군구','기준월','기간','확인 건수','실제 등락률 중앙값(%)',
+                    '기존 예상 등락률 중앙값(%)','새 예상 등락률 중앙값(%)',
+                    '기존 중앙절대오차율(%)','새 중앙절대오차율(%)','보합 중앙절대오차율(%)'])
+        for code in codes:
+            for month,values in rows[code]['yearly'].items():
+                w.writerow([*d['places'][code][:2],month,'1년',*values])
+
+if __name__=='__main__':
+    export(sys.argv[1])
+    if len(sys.argv)>3:trajectory(sys.argv[2],sys.argv[3:])

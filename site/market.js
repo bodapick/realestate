@@ -3,7 +3,23 @@ let forceDB,loanTrial;
 const signalScale=r=>Math.max(.15,Math.min(1,Math.abs(r)/.02));
 const trendStrength=r=>Math.min(1,Math.max(.25,Math.abs(r)/.035));
 const trendMultiplier=r=>trendStrength(r)*(r>0?1.15:.7);
-const regionalChange=(r,h)=>100*Math.expm1([.95,1.35,1.70][h]*r*(h<2?signalScale(r)*trendMultiplier(r):1));
+function steadyChange(v,h,[,r,shift,pace,sale],recent=0,offset=0){
+  const anchor=.7*offset+.2*Math.min(.05,Math.max(-.05,recent));
+  if(shift>0){
+    let keep=[.4,.2,0][h];
+    if(shift<=.25)keep=Math.max(keep,Math.min(1,1-(Math.abs(r)-.02)/.08));
+    v=keep*v+(1-keep)*(anchor-.01*Math.min(1.5,shift))
+  }else if(h===1){
+    const factor=Math.min(1.15,Math.max(.15,Math.abs(pace)/(r>0 ? .015 : .04)));
+    const accel=.25*Math.min(.04,Math.max(-.04,pace-Math.min(.10,Math.max(-.10,sale))));
+    v=(v+2*(factor*(v+accel)+(1-factor)*anchor))/3
+  }
+  return Math.min(.25,Math.max(-.25,v))
+}
+function regionalChange(input,h){
+  const r=input[1],trend=[.95,1.35,1.70][h]*r*(h<2?signalScale(r)*trendMultiplier(r):1);
+  return 100*Math.expm1(steadyChange(trend,h,input))
+}
 async function initForces(encoded){
   forceDB=await unpack(encoded);
   if(chosen&&records&&['research','estimate'].includes(state.panel))renderDetail()
@@ -18,7 +34,10 @@ function districtAudit(a,h){
   if(!v[0])return '';
   return '<details class="areaAudit"><summary>이 지역의 기존 식과 개선 식 비교</summary>'+
     '<p class="hint">같은 '+num(v[0])+'건의 중앙 오차율 · 기존 '+v[1]+'% → 현재 '+v[2]+'% · 보합 '+v[3]+'%</p>'+
-    '<p class="hint">기존 식이 보합보다 빗나간 '+num(v[4]+v[5])+'건 중 '+num(v[4])+'건은 반대 방향 또는 실제 보합, '+num(v[5])+'건은 방향은 맞았지만 변동 폭을 과대평가했습니다. '+(h===2?'2년은 지역 추세 계수를 유지하고 거래가격 분포만 보정합니다.':'과거 자료를 보고 조정한 결과입니다.')+'</p></details>'
+    '<p class="hint">기존 식이 보합보다 빗나간 '+num(v[4]+v[5])+'건 중 '+num(v[4])+'건은 반대 방향 또는 실제 보합, '+num(v[5])+'건은 방향은 맞았지만 변동 폭을 과대평가했습니다. 과거 자료를 보고 조정한 결과입니다.</p>'+
+    (h===1?'<table><thead><tr><th>기준 월</th><th>기존 예상</th><th>새 예상</th><th>실제</th></tr></thead><tbody>'+
+      Object.entries(db.audit[a[0]].yearly).map(([m,[n,real,old,now]])=>'<tr><td>'+ym(m)+'<small>'+num(n)+'건</small></td>'+[old,now,real].map(x=>'<td>'+(x>0?'+':'')+x+'%</td>').join('')+'</tr>').join('')+
+      '</tbody></table><p class="hint">각 기준 월에 전망과 실제 거래를 모두 확인한 단지·면적별 1년 등락률의 중앙값입니다. 위의 오차율은 건별로 계산합니다.</p>':'')+'</details>'
 }
 function changeReport(db){
   const report=db.eval[12],old=report.prior,now=report.remaining,added=now.filter(k=>!old.includes(k)),won=old.filter(k=>!now.includes(k));
@@ -46,9 +65,9 @@ function scoreComparison(audit,h){
     cuts.map(([month,row])=>'<tr><td>'+ym(month)+'</td>'+row.map(x=>'<td>'+share(x)+'</td>').join('')+'</tr>').join('')+
     '</tbody></table><p class="hint">기간이 겹치고 단지별 거래 여부도 달라 작은 차이를 우위로 단정하기 어렵습니다.</p></details>'+
     '<div class="driverCheck"><b>무엇이 달라졌나요?</b>'+
-    kv('기존 종합점수',share(v[1]))+kv('가격 전망식만 변경',share(v[6]))+kv('새 비중과 계산식까지 적용',share(v[0]))+
+    kv('기존 종합점수',share(v[1]))+kv('전망식 변경 후 종합점수',share(v[0]))+
     '<p class="hint">기존 가격 전망만으로는 '+share(v[3])+'였습니다. 기존 종합점수에서 상환 부담만 빼면 '+share(v[4])+', 입지만 빼면 '+share(v[5])+'였습니다. 수요·공급은 같은 시군구에서 대체로 같은 값입니다.</p>'+
-    '<p class="hint">기존에는 월 상환액 500만원부터 모두 0점이었습니다. 비중을 10%에서 6%로 줄이고 상환액이 높아져도 점수가 완만하게 내려가도록 바꿨습니다. 가격은 지역과의 차이도 반영하고 비중을 30%에서 50%로 늘렸습니다.</p></div>'+
+    '<p class="hint">가격 전망과 지역 기준에 같은 보정식을 적용했습니다. 가격 50%, 상환 부담 6% 등 점수 비중은 이전과 같습니다.</p></div>'+
     '<p class="hint">전국 같은 시군구에서 거래를 확인할 수 있는 84㎡대 단지가 10곳 이상인 기간을 비교합니다. 각 기준일에 상위 20%를 고른 뒤 목표 월까지 6개월간 매매가 3건 이상인 경우만 확인합니다. 거래가 없는 단지는 빠지고 단지와 시점은 반복됩니다.</p>'+
     '<p class="hint">초과율은 지역 중앙 등락률을 웃돈 비율입니다. 차이는 지역 대비 등락률 차이의 중앙값입니다. 하락 폭이 작아도 초과로 셉니다. 기본 비중 50·20·12·12·6, 대출 50%·연 4%·30년 기준이며 개인 설정은 제외합니다.</p>'+
     '<p class="hint">'+ym(audit.origin)+' 기준 '+num(audit.saved)+'개 단지의 기존·변경 점수를 따로 보관했습니다. '+(audit.verified[monthsF[h]]?'이후 거래로 확인한 결과입니다.':'해당 기간의 거래가 쌓이면 실제 성적을 비교합니다.')+'</p>'+
@@ -63,11 +82,11 @@ const bokSource='https://www.bok.or.kr/portal/singl/baseRate/list.do?dataSeCd=01
 function rateCaution(a,h){
   const db=economyFor(a);
   if(!db)return '';
-  const at=m=>db.rates.filter(r=>r[0].slice(0,7).replace('-','')<=m).at(-1)?.[1];
-  const shift=at(meta.months.at(-1))-at(meta.months.at(-7));
+  const input=outlookData().audit[a[0]].history.at(-1);
+  const shift=input[2];
   const r=db.regime.rising[monthsF[h]].sum;
-  if(!(shift>0)||r[2]<r[3])return '';
-  return '<button class="rateTip" data-do="rateEvidence">기준금리 6개월 +'+shift.toFixed(2)+'%p · 과거 인상기 보합 우세 '+icon('down',14)+'</button>'
+  if(!(shift>0))return '';
+  return '<button class="rateTip" data-do="rateEvidence">기준금리 6개월 +'+shift.toFixed(2)+'%p · 인상기 오차 '+r[2]+'% '+icon('down',14)+'</button>'
 }
 commands.rateEvidence=()=>{
   const el=$('#detail .rateArchive');
@@ -102,10 +121,11 @@ function rateArchive(data,h){
   const dates=Object.keys(archive.cuts).sort();
   return '<details class="rateArchive"><summary>금리 상승기에 얼마나 맞았나요?<small>'+periodsF[h]+' 오차 '+r[2]+'% · 보합 '+r[3]+'%'+(r[2]>=r[3]?' · 보합 우세':'')+'</small></summary>'+
     '<p class="hint">'+ym(dates[0])+' ~ '+ym(dates.at(-1))+' 중 직전 6개월간 기준금리가 오른 '+dates.length+'개 시점 · '+num(r[0])+'건. 절대오차율 중앙값이 낮을수록 좋습니다.</p>'+
-    kv('기존 식 → 새 전망',r[1]+'% → '+r[2]+'%')+kv('기준금리 가정 추가',r[4]+'%')+kv('보합 가정',r[3]+'%')+
+    kv('기존 식 → 새 전망',r[1]+'% → '+r[2]+'%')+kv('보합 가정',r[3]+'%')+
+    [['2017~19년',archive.early],['2021~23년',archive.recent]].map(([title,x])=>kv(title+' · '+num(x[0])+'건',x[1]+'% → '+x[2]+'%')).join('')+
     '<table><thead><tr><th>기준 월</th><th>금리 변화</th><th>전망</th><th>보합</th></tr></thead><tbody>'+
     dates.map(d=>{const x=archive.cuts[d];return '<tr><td>'+ym(d)+'</td><td>+'+x[0]+'%p</td><td>'+x[3]+'%</td><td>'+x[4]+'%</td></tr>'}).join('')+'</tbody></table>'+
-    '<p class="hint">금리 가정은 기준금리가 1%p 오르면 예상 로그 가격이 0.01 낮아진다는 예시입니다. 단일 인상기의 반복 표본이라 다른 시기에도 같은 효과가 나타날지는 알 수 없습니다.</p>'+
+    '<p class="hint">두 인상기의 과거 결과를 보고 보정했습니다. 단지와 기간이 겹쳐 독립된 검증이 아니며 금리의 인과 효과를 뜻하지 않습니다.</p>'+
     '<p class="hint">'+govLink('https://github.com/gerald0704/apt-data/tree/'+data.regime.revision.replace('apt-data-',''),'국토부 실거래 재가공 자료')+'와 한국부동산원 주간지수로 재구성했습니다. 전 기간을 통틀어 '+data.regime.areas+'개 시군구에서 비교 가능한 거래를 확인했습니다. 최근 검증과 자료 범위가 다르고 미래 거래 및 정정 결과를 미리 알 수 없는 실제 상황과도 차이가 있습니다.</p></details>'
 }
 const stepLabels=['정비구역 지정','추진위 승인','조합설립 인가','사업시행 인가','관리처분 인가','착공','준공'];
@@ -121,7 +141,7 @@ function milestonesFor(a,data){
   }
   return (selected.length?'<div class="matchedSteps">단지명 일치 후보 · 지번 확인 필요'+selected.map(i=>timeline(history.rows[i],true)).join('')+'</div>':'')+
     '<details class="stageList"><summary>'+esc(history.city)+' 재건축 단계별 이력 '+history.rows.length+'곳</summary>'+
-    '<p class="hint">일자가 확인되는 일부 사업의 주요 기록입니다. 처음 확인한 인가일을 표시합니다. 변경·취소와 미수록 단계는 원문 확인이 필요합니다. 지번이 일치한다고 단정할 수 없어 예상가에 별도 웃돈을 더하지 않았습니다.</p>'+
+    '<p class="hint">일자가 확인되는 일부 사업의 주요 기록입니다. 시·도가 공개한 단계별 날짜를 표시합니다. 변경·취소와 미수록 단계는 원문 확인이 필요합니다. 지번이 일치한다고 단정할 수 없어 예상가에 별도 웃돈을 더하지 않았습니다.</p>'+
     '<input type="search" aria-label="재건축 이력 검색" class="projectSearch" placeholder="단지명 또는 사업 단계 검색"><div class="projects">'+history.rows.map(r=>timeline(r,false)).join('')+'</div><p hidden>검색 결과가 없습니다.</p></details>'
 }
 function renewalList(a,data){
@@ -157,7 +177,7 @@ function marketPanel(a,b,base,f){
   const apr=trial?.apr??Math.min(25,Math.max(0,initial+shift)),extra=trial?.extra??0,cap=!!trial?.cap;
   return '<section class="marketBox"><h2>금리·정책과 재건축</h2>'+
     '<div class="bokStrip"><span>기준금리 <b>'+value.toFixed(2)+'%</b></span><span>6개월 전 대비 <b>'+label+'</b></span></div>'+
-    '<p class="hint">'+govLink(bokSource,'한국은행')+' '+date+' 변경 · '+data.checked+' 확인<br>개인 대출금리와 다릅니다. 기준 전망에 별도 가산하지 않습니다.</p>'+
+    '<p class="hint">'+govLink(bokSource,'한국은행')+' '+date+' 변경 · '+data.checked+' 확인<br>개인 대출금리와 다릅니다. 전망 기준 월까지 6개월간 금리가 오르면 상승 폭과 기간에 따라 과거 추세의 비중을 줄입니다.</p>'+
     rateArchive(data,h)+milestonesFor(a,data)+renewalList(a,data)+
     (base?'<details class="funding" data-key="'+esc(key)+'" data-base="'+base+'" data-mid="'+mid+'" data-initial="'+initial+'"><summary>대출 상환액·분담금 계산</summary>'+
       '<p class="hint">기준 '+money(base)+'의 50%를 30년 원리금균등으로 빌린다고 가정합니다. 연 '+initial+'%에 최근 기준금리 변화폭을 한 번 더 적용한 예시로 시작합니다.</p>'+
@@ -165,8 +185,8 @@ function marketPanel(a,b,base,f){
       '<label class="capLabel"><input type="checkbox" class="cap" '+(cap?'checked':'')+'> 2025.10.15 발표 대출 상한 가정</label>'+
       '<div class="loanResults" aria-live="polite">'+loanDisplay(base,mid,initial,apr,cap,extra)+'</div>'+
       '<p class="hint">'+govLink('https://www.korea.kr/news/policyNewsView.do?newsId=148950973','당시 수도권·규제지역 주택 구입 상한')+'을 선택하면 15억 이하 6억, 25억 이하 4억, 초과 2억을 적용합니다. 시가 대신 거래 중앙값을 썼습니다. 현행 한도·대출 자격은 확인하지 않으며 DSR·LTV·예외·세금 등을 제외했습니다. 분담금은 직접 입력한 가정이며 실제 사업비나 투자 수익을 뜻하지 않습니다.</p></details>':'')+
-    (f&&test&&Number.isFinite(shock)&&test[0]===v.comparison[0]?'<details class="sensitivity"><summary>금리를 가격에 반영해 보면?</summary><p class="hint">'+asOf()+'까지 6개월간 기준금리 변화 '+(shock>0?'+':'')+shock.toFixed(2)+'%p를 적용한 예시입니다. 1%p 오를 때 예상 로그 가격이 0.01 낮아진다고 가정했습니다.</p>'+
-      kv('기준 전망',money(mid))+kv('금리 가정 적용',money(mid*Math.exp(-.01*shock)))+
+    (f&&test&&Number.isFinite(shock)&&test[0]===v.comparison[0]?'<details class="sensitivity"><summary>금리가 한 번 더 변한다면?</summary><p class="hint">'+asOf()+'까지 6개월간 기준금리 변화 '+(shock>0?'+':'')+shock.toFixed(2)+'%p가 다시 발생한다고 본 추가 시나리오입니다. 1%p 오를 때 예상 로그 가격이 0.01 낮아진다고 가정했습니다.</p>'+
+      kv('기준 전망',money(mid))+kv('추가 금리 변화 가정',money(mid*Math.exp(-.01*shock)))+
       '<p class="hint">'+periodsF[h]+' 과거 중앙 오차율 '+v.comparison[2]+'% → '+test[1]+'% · 검증 시점 중 금리 상승 '+test[2]+'회, 하락 '+test[3]+'회입니다. '+(!test[2]||!test[3]?'이 표본에 없는 시기는 별도의 금리 상승기 검증에서 확인하세요. ':'')+'가정에 따른 민감도이며 인과관계를 추정한 결과는 아닙니다.</p></details>':'')+
     marketEvents(b,data)+'</section>'
 }

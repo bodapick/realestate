@@ -22,7 +22,7 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
     const result=await p.evaluate(h=>{
       const r=pickRow(chosen),f=scenario(r,h),trades=records[0].filter(t=>area(t[1])===84);
       const data=outlookData(),hist=data.audit[chosen[0]].history;
-      const replay=replayBase(sampleMonths(trades),meta.months.length,hist.at(-1)[1],h);
+      const replay=replayBase(sampleMonths(trades),meta.months.length,hist.at(-1),h);
       const entries=historicalChecks(chosen,trades,h);
       return {match:replay.base===r[7][1]&&Math.abs(replay.change-f.change)<.00501,
         range:f.mid>f.lo&&f.mid<f.hi&&rangeError(chosen,h)>=data.eval[monthsF[h]].all[3],
@@ -84,9 +84,9 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   assert.ok(await p.evaluate(()=>{
     const sample=sampleMonths(records[0].filter(t=>area(t[1])===84)),cut=sample.length-12;
     const section=outlookData().audit[chosen[0]].history.find(v=>v[0]===meta.months[cut-1]);
-    const past=replayBase(sample,cut,section[1],1);
+    const past=replayBase(sample,cut,section,1);
     for(let m=cut;m<sample.length;m++)sample[m]=[1,1,1];
-    return !!past&&replayBase(sample,cut,section[1],1).mid===past.mid
+    return !!past&&replayBase(sample,cut,section,1).mid===past.mid
   }));
   assert.deepEqual(errors,[]);
   console.log('forecast, periods, history, local peers, compact vs full map, insufficient trades OK')

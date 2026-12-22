@@ -3,11 +3,11 @@ import json, gzip, math, sys
 from collections import defaultdict
 from statistics import median
 from current import read,write
-from insights import H,bp,trend,model
+from insights import H,bp,trend,model,stabilize
 import market_inputs as source
 import stages
 
-COHORT=source.BASE.with_name('value-v3-202611.json.gz')
+COHORT=source.BASE.with_name('value-v4-202611.json.gz')
 def clamp(x):return max(0,min(100,x))
 def distance(p,q):
     a,b,c,d=map(math.radians,[*p,*q])
@@ -37,19 +37,19 @@ def context(reg,annual,jobs):
            clamp(100-supply/annual*100/3) if supply and annual else None]
     return [x for x in items if x is not None]
 
-def scores(base,change,old,region,h,location,local):
+def scores(base,change,old,inputs,h,location,local):
     rate=.04/12
     payment=base*.5*rate/(1-(1+rate)**-360)
-    bill=clamp(100-payment/5)
-    def rounded(x):return math.floor(x*10+.5)/10
-    def legacy(x,life=2,cost=1):
-        return rounded((3*clamp(50+x*5)+cost*bill+life*location+sum(local))/(3+life+cost+len(local)))
+    region=inputs[0]
     strength=min(1,max(.25,abs(region)/.035))
     scale=min(1,max(.15,abs(region)/.02))*strength*(1.15 if region>0 else .7)
-    reg=100*math.expm1(region*({6:.95,12:1.35}[h]*scale if h<24 else 1.70))
-    price=50+25*math.tanh(change/10)+25*math.tanh((change-reg)/2)
-    full=rounded((50*price+20*location+6*100/(1+payment/200)+6*sum(local))/(76+6*len(local)))
-    return full,legacy(old),change,old,legacy(old,cost=0),legacy(old,life=0),legacy(change)
+    reg=region*({6:.95,12:1.35}[h]*scale if h<24 else 1.70)
+    def score(x,ref,life=20,cost=6):
+        price=50+25*math.tanh(x/10)+25*math.tanh((x-100*math.expm1(ref))/2)
+        total=(50*price+life*location+cost*100/(1+payment/200)+6*sum(local))/(50+life+cost+6*len(local))
+        return math.floor(total*10+.5)/10
+    current=stabilize(reg,H.index(h),*inputs)
+    return score(change,current),score(old,reg),change,old,score(old,reg,cost=0),score(old,reg,life=0)
 
 def collect(buckets,entries):
     # Select before checking whether any particular home resold.
@@ -72,7 +72,7 @@ def compare(d,stats,atlas,ctx,districts,freeze):
     for a in d['names']:
         if a[10]:annual[city[a[0]]]+=a[10][3]
     months={int(m):k+1 for k,m in enumerate(d['months'])}
-    back={h:[[] for _ in range(7)] for h in H}
+    back={h:[[] for _ in range(6)] for h in H}
     by_cut={h:defaultdict(lambda:[[],[],[]]) for h in H}
     saved=defaultdict(list)
     past={}
@@ -92,13 +92,13 @@ def compare(d,stats,atlas,ctx,districts,freeze):
             loc[i]=location
             series[i]=trades
             groups.append((i,84,trades))
-        for ym,region in stats['audit'][code]['history']:
+        for ym,*inputs in stats['audit'][code]['history']:
             cut=months[int(ym)]
             board={h:[] for h in H}
-            for i,b,base,x,n,logs,old in model(trend(groups,cut)[0],region):
+            for i,b,base,x,n,logs,old in model(trend(groups,cut)[0],*inputs):
                 trades=series[i]
                 count=sum(cut-6<m<=cut for m,p in trades)
-                values=[scores(base,bp(v)/100,bp(o)/100,region,h,loc[i],local) for h,v,o in zip(H,logs,old)]
+                values=[scores(base,bp(v)/100,bp(o)/100,inputs,h,loc[i],local) for h,v,o in zip(H,logs,old)]
                 if cut==36:
                     if freeze:saved[code].append([d['names'][i][2],base,count,[v[:3] for v in values]])
                     continue

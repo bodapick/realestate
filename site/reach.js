@@ -224,7 +224,7 @@ function nearbyHomes(p,opts=reach){
    for(const row of byBand[a.id][opts.type||0].values()){
     const b=row[2],v=row[opts.period];
     if(!v||b<0||opts.band>=0&&b!==opts.band||v[0]<opts.min)continue;
-    const recent=newRows(a,opts.type||0).find(t=>area(t[1])===b),last=recent?.[2]??row[5],day=recent?.[0]??row[3];
+    const recent=latestBand(a,opts.type||0,b),last=recent?.[3]??row[5],day=recent?.[1]??row[3];
     const price=opts.basis==='last'?last:opts.basis==='both'?Math.max(last,v[1]):v[1];
     if(opts.cap&&price>opts.cap||pick&&pick.count>=v[0])continue;
     const trip=travelTime(a);

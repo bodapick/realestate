@@ -1,9 +1,15 @@
 'use strict';
 let peerDB,contextDB,labFailed=false;
 const lab={sort:'under',strict:true,wider:false,get h(){return state.horizon},set h(v){state.horizon=v},interest:4,weights:[50,20,12,12,6],rows:[],cities:{},jobs:[]};
-const newRows=(a,t)=>meta.feed?.data[a.id]?.[t]||[];
+const newRows=(a,t)=>(meta.annual?loads.get(a[0])?.fresh:meta.feed?.data)?.[a.id]?.[t]||[];
+function latestBand(a,t,b){
+  if(meta.annual)return (stats?.latest?.[b]||bandRows.get(b)?.latest)?.[2*a.id+t];
+  const fresh=newRows(a,t).filter(x=>area(x[1])===b);
+  return [fresh.length-(meta.feed?.expired?.[a.id]?.[t]?.[b]||0),...(fresh[0]?.slice(0,3)||[])]
+}
 const feedOK=a=>!!meta.feed&&!meta.feed.skipped.includes(a[0]);
 function integrateFeed(){
+  if(meta.annual){lab.cities=meta.annual;checkAlerts();return}
   lab.cities={};
   for(const a of all){
     const k=cityKey(a);lab.cities[k]=(lab.cities[k]||0)+(a[10]?.[3]||0);
@@ -69,7 +75,7 @@ function evaluation(a,r){
   const f=scenario(r,lab.h);if(!f)return null;
   const d=localFacts(a);
   const payment=annuity(r[7][1]*.5,lab.interest,30);
-  const reference=regionalChange(outlookData().audit[a[0]].history.at(-1)[1],lab.h);
+  const reference=regionalChange(outlookData().audit[a[0]].history.at(-1),lab.h);
   const price=50+25*Math.tanh(f.change/10)+25*Math.tanh((f.change-reference)/2);
   const factors=[price,d.location,scoreAvg([d.flow,d.jobs]),scoreAvg([d.incoming,d.unsold]),100/(1+payment/200)];
   // Each demand/supply subindicator earns only its own half of the weight.

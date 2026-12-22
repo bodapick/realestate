@@ -89,6 +89,7 @@ def update_gg(data):
 def group(d,districts,online=False):
     data=json.loads(FILE.read_text('utf8'))
     if online:data['gg']=update_gg(data['gg'])
+    extras=json.loads(FILE.with_name('additional-stages.json').read_text('utf8'))
     groups={}
     for code,(p,name,*_) in d['places'].items():
         city=name.split()[0]
@@ -99,17 +100,20 @@ def group(d,districts,online=False):
         if p=='서울':
             city=name
             rows=[[title,events,url,'2026-12-22'] for key,(title,events,url) in data['seoul'].items() if key.startswith(code+'-') and events]
+        if p in extras:
+            source=extras[p]
+            rows=[[title,events,source['url'],source['asof']] for place,title,events in source['rows'] if place==name]
         if not rows:continue
         groups[code]=dict(city=city,rows=rows,links={})
     # Only unambiguous names across an entire source city. These remain candidates.
     bycity=defaultdict(lambda:defaultdict(list))
     for code,g in groups.items():
         for i,a in districts[code]:
-            bycity[g['city']][norm(a[3])].append((code,i))
+            bycity[d['places'][code][0],g['city']][norm(a[3])].append((code,i))
     for code,g in groups.items():
         for j,(name,*_) in enumerate(g['rows']):
             names={norm(t) for t in [name,*re.findall(r'\(([^()]+)\)',name)]}
-            matches={v for k in names if len(k)>=2 for v in bycity[g['city']].get(k,[])}
+            matches={v for k in names if len(k)>=2 for v in bycity[d['places'][code][0],g['city']].get(k,[])}
             if len(matches)==1:
                 home,i=matches.pop()
                 if home==code:g['links'].setdefault(str(i),[]).append(j)

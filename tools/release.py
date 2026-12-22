@@ -81,15 +81,46 @@ def split_stores(source, folder, pairs):
     print('Local store tiles',len(tiles),'outlets',sum(counts),flush=True)
 
 def write_catalog(folder, catalog):
-    # Columns compress repeated district, date and price values together.
-    # Keep the exact cross-file row order and preserve the original file:// loader.
-    cols = list(zip(*catalog['names'],strict=True))
-    if len(cols)!=12:
-        raise ValueError('Unexpected catalog structure')
-    compact = {k:v for k,v in catalog.items() if k!='names'}
-    compact['columns'] = cols
-    data = json.dumps(compact,ensure_ascii=False,separators=(',',':')).encode()
-    (folder/'catalog.bin').write_bytes(gzip.compress(data,compresslevel=6,mtime=0))
+    # Keep the default map exact without shipping all provisional contracts.
+    # Volume includes the sliding 12-month window. Valuations use complete months.
+    feed=catalog.get('feed') or {}
+    compact={k:v for k,v in catalog.items() if k not in ('names','feed')}
+    if feed:compact['feed']={k:v for k,v in feed.items() if k not in ('data','expired')}
+    cities=defaultdict(int)
+    bands=defaultdict(dict)
+    columns=[[] for _ in range(18)]
+    last_y=last_x=0
+    for i,a in enumerate(catalog['names']):
+        code,n,key,name,town,lot,year,y,x,quality,sale,rent=a
+        prov,city=catalog['places'][code][:2]
+        cities[prov+' '+city.split(' ')[0]]+=sale[3] if sale else 0
+        suffix=key.removeprefix(code+'-')
+        if suffix.isdigit() and key==code+'-'+str(int(suffix)):key=int(suffix)
+        lat,lon=round(y*1e6),round(x*1e6)
+        if lat/1e6!=y or lon/1e6!=x:raise ValueError('Coordinate precision')
+        row=[code,n,key,name,town,lot,year,lat-last_y,lon-last_x,quality]
+        last_y,last_x=lat,lon
+        adds=feed.get('data',{}).get(str(i),[[],[]])
+        expired=feed.get('expired',{}).get(str(i),[{},{}])
+        for t,entry in enumerate((sale,rent)):
+            fresh=adds[t]
+            counts={int(b):[-v] for b,v in expired[t].items()}
+            for trade in fresh:
+                b=math.floor(trade[1]+.00001)
+                values=counts.setdefault(b,[0])
+                if len(values)==1:values.extend(trade[:3])
+                values[0]+=1
+            for b,values in counts.items():bands[b][2*i+t]=values
+            if fresh or entry:
+                count=(entry[3] if entry else 0)+len(fresh)-sum(expired[t].values())
+                day,size,price=(fresh[0] if fresh else entry)[:3]
+                row.extend([day,size,price,count])
+            else:row.extend([None]*4)
+        for col,v in zip(columns,row,strict=True):col.append(v)
+    compact.update(columns=columns,annual=cities)
+    data=json.dumps(compact,ensure_ascii=False,separators=(',',':')).encode()
+    (folder/'catalog.bin').write_bytes(gzip.compress(data,compresslevel=9,mtime=0))
+    return bands
 
 def local_summaries(src, out, versions):
     """Only send location evidence and preview inputs for the selected district."""
@@ -98,7 +129,9 @@ def local_summaries(src, out, versions):
     catalog, atlas, context, stats = (decode(folder / (k+'.js')) for k in ('catalog', 'atlas', 'context', 'stats'))
     context['scoreAudit'] = forces['scores']
     (folder / 'context.js').write_bytes(f"initContext('{packed(context)}');\n".encode())
-    write_catalog(folder, catalog)
+    latest=write_catalog(folder,catalog)
+    stats['latest']=latest
+    (folder/'stats.js').write_bytes(f"initStats('{packed(stats)}');\n".encode())
     end = catalog['months'][-1]
     if any(db['end'] != end for db in (atlas, context, stats, forces)):
         raise ValueError('Mismatched snapshots')
@@ -127,9 +160,10 @@ def local_summaries(src, out, versions):
     versions['outlook'] = hashlib.sha256(blob).hexdigest()[:16]
     # Area links and ApplyHome price comparisons need only one size across the country.
     (folder / 'bands').mkdir(exist_ok=True)
-    for band, rows in bands.items():
+    for band in sorted(bands.keys() | latest.keys()):
         asset = f'bands/{band}'
-        content = f"initBand({band},'{packed(rows)}');\n".encode()
+        payload=[bands[band],latest.get(band,{})]
+        content = f"initBand({band},'{packed(payload)}');\n".encode()
         (folder / (asset+'.js')).write_bytes(content)
         versions[asset] = hashlib.sha256(content).hexdigest()[:16]
     districts = defaultdict(dict)
@@ -162,6 +196,8 @@ def local_summaries(src, out, versions):
         rows['_market'].update(reg=reg, jobs=jobs, check=peers['check'], count=peers['count'])
         rows['_market']['economy'] = dict(economy, rows=forces['rows'].get(code, []),links=forces['links'].get(code, {}),
                                          other=forces['other'].get(code, []),milestones=forces['milestones'].get(code))
+        fresh=(catalog.get('feed') or {}).get('data',{})
+        rows['_fresh']={i:fresh[str(i)] for i in rows if str(i) in fresh}
         path = folder / (code+'.js')
         original = path.read_text('utf-8').rstrip()
         if not original.startswith(f"loadArea.bind(null,'{code}')(") or not original.endswith(');'):
@@ -225,15 +261,15 @@ def build(src, out):
     # Fetch the selected district in parallel with the catalog. No user-supplied URL.
     header += """<script>
     if(location.protocol.startsWith('http')){
-      window.catalogRequest=fetch('data/catalog.bin?v='+window.bodaVersions.catalogBinary)
-        .then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+      window.catalogRequest=fetch('data/catalog.bin?v='+window.bodaVersions.catalogBinary,{priority:'high'})
+        .then(r=>r.ok?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json():null).catch(()=>null);
     }
     {const v=window.bodaVersions,apt=new URLSearchParams(location.hash.slice(1)).get('apt')||'',code=apt.slice(0,5);
      if(/^[0-9]{5}$/.test(code)&&v[code]){
        const l=document.createElement('link');l.rel='preload';l.as='script';l.href='data/'+code+'.js?v='+v[code];document.head.append(l)
      }}
     </script>"""
-    page = page.replace('</head>',header+'\n</head>')
+    page = page.replace('</title>','</title>\n'+header)
     index.write_text(page, encoding='utf-8')
 
 if __name__ == '__main__':

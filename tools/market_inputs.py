@@ -16,7 +16,7 @@ CACHE=ROOT.parent/'.public-inputs'/'macro.json'
 
 def rates(html):
     pattern=r'<td[^>]*>\s*(20\d{2})\s*</td>\s*<td[^>]*>\s*(\d{1,2})월\s*(\d{1,2})일\s*</td>\s*<td[^>]*>\s*([\d.]+)\s*</td>'
-    result=sorted([dt.date(int(y),int(m),int(d)).isoformat(),float(v)] for y,m,d,v in re.findall(pattern,html) if int(y)>=2020)
+    result=sorted([dt.date(int(y),int(m),int(d)).isoformat(),float(v)] for y,m,d,v in re.findall(pattern,html) if int(y)>=2015)
     if len(result)<15 or len({r[0] for r in result})!=len(result) or any(not 0<=r[1]<=25 for r in result):
         raise ValueError('BOK table incomplete')
     return result

@@ -63,7 +63,8 @@ function sampleMonths(trades){
 }
 // Replay the published signal with only the six months ending at each origin.
 // Nothing from the following period, including trade count, enters the estimate.
-function replayBase(blocks,end,region,h){
+function replayBase(blocks,end,input,h){
+  const region=input[1];
   const left=blocks.slice(end-6,end-3).flat(),right=blocks.slice(end-3,end).flat();
   const n=Math.min(left.length,right.length);
   if(!n||left.length+right.length<3)return null;
@@ -77,15 +78,17 @@ function replayBase(blocks,end,region,h){
   const offset=prices.reduce((s,p)=>s+Math.min(.07,Math.max(-.07,Math.log(p/base))),0)/prices.length;
   const extra=.2*strength*Math.min(.04,Math.max(-.04,Math.log(median(right)/base)));
   const trend=h<2?trendMultiplier(region)*signalScale(region)*([.95,1.35][h]*region+move)+extra:1.70*region+.55*correction;
-  const logChange=Math.min(.25,Math.max(-.25,trend+offset-.2*Math.max(-.1,Math.min(.1,drift))*(1-strength)));
+  const priorGain=Math.min(.25,Math.max(-.25,trend+offset-.2*Math.max(-.1,Math.min(.1,drift))*(1-strength)));
+  const logChange=steadyChange(priorGain,h,input,Math.log(median(right)/base),offset);
   return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
 }
 function historicalChecks(a,trades,h){
   const rows=[],blocks=sampleMonths(trades);
-  for(const [ym,region] of outlookData().audit[a[0]].history){
+  for(const input of outlookData().audit[a[0]].history){
+    const ym=input[0];
     const cut=meta.months.indexOf(ym)+1,target=cut+monthsF[h];
     if(cut<6||target>blocks.length)continue;
-    const estimate=replayBase(blocks,cut,region,h);
+    const estimate=replayBase(blocks,cut,input,h);
     if(!estimate)continue;
     const realized=blocks.slice(target-6,target).flat(),actual=realized.length>=3?median(realized):null;
     rows.push({ym,target:meta.months[target-1],...estimate,actual,count:realized.length})
@@ -180,13 +183,13 @@ function forecastPanel(a){
       return '<button data-map-h="'+k+'" aria-pressed="'+(k===h)+'"><span>'+label+'<small>'+horizonDate(k)+'</small></span><span>'+money(v.mid)+'<small>'+deltaMoney(v.mid-base)+'</small></span>'+rate(v.change)+'</button>'
     }).join('')+'</div><p class="hint">'+outlookWindow(h)+' 매매 중앙값 추정치입니다. 범위는 '+(bound>nation[3]?district:'전국')+' 과거 절대 로그 오차의 80번째 백분위수로 계산했습니다. 향후 포함 확률을 뜻하지 않습니다.</p></section>';
   html+=marketPanel(a,band,base,f)+errorReport(a,trades,h);
-  const regionShift=db.audit[a[0]].history.at(-1)[1];
+  const regionShift=db.audit[a[0]].history.at(-1);
   const regionRate=regionalChange(regionShift,h);
   const delta=f.change-regionRate;
   const rent=getRow(a.id,band,1)?.[7]||a.card?.rank.find(q=>q[0]===1&&q[1]===band)?.[3];
   const g=locationGrade(a);
   html+='<section class="outReasons"><h2>가격 전망을 움직인 요인</h2>'+
-    '<p class="auditVerdict">지역 흐름만 적용하면 '+pct(regionRate)+'입니다. 단지 거래를 반영해 '+(delta>0?'+':'')+delta.toFixed(2)+'%p 조정했습니다.</p>'+
+    '<p class="auditVerdict">단지별 거래 보정 전 기준은 '+pct(regionRate)+'입니다. 단지 거래를 반영해 '+(delta>0?'+':'')+delta.toFixed(2)+'%p 조정했습니다.</p>'+
     kv('단지 · 직전 3개월 대비',rate(p[0]/100))+kv('앞 3개월 / 뒤 3개월',num(sample.length-n)+'건 / '+n+'건')+
     kv('직거래 / 1~2층 거래',sample.filter(t=>t[4]).length+'건 / '+sample.filter(t=>t[3]>=1&&t[3]<=2).length+'건')+
     kv(esc(feature[2])+' 매매지수 · 26주',rate(feature[0]/100))+kv(esc(feature[2])+' 전세지수 · 26주',rate(feature[1]/100))+
@@ -194,7 +197,7 @@ function forecastPanel(a){
     '<p class="hint">한국부동산원 지수 '+esc(feature[3])+' 기준 · 지역 비교 조합 '+num(feature[5])+'개. 단지 내 층·향·상태 차이는 조정하지 않습니다. 직거래와 저층도 포함합니다.</p>'+
     (rent?.[0]>=3?kv('같은 면적 전세가율 · 6개월',(100*rent[1]/base).toFixed(1)+'%'):'')+
     (g?.total!=null?kv('생활 입지',pts(g.total)):'')+
-    '<p class="hint">전세가율과 생활 입지는 참고 지표입니다. 금리·공급·개발 계획은 예상가 계산에서 제외합니다.</p>'+
+    '<p class="hint">전세가율·입지·공급·개발 계획은 참고용입니다. '+(regionShift[2]>0?'기준금리 인상으로 지역 추세 반영을 줄일 수 있습니다.'+(h===2&&regionShift[2]>.25?' 이 2년 전망은 단지 거래 분포와 금리 가정만 반영합니다.':''):'1년 전망에 8주·13주 매매 흐름을 함께 반영합니다.')+'</p>'+
     jumpBtn('입지·수요·공급과 미래 가치 분석','research')+'</section>';
   return html+comparableOutlook(a,band,h)+customPrices(base,'같은 면적대의 6개월 매매 중앙값으로 시작합니다.')+
     '<footer>소수점 이하는 반올림합니다. 개별 주택의 매도가와 투자 수익을 보장하지 않습니다. <button data-do="method">전체 검증 결과</button></footer>'

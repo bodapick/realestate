@@ -127,8 +127,9 @@ function bandReady(b){
   return !!byBand||bandRows.has(b)||staged&&!window.bodaVersions['bands/'+b]
 }
 function initBand(b,encoded){
-  const task=unpack(encoded).then(rows=>{
+  const task=unpack(encoded).then(([rows,latest])=>{
     const dict=new Map();
+    dict.latest=latest;
     for(const [id,t,day,size,price,year,six] of rows)dict.set(id*2+t,{day,size,price,year,six});
     return dict
   });

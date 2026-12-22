@@ -7,8 +7,30 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import market_inputs as m
 from current import read
 import stages
+from insights import stabilize
 
 class EconomyTests(unittest.TestCase):
+    def test_new_records(self):
+        d=read('catalog')
+        data=json.loads(stages.FILE.with_name('additional-stages.json').read_text('utf8'))
+        self.assertEqual({k:len(v['rows']) for k,v in data.items()},{'인천':23,'대구':56,'전남광주':9,'울산':2})
+        places={tuple(p[:2]) for p in d['places'].values()}
+        self.assertEqual(sum(len(row[2]) for src in data.values() for row in src['rows']),273)
+        for prov,src in data.items():
+            for city,name,events in src['rows']:
+                self.assertIn((prov,city),places)
+                self.assertTrue(events and events[-1][0]<=src['asof'])
+
+    def test_tightening(self):
+        # Weak moves after a single hike, a rate shock, capped inputs and
+        # no double application to non-rising short and long forecasts.
+        for j in range(3):
+            self.assertEqual(stabilize(.1,j,.01,.25,.02,.03),.1)
+            self.assertAlmostEqual(stabilize(.1,j,.01,1,.02,.03),[.034,.012,-.01][j])
+            self.assertEqual(stabilize(.1,j,.01,3,.02,.03),stabilize(.1,j,.01,1.5,.02,.03))
+        for j in (0,2):self.assertEqual(stabilize(-.1,j,.04,0,.02,.03),-.1)
+        self.assertLess(stabilize(.1,1,.01,0,.001,.02),.1)
+
     def test_project_milestones(self):
         data=json.loads(stages.FILE.read_text('utf8'))
         rows=[r for key in ('gg','jb') for r in data[key]['rows']]+list(data['seoul'].values())
@@ -27,15 +49,15 @@ class EconomyTests(unittest.TestCase):
     def test_hold_period(self):
         regime=json.loads(m.BASE.with_name('regime.json').read_text('utf8'))
         for h in ('6','12','24'):
-            self.assertEqual(len(regime['rising'][h]['cuts']),8)
-            self.assertTrue(all('202108'<=k<='202305' for k in regime['rising'][h]['cuts']))
-        self.assertEqual(regime['rising']['12']['sum'][0],68128)
+            self.assertEqual(len(regime['rising'][h]['cuts']),12)
+            self.assertTrue(sum('202108'<=k<='202305' for k in regime['rising'][h]['cuts'])==8)
+        self.assertEqual(regime['rising']['12']['recent'][0],68128)
 
     def test_releases(self):
         base=json.loads(m.BASE.read_text('utf8'))
         self.assertEqual(m.rate_at(base['rates'],202606),2.5)
         self.assertEqual(m.rate_at(base['rates'],202607),2.75)
-        self.assertIsNone(m.rate_at(base['rates'],201901))
+        self.assertIsNone(m.rate_at(base['rates'],201401))
         with self.assertRaises(ValueError):m.rates('<html/>')
         with self.assertRaises(ValueError):m.projects(b'empty')
         rows,other=m.district_projects(read('catalog'),base)
