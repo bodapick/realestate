@@ -57,9 +57,15 @@ function renderDetail(){
   for(const row of rs){
     const key=area(row[1]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row)
   }
-  if(state.size!=null&&!groups.has(state.size))state.size=null;
-  if(state.panel==='research'&&labFiles.every(k=>!failedFiles.has(k)))needData(labFiles);
-  if(state.panel==='estimate'&&!failedFiles.has('stats'))needData(['stats']);
+  if(state.size!=null&&!groups.has(state.size)){
+    if(state.panel==='actual')state.size=null;
+    else groups.set(state.size,[])
+  }
+  if(state.panel==='research'&&!readyLab()){
+    if(a.card&&districtMarket(a))requestOutlook();
+    else if(labFiles.every(k=>!failedFiles.has(k)))needData(labFiles)
+  }
+  if(state.panel==='estimate')requestOutlook();
   if(state.size!=null&&state.panel==='actual')requestBand(state.size);
   const sorted=[...groups.keys()].sort((a,b)=>a-b);
   const sizes=sorted.map(k=>[k,k+'㎡대']);
@@ -76,14 +82,14 @@ function renderDetail(){
   let html=scopeBack()+'<section class="summary"><div class="row start"><button class="square backList" aria-label="지도 목록으로" title="지도 목록으로" data-do="listBack">'+icon('back',21)+'</button><div class="title"><h1>'+esc(a[3])+'</h1><a class="addr" href="'+url+'" target="_blank" rel="noopener">'+esc(addr(a))+' '+icon('ext',13)+'</a></div><button class="square '+(fav?'filled':'')+'" data-do="star" title="관심 단지" aria-label="관심 단지" aria-pressed="'+fav+'">'+icon('star',21)+'</button><button class="square" data-do="share" aria-label="단지 링크 복사" title="단지 링크 복사">'+icon('share',20)+'</button></div>';
   if(!feedOK(a)||daysOld(meta.feed.asof)>2)html+='<button data-do="info" class="ageNote">'+icon('info',14)+(feedOK(a)?'갱신 지연 · '+esc(meta.feed.asof.slice(0,10))+' 집계':'잠정분 미수록 · '+asOf()+'까지')+'</button>';
   const facts='<div class="facts">'+(a[6]?a[6]+'년 준공':'준공연도 미상')+'<i></i>'+(a[9]===1?(atlas?.detail[a[2]]?.[0]||a.card?.label||'단지 위치 추정'):a[9]===2?'읍면동 중심 · 단지 좌표 미확인':'시군구 중심 · 단지 좌표 미확인')+'</div>';
-  if(state.panel==='actual')html+=pricePair(last)+nearbyOffers('detail')+'<div class="simpleActions">'+button('quick',icon('pin',15)+'주변 시설')+button('travel','길찾기')+'<button data-do="deals">거래 내역 '+icon('down',14)+'</button></div>';
-  if(rs.length)html+='<div class="row sizeLine"><span>전용면적</span>'+selectSize+'</div>';
-  if(state.panel!=='actual')html+=facts+evidenceLink(a);
+  if(state.panel==='actual')html+=pricePair(last)+quickInsight(a)+nearbyOffers('detail')+'<div class="simpleActions">'+button('quick',icon('pin',15)+'주변 시설')+button('travel','길찾기')+'<button data-do="deals">거래 내역 '+icon('down',14)+'</button></div>';
+  if(sizes.length)html+='<div class="row sizeLine"><span>전용면적</span>'+selectSize+'</div>';
+  if(state.panel!=='actual')html+='<p class="basisLine">'+(a[6]?a[6]+'년 준공 · ':'')+asOf()+' 매매 집계 기준</p>';
   else html+=userPosition(a);
   html+='</section>'+panelBar();
-  if(state.panel==='research'){ $('#detail').innerHTML=html+researchPanel(a);setHash();return }
+  if(state.panel==='research'){ $('#detail').innerHTML=html+researchPanel(a)+'<section class="aroundApt">'+facts+evidenceLink(a)+'</section>';setHash();return }
   if(state.panel==='estimate'&&!state.type){
-    $('#detail').innerHTML=html+forecastPanel(a);
+    $('#detail').innerHTML=html+forecastPanel(a)+'<section class="aroundApt">'+facts+evidenceLink(a)+'</section>';
     setHash();return
   }
   if(!last){
@@ -107,7 +113,7 @@ function renderDetail(){
     html+='</tbody></table>'+(subset.length>state.limit?'<button class="more" data-do="more">거래 더 보기 '+icon('down',16)+'</button>':'')+'</section>';
   }
   if(!subset.length)html+='<section class="deals"><h2>실거래 내역</h2><p>이 기간에 '+kind()+' 거래가 없습니다.</p></section>';
-  html+='<section class="aroundApt"><h2>단지와 주변</h2>'+facts+evidenceLink(a,true)+'</section>'+feedLine(a)+quickInsight(a);
+  html+='<section class="aroundApt"><h2>단지와 주변</h2>'+facts+evidenceLink(a,true)+'</section>'+feedLine(a);
   if(rec)html+='<button class="indexjump" data-jump="'+idx+'">'+icon('chart')+'<span>'+esc(rec[1])+' '+kind()+'지수 · 4주</span>'+rate(change)+icon('next',16)+'</button>';
   html+='<footer>국토교통부 실거래 공개자료 · '+ym(months.at(-1))+' 계약분까지<br>최근 신고분은 추가·해제될 수 있습니다. 중앙값은 수록 거래의 중간 가격으로, 매물 호가나 감정가와 다릅니다. <button data-do="info">집계 기준</button> · <a target="_blank" rel="noopener" href="https://rt.molit.go.kr/pt/gis/gis.do">국토부에서 대조하기 ↗</a></footer>';
   $('#detail').innerHTML=html;

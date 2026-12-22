@@ -45,7 +45,11 @@ async function loadArea(code,encoded,cards){
   if(!slot)return;
   try{
     const [data,extra]=await Promise.all([unpack(encoded),cards?unpack(cards).catch(()=>null):null]);
-    if(extra)for(const [id,card] of Object.entries(extra))all[id].card=card;
+    if(extra){
+      slot.market=extra._market;
+      delete extra._market;
+      for(const [id,card] of Object.entries(extra))all[id].card=card
+    }
     slot.done=true;slot.ok(data);
     // Keep active selections and pending downloads. Revisit older districts via HTTP cache.
     for(const [k,v] of loads){
@@ -114,6 +118,7 @@ async function initCatalog(encoded,preloaded){
     const q=new URLSearchParams(location.hash.slice(1));
     state.type=Number(q.get('type')==='rent');
     state.size=q.has('apt')&&q.has('area')?Number(q.get('area')):q.has('band')?Number(q.get('band')):null;
+    if(!Number.isInteger(state.size)||state.size<=0||state.size>500)state.size=null;
     state.horizon=['6','12','24'].includes(q.get('outlook'))?monthsF.indexOf(+q.get('outlook')):1;
     chosen=byKey.get(q.get('apt'))||byKey.get('11710-6346')||all[0];
     if(q.has('apt')||q.has('outlook')||q.has('research'))selectApt(chosen,true,false,null,q.has('outlook')?'estimate':q.has('research')?'research':'actual');
@@ -171,16 +176,16 @@ async function selectApt(a,initial=false,keepFilters=false,band=null,panel='actu
   $('#query').value='';$('#clear').hidden=true;hideResults();
   if(!initial){state.size=band;if(!keepFilters)state.budget=state.age=state.area=0}
   state.panel=panel;
-  if(panel==='estimate')state.type=0;
+  if(panel==='estimate'||panel==='research')state.type=0;
   if(state.type||!keepFilters&&state.metric==='forecast')state.metric='price';
   if(panel==='estimate')state.metric='forecast';
+  if(panel!=='actual'&&narrowScreen.matches)layout('detail');
   state.limit=8;
-  if(panel!=='estimate'&&!summary(a)&&a[11-state.type]&&!keepFilters){state.type=1-state.type;toast(kind()+' 거래가 있는 단지입니다.')}
+  if(panel==='actual'&&!summary(a)&&a[11-state.type]&&!keepFilters){state.type=1-state.type;toast(kind()+' 거래가 있는 단지입니다.')}
   state.period=Math.min(state.period,state.type?12:36);
   $('#detail').innerHTML='<p class="blank">거래 내역을 불러오는 중입니다.</p>';
-  if(panel==='estimate')needData(['stats']);
+  if(panel==='estimate'||panel==='research')requestOutlook();
   else if(state.size!=null)requestBand(state.size);
-  if(panel==='research')needData(labFiles);
   setTab('map');center();
   try{
     const data=await requestArea(a[0]);if(token!==version)return;
@@ -280,8 +285,8 @@ function drawMarkers(){
     }
   }
   const basis=state.size==null?(predict?'대표 면적':'전체 면적'):bandName(state.size);
-  const busy=!byBand&&(predict||state.size!=null&&!bandReady(state.size));
-  const note=busy?(failedFiles.has('stats')?'자료 오류 · 다시 시도해 주세요':'지도 가격을 불러오는 중…'):zoom<=11?basis+' 지역별 12개월 거래량':predict?basis+' · 6개월 중앙값 대비 전망':(vol?'':'최근 1건 · ')+basis+' 12개월 거래량';
+  const busy=predict?!outlookData():state.size!=null&&!bandReady(state.size);
+  const note=busy?(failedFiles.has(predict?'outlook':'stats')?'자료 오류 · 다시 시도해 주세요':'지도 가격을 불러오는 중…'):zoom<=11?basis+' 지역별 12개월 거래량':predict?basis+' · 6개월 중앙값 대비 전망':(vol?'':'최근 1건 · ')+basis+' 12개월 거래량';
   $('#mapnote').innerHTML=esc(note)+'<span> · '+(predict||!meta.feed?asOf()+'까지':ym(meta.feed.months.at(-1))+' 잠정'+(meta.feed.skipped.length?' · 일부 지역 제외':''))+'</span>';
 }
 function hideResults(){$('#results').hidden=true;searchIndex=-1}

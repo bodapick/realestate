@@ -137,10 +137,19 @@ print('Peer bands',peers['count'],'proximity',len(context['nearby']))
 assert d['months'][-1]==stats['end'] and stats['sites']==len(stats['pred'])
 assert stats['count']==sum(len(bands) for bands in stats['pred'].values())
 assert set(stats['features'])==set(d['places'])
+assert set(stats['audit'])==set(d['places'])
 for horizon,series in stats['eval'].items():
     assert len(series['cuts'])=={6:9,12:7,24:3}[int(horizon)]
     assert all(math.isfinite(v) and v>=0 for v in series['all'])
     assert sum(v[0] for v in series['cuts'].values())==series['all'][0]
+    assert sum(v['by'][horizon][0] for v in stats['audit'].values()) == series['all'][0]
+    for district in stats['audit'].values():
+        hist = district['history']
+        assert [row[0] for row in hist] == [d['months'][i-1] for i in (6,9,12,15,18,21,24,27,30,36)]
+        assert all(math.isfinite(r) and abs(r)<=.120001 for _,r in hist)
+        size, model, naive, err, eligible, cuts, wins = district['by'][horizon]
+        assert 0 <= size <= eligible and 0 <= wins <= cuts <= len(series['cuts'])
+        assert (not size and model is naive is err is None) or (size and min(model,naive,err)>=0)
     top,observed,over,_=series['top84']
     assert 0<=over<=observed<=top and observed>0
 ranked={(r[0],r[1],r[2]):r for r in stats['rank']}
@@ -201,6 +210,17 @@ for i,a in enumerate(d['names']):
                 assert bool(pred)==(0<count3<count6 and count6>=3)
                 if pred:
                     assert pred[1]==min(count3,count6-count3) and all(abs(f)<3000 for f in pred[2:])
+                    # Independent reconstruction of the signal used by the
+                    # historical replay in site/projection.js, for every band.
+                    recent=median(v[2] for v in g[:count3])
+                    prior=median(v[2] for v in g[count3:count6])
+                    assert abs((recent/prior-1)*10000-pred[0])<=.500001
+                    region=stats['audit'][a[0]]['history'][-1][1]
+                    signal=max(-.12,min(.12,2*math.log(recent/prior)))
+                    adjust=.35*pred[1]/(pred[1]+5)*(signal-region)
+                    for j,(weight,local) in enumerate(((.95,.95),(1.35,.8),(1.7,.55))):
+                        raw=10000*math.expm1(weight*region+local*adjust)
+                        assert abs(raw-pred[2+j])<=.500001
                     tested+=1
 assert not ranked and tested==stats['count']
 print('OK',len(stats['rank']),'rank series',tested,'scenario bands')

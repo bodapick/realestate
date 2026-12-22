@@ -1,0 +1,201 @@
+'use strict';
+// The forecast view needs a small subset of the national ranking. When the
+// full index arrives it becomes the sole source for both map and comparisons.
+let compactOutlook;
+const outlookData=()=>byBand?stats:compactOutlook;
+function requestOutlook(){
+  if(!outlookData()&&!failedFiles.has('outlook')&&!requestsInFlight.has('stats')&&!requestsInFlight.has('outlook'))needData(['outlook'])
+}
+async function initOutlook(encoded){
+  const raw=await unpack(encoded);
+  if(raw.end!==meta.months.at(-1)||!raw.audit||!raw.eval)throw Error('Inconsistent outlook dates');
+  if(byBand)return;
+  const index=new Map();
+  for(const [id,b,day,n,base,volume] of raw.rows){
+    if(!all[id]||!raw.pred[id]?.[b]||!raw.audit[all[id][0]]||n<3||!(base>0))throw Error('Invalid outlook record');
+    const r=[id,0,b,day,null,null,null,[n,base],[volume]];
+    if(!index.has(id))index.set(id,new Map());
+    index.get(id).set(b,r)
+  }
+  delete raw.rows;
+  compactOutlook={...raw,index};
+  if(state.tab==='map'&&['estimate','research'].includes(state.panel)){
+    if(records)renderDetail();
+    drawMarkers()
+  }
+}
+function outlookRows(a){
+  const bands=byBand?.[a.id]?.[0]||compactOutlook?.index.get(a.id);
+  return bands?[...bands.values()].filter(prediction).sort((x,y)=>y[7][0]-x[7][0]||y[3]-x[3]):[]
+}
+function compactRow(a,b){
+  const rows=compactOutlook?.index.get(a.id);
+  if(!rows)return;
+  return b==null?outlookRows(a)[0]:rows.get(b)
+}
+function chooseHorizon(h){
+  if(Number.isInteger(h)&&h>=0&&h<3)state.horizon=h
+}
+function openProjection(){
+  if(!chosen||browse.active)return;
+  state.panel='estimate';state.type=0;state.metric='forecast';
+  requestOutlook();
+  if(narrowScreen.matches)layout('detail');
+  drawFilters();drawMarkers();renderDetail();$('#detail').scrollTop=0
+}
+function areaTest(a,h){return outlookData().audit[a[0]].by[monthsF[h]]}
+function sufficientTest(v){return v[0]>=200&&v[5]>=3}
+function rangeError(a,h){
+  const local=areaTest(a,h),national=outlookData().eval[monthsF[h]].all[3];
+  return sufficientTest(local)?Math.max(local[3],national):national
+}
+const deltaMoney=n=>Math.abs(n)<.5?'0원':(n>0?'+':'−')+money(Math.abs(n));
+const outlookWindow=h=>{
+  const end=meta.months.at(-1);
+  const start=new Date(Date.UTC(+end.slice(0,4),+end.slice(4)-1+monthsF[h]-5,1));
+  return start.toISOString().slice(0,7).replace('-','.')+' ~ '+horizonDate(h)
+};
+function sampleMonths(trades){
+  const start=+meta.months[0],monthIndex=m=>12*(Math.floor(m/100)-Math.floor(start/100))+m%100-start%100;
+  const blocks=meta.months.map(()=>[]);
+  for(const row of trades)blocks[monthIndex(Math.floor(row[0]/100))]?.push(row[2]);
+  return blocks
+}
+// Replay the published signal with only the six months ending at each origin.
+// Nothing from the following period, including trade count, enters the estimate.
+function replayBase(blocks,end,region,h){
+  const left=blocks.slice(end-6,end-3).flat(),right=blocks.slice(end-3,end).flat();
+  const n=Math.min(left.length,right.length);
+  if(!n||left.length+right.length<3)return null;
+  const base=median([...left,...right]);
+  const own=Math.max(-.12,Math.min(.12,2*Math.log(median(right)/median(left))));
+  const correction=.35*n/(n+5)*(own-region);
+  const logChange=[.95,1.35,1.70][h]*region+[.95,.8,.55][h]*correction;
+  return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
+}
+function historicalChecks(a,trades,h){
+  const rows=[],blocks=sampleMonths(trades);
+  for(const [ym,region] of outlookData().audit[a[0]].history){
+    const cut=meta.months.indexOf(ym)+1,target=cut+monthsF[h];
+    if(cut<6||target>blocks.length)continue;
+    const estimate=replayBase(blocks,cut,region,h);
+    if(!estimate)continue;
+    const realized=blocks.slice(target-6,target).flat(),actual=realized.length>=3?median(realized):null;
+    rows.push({ym,target:meta.months[target-1],...estimate,actual,count:realized.length})
+  }
+  return rows.reverse()
+}
+function replayReport(a,trades,h){
+  const rows=historicalChecks(a,trades,h),valid=rows.filter(x=>x.actual);
+  if(!rows.length)return '<p class="hint">당시 표본 기준을 만족한 기간이 없어 이 면적의 과거 전망을 비교할 수 없습니다.</p>';
+  const latest=valid[0];
+  const detail=rows.map(row=>'<tr><td>'+ym(row.ym)+'<small>→ '+ym(row.target)+'</small></td><td>'+pretty(row.mid)+'</td><td>'+(row.actual?pretty(row.actual):'표본 부족')+'<small>'+row.count+'건</small></td><td>'+(row.actual?(100*Math.abs(row.mid/row.actual-1)).toFixed(1)+'%':'—')+'</td></tr>').join('');
+  return '<details class="pastCalls"><summary>이 단지의 과거 전망 · '+valid.length+'/'+rows.length+'회 확인</summary>'+
+    (latest?'<p class="hint">'+ym(latest.ym)+' 기준 '+periodsF[h]+' 전망 '+pretty(latest.mid)+' · 실제 '+pretty(latest.actual)+'</p>':'')+
+    '<table><thead><tr><th>기준 → 목표</th><th>예상</th><th>실제</th><th>오차율</th></tr></thead><tbody>'+detail+'</tbody></table>'+
+    '<p class="hint">같은 면적대의 당시 거래와 지역 지표로 다시 계산했습니다. 목표 월까지 6개월간 거래가 3건 미만이면 실제값을 비워 둡니다. 당시 신고 지연과 정정 전 기록은 복원하지 못했습니다.</p></details>'
+}
+function errorReport(a,trades,h){
+  const v=areaTest(a,h),nation=outlookData().eval[monthsF[h]],ok=sufficientTest(v),city=esc(meta.places[a[0]][1]);
+  const row=(label,x)=>'<tr><td>'+label+'</td><td>'+num(x[0])+'</td><td>'+(x[0]?x[1]+'%':'—')+'</td><td>'+(x[0]?x[2]+'%':'—')+'</td></tr>';
+  const verdict=!ok?'지역 검증 기준(확인 200건·3개 시점)에 미달해 전국 기준을 씁니다.':v[1]<v[2]?'이 지역에서 기존 가격을 유지한다고 본 경우보다 오차가 작았습니다.':v[1]===v[2]?'이 지역에서는 보합 가정과 오차가 같았습니다.':'이 지역에서는 보합 가정이 더 정확했습니다. 전망을 보수적으로 해석하세요.';
+  return '<section class="proof"><div class="row"><h2>'+periodsF[h]+' 전망은 얼마나 맞았나요?</h2><button class="explain" data-do="method">검증 방식</button></div>'+
+    '<p class="hint">절대오차율 중앙값 · 낮을수록 정확합니다.</p>'+
+    '<table><thead><tr><th>검증 범위</th><th>확인 수</th><th>전망</th><th>보합 가정</th></tr></thead><tbody>'+row(city,v)+row('전국',nation.all)+'</tbody></table>'+
+    '<p class="auditVerdict">'+verdict+'</p><p class="hint">지역 내 거래 요건을 충족한 모든 면적을 합쳐 '+num(v[4])+'건 중 '+num(v[0])+'건을 확인했습니다. '+(v[5]?'기준 시점 '+v[5]+'회 중 '+v[6]+'회에서 전망의 중앙 오차가 더 작았습니다. ':'')+'같은 단지와 기간이 겹쳐 독립된 사례는 아닙니다.</p>'+
+    replayReport(a,trades,h)+'</section>'
+}
+function comparableOutlook(a,band,h){
+  const peers=[];
+  for(const other of byDistrict.get(a[0])){
+    const row=byBand?getRow(other.id,band):compactRow(other,band),p=prediction(row);
+    if(p)peers.push({a:other,r:row,gain:p[h+2]})
+  }
+  peers.sort((x,y)=>y.gain-x.gain||y.r[7][0]-x.r[7][0]||y.r[3]-x.r[3]||x.a.id-y.a.id);
+  const mine=peers.find(x=>x.a===a);
+  if(!mine||peers.length<3)return '<section class="peerForecast"><h2>같은 면적대 비교</h2><p class="hint">같은 시군구에 전망이 있는 '+bandName(band)+' 단지가 3곳 미만입니다.</p>'+jumpBtn('지역 전체 전망 보기','localFuture')+'</section>';
+  const mid=median(peers.map(x=>x.gain))/100;
+  const diff=mine.gain/100-mid;
+  return '<section class="peerForecast"><div class="row"><h2>'+esc(meta.places[a[0]][1])+' · '+bandName(band)+'</h2><b>'+periodsF[h]+' 전망</b></div>'+
+    '<p class="hint">전망 가능 '+peers.length+'곳의 예상 등락률 중앙값 '+pct(mid)+' · 이 단지 '+(diff>0?'+':'')+diff.toFixed(2)+'%p</p>'+
+    peers.slice(0,3).map(({a:other,gain,r},i)=>'<button class="peerOut" data-out-apt="'+other.id+'" data-out-band="'+band+'" '+(other===a?'disabled':'')+'><span>'+(i+1)+'</span><span>'+esc(other[3])+'<small>'+esc(other[4])+' · '+r[7][0]+'건 · 기준 '+short(r[7][1])+'</small></span>'+rate(gain/100)+'</button>').join('')+
+    '<button class="more" data-out-rank="'+band+'">같은 면적 전망 순위 전체 보기 '+icon('next',14)+'</button><p class="hint">거래 표본이 다른 단지끼리의 계산 순위입니다. 근소한 차이는 오차 범위 안에서 바뀔 수 있습니다.</p></section>'
+}
+function customPrices(base,metaNote){
+  return '<section class="stress"><h2>내가 생각하는 가격으로 계산</h2><p class="hint">'+esc(metaNote)+'</p>'+
+    '<label>기준 금액 (만원)<input type="number" id="manualPrice" inputmode="numeric" min="1" max="100000000" value="'+(base?Math.round(base):'')+'" placeholder="금액 입력"></label>'+
+    '<label>연간 변동률 <output id="stressVal">0%</output></label><input id="stressSlider" type="range" aria-label="직접 가정하는 연간 변동률" min="-15" max="15" value="0" step="0.5">'+
+    '<div class="range"><span>−15%</span><span>+15%</span></div><div class="trial" id="trial" aria-live="polite">'+(base?manualScenario(Math.round(base),0):'기준 금액을 입력하세요.')+'</div><p class="hint">직접 정한 연간 변동률을 복리로 적용한 예시입니다. 전망과 순위에는 영향을 주지 않습니다.</p></section>'
+}
+function noProjection(a,rows){
+  const from=+meta.months.at(-6)*100,mid=+meta.months.at(-3)*100,end=+meta.months.at(-1)*100+31;
+  const trades=records[0].filter(r=>r[0]<=end&&(state.size==null||area(r[1])===state.size));
+  const b=state.size??trades.map(t=>area(t[1]))[0];
+  const subset=trades.filter(t=>area(t[1])===b),sample=subset.filter(t=>t[0]>=from);
+  const recent=sample.filter(t=>t[0]>=mid).length;
+  const detail=b==null?'완료 월까지 매매 기록이 없습니다.':bandName(b)+' 매매 '+sample.length+'건 · 앞 3개월 '+(sample.length-recent)+'건, 뒤 3개월 '+recent+'건';
+  return '<section class="insufficient"><h2>매매 전망을 보류했어요</h2><p>'+detail+'</p><p>같은 단지·전용면적대에서 6개월 동안 3건 이상, 앞뒤 3개월에 각각 거래가 필요합니다. 잠정 거래는 제외합니다.</p>'+
+    (rows.length?'<h3>전망이 있는 면적</h3><div class="altBands">'+rows.map(v=>'<button data-size="'+v[2]+'">'+bandName(v[2])+' · '+v[7][0]+'건</button>').join('')+'</div>':'')+
+    jumpBtn('같은 지역의 전망 가능 단지 보기','localFuture')+jumpBtn('거래와 무관한 입지 근거 보기','grade')+'</section>'+
+    customPrices(sample.length?median(sample.map(t=>t[2])):null,sample.length?bandName(b)+' 6개월 매매 중앙값으로 시작합니다. 거래가 드문 면적이므로 참고만 하세요.':'매매가 또는 확인한 호가를 직접 입력하세요.')
+}
+function forecastPanel(a){
+  const db=outlookData();
+  if(!db)return staged?dataStatus(['outlook'],'retryAnalysis'):missingStats();
+  const h=state.horizon,rows=outlookRows(a),r=state.size==null?rows[0]:rows.find(s=>s[2]===state.size);
+  if(!r)return noProjection(a,rows);
+  const band=r[2],p=prediction(r),base=r[7][1],f=scenario(r,h),feature=db.features[a[0]];
+  const error=areaTest(a,h),nation=db.eval[monthsF[h]].all;
+  const local=sufficientTest(error),bound=rangeError(a,h),district=esc(meta.places[a[0]][1]);
+  const uncertain=f.lo<=base&&f.hi>=base;
+  const trades=records[0].filter(t=>area(t[1])===band),last=trades[0];
+  const sample=trades.filter(t=>t[0]>=+meta.months.at(-6)*100&&t[0]<=+meta.months.at(-1)*100+31);
+  const n=sample.filter(t=>t[0]>=+meta.months.at(-3)*100).length;
+  const risk=[];
+  if(!local)risk.push('지역 검증 표본이 부족해 전국 오차를 사용했습니다.');
+  if(p[1]===1)risk.push('한쪽 3개월 구간의 거래가 1건뿐입니다.');
+  if(local&&error[1]>=error[2])risk.push('과거 지역 검증에서 보합 가정보다 정확하지 않았습니다.');
+  if(h===2)risk.push('2년 전망은 과거 검증 시점이 3회뿐입니다.');
+  if(uncertain)risk.push('과거 오차를 반영하면 상승과 하락이 모두 가능합니다.');
+  const tabs=seg(periodsF.map((v,i)=>[i,v]),h,'map-h');
+  let html='<section class="projection"><div class="row"><h2>'+bandName(band)+' 매매 전망</h2><button class="explain" data-do="method">'+icon('info',15)+' 계산 기준</button></div>'+
+    '<div class="horizonPick">'+tabs+'</div><div class="priceOut" aria-live="polite"><span>'+horizonDate(h)+'까지 6개월 예상 중앙값</span>'+
+    '<div class="outTotal"><strong>약 '+money(f.mid)+'</strong>'+rate(f.change)+'</div>'+
+    '<div class="baseOut"><span>기준 '+money(base)+'</span><b>'+deltaMoney(f.mid-base)+'</b></div>'+
+    '<div class="outBand"><span>과거 오차 반영 범위</span><b>'+pretty(f.lo)+' ~ '+pretty(f.hi)+'</b></div></div>'+
+    '<p class="hint">'+ym(meta.months.at(-6))+' ~ '+asOf()+' 매매 '+r[7][0]+'건의 중앙값 기준'+(state.size==null?' · 전망 가능한 거래 최다 면적':'')+'</p>'+
+    (risk.length?'<p class="riskOut">'+risk.join(' ')+'</p>':'')+
+    (last?'<div class="lastOut"><span>최근 실거래 '+money(last[2])+'<small>'+ymd(last[0])+' · '+(last[3]?last[3]+'층':'층 미상')+' '+contractTag(last[0])+'</small></span><span>최근 거래 대비<b>'+deltaMoney(f.mid-last[2])+'</b></span></div>':'')+
+    '<div class="outLinks"><button data-do="research">미래 가치 분석 '+icon('next',15)+'</button><button data-do="outProof">과거 오차 보기 '+icon('down',15)+'</button></div>'+
+    forecastGraph(r)+'<div class="flegend"><i></i>예상 중앙값 <i></i>과거 오차 범위</div>'+
+    '<div class="outTargets">'+periodsF.map((label,k)=>{
+      const v=scenario(r,k);
+      return '<button data-map-h="'+k+'" aria-pressed="'+(k===h)+'"><span>'+label+'<small>'+horizonDate(k)+'</small></span><span>'+money(v.mid)+'<small>'+deltaMoney(v.mid-base)+'</small></span>'+rate(v.change)+'</button>'
+    }).join('')+'</div><p class="hint">'+outlookWindow(h)+' 매매 중앙값 추정치입니다. 범위는 '+(bound>nation[3]?district:'전국')+' 과거 절대 로그 오차의 80번째 백분위수로 계산했습니다. 향후 포함 확률을 뜻하지 않습니다.</p></section>';
+  html+=errorReport(a,trades,h);
+  const regionShift=db.audit[a[0]].history.at(-1)[1];
+  const regionRate=100*Math.expm1([.95,1.35,1.70][h]*regionShift);
+  const delta=f.change-regionRate;
+  const rent=getRow(a.id,band,1)?.[7]||a.card?.rank.find(q=>q[0]===1&&q[1]===band)?.[3];
+  const g=locationGrade(a);
+  html+='<section class="outReasons"><h2>가격 전망을 움직인 요인</h2>'+
+    '<p class="auditVerdict">지역 흐름만 적용하면 '+pct(regionRate)+'입니다. 단지 거래를 반영해 '+(delta>0?'+':'')+delta.toFixed(2)+'%p 조정했습니다.</p>'+
+    kv('단지 · 직전 3개월 대비',rate(p[0]/100))+kv('앞 3개월 / 뒤 3개월',num(sample.length-n)+'건 / '+n+'건')+
+    kv('직거래 / 1~2층 거래',sample.filter(t=>t[4]).length+'건 / '+sample.filter(t=>t[3]>=1&&t[3]<=2).length+'건')+
+    kv(esc(feature[2])+' 매매지수 · 26주',rate(feature[0]/100))+kv(esc(feature[2])+' 전세지수 · 26주',rate(feature[1]/100))+
+    kv('지역 거래 흐름 · 3개월',feature[4]==null?'매매지수 대체':rate(feature[4]/100))+
+    '<p class="hint">한국부동산원 지수 '+esc(feature[3])+' 기준 · 지역 비교 조합 '+num(feature[5])+'개. 단지 내 층·향·상태 차이는 조정하지 않습니다. 직거래와 저층도 포함합니다.</p>'+
+    (rent?.[0]>=3?kv('같은 면적 전세가율 · 6개월',(100*rent[1]/base).toFixed(1)+'%'):'')+
+    (g?.total!=null?kv('생활 입지',pts(g.total)):'')+
+    '<p class="hint">전세가율과 생활 입지는 참고 지표입니다. 금리·공급·개발 계획은 예상가 계산에서 제외합니다.</p>'+
+    jumpBtn('입지·수요·공급과 미래 가치 분석','research')+'</section>';
+  return html+comparableOutlook(a,band,h)+customPrices(base,'같은 면적대의 6개월 매매 중앙값으로 시작합니다.')+
+    '<footer>소수점 이하는 반올림합니다. 개별 주택의 매도가와 투자 수익을 보장하지 않습니다. <button data-do="method">전체 검증 결과</button></footer>'
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('button');if(!el)return;
+  const v=el.dataset;
+  if(v.outApt!=null)selectApt(all[+v.outApt],false,false,+v.outBand,'estimate');
+  if(v.outRank!=null){state.size=+v.outRank;localBoard(true)}
+});
+commands.outProof=()=>$('#detail .proof')?.scrollIntoView({block:'start'});

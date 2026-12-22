@@ -43,7 +43,7 @@ function toolkit(){
  pop('부동산 도구',[['finance','내 집 마련 계산기','매매가 · 원리금 · 세금 · 필요 현금','chart'],['offers','저장 매물','매매·전세 호가와 실거래 비교 · 원문 링크','tower'],['lowSales','낮은 실거래 찾기','최근 계약 중 직전 중앙 단가보다 5% 이상 낮은 사례','search'],['saved','새 거래 알림','관심 단지 최신 계약 및 신고가 '+alerts.length+'건','star'],['layers','개발·생활 지도','철도와 택지, 정비 공고, 사업장, 생활시설','map'],['info','자료와 갱신일','당월 수록 범위와 공식 자료','info']].map(([k,n,d,i])=>'<button class="item" data-do="'+k+'">'+icon(i,23)+'<span class="itemtext"><b>'+n+'</b><small>'+d+'</small></span>'+icon('next',16)+'</button>').join(''))
 }
 function finance(){
- const price=(state.size!=null?getRow(chosen.id,state.size):bestRow(chosen.id))?.[7]?.[1]||chosen[10]?.[2]||0;
+ const price=(state.size!=null?getRow(chosen.id,state.size):bestRow(chosen.id))?.[7]?.[1]||pickRow(chosen)?.[7]?.[1]||chosen.card?.rank.find(v=>!v[0]&&v[1]===state.size)?.[3]?.[1]||chosen[10]?.[2]||0;
  pop('내 집 마련 계산기','<div class="toolForm"><p class="hint">'+esc(chosen[3])+' · 6개월 매매 중앙값 또는 최근가로 시작합니다. 금액 단위는 만원입니다. 실제 적용 세율과 비용을 입력하세요.</p>'+
  numField('cost','구입 가격',price,1,1e8)+numField('loan','대출 원금',Math.round(price*.5),0,1e8)+numField('apr','연 이자율 (%)',lab.interest,0,35)+numField('years','기간 (년)',30,1,50)+numField('tax','취득 관련 실효세율 (%)',0,0,50)+numField('fees','중개·등기 등 비용',0,0,1e7)+
  '<div id="outputCost"></div><p class="hint">원리금균등 · 금리 고정 가정. 세율과 기타 비용 기본값은 0입니다. 실제 대출 한도와 세액은 따로 확인하세요.</p><a class="extLink" href="https://www.wetax.go.kr/" target="_blank" rel="noopener">위택스에서 세금 확인 ↗</a></div>');calculate()

@@ -1,0 +1,81 @@
+/* Forecast entry, selected period, evidence and same-size comparisons */
+#detail .summary .previewF{width:100%;margin:10px 0 0;padding:10px 12px;gap:8px;font-size:14px;letter-spacing:-.03em}
+#detail .previewF span{display:block;text-align:left;font-weight:700;line-height:1.35}
+.previewF span small,.outTargets small,.lastOut small,.peerOut small,.pastCalls small{display:block;color:#61708b;font-weight:500;font-size:12px;line-height:1.55}
+#detail .previewF strong{font-size:16px;white-space:nowrap}
+.leaseRatio{gap:6px;width:100%;font-size:13px;color:#00796c;min-height:36px;background:#eef9f6;border-radius:9px;margin-top:8px}
+.basisLine{font-size:12px;color:#65758d;margin-top:8px}
+#detail .summary:has(.basisLine){padding-bottom:5px}
+#detail .subtabs{position:sticky;top:0;background:#fff;z-index:3}
+.horizonPick .seg{display:flex;background:#eff2f8;padding:4px;border-radius:12px;width:100%;margin:12px 0}
+.horizonPick .seg button{flex:1;min-height:36px;padding:0;border-radius:9px;font-size:14px;font-weight:680;color:#465877}
+.horizonPick .seg button.on{color:#fff;background:#5049df}
+.priceOut{background:linear-gradient(125deg,#f0efff,#f5f7ff);color:#343375;border:1px solid #dedaFC;padding:16px;border-radius:15px;font-size:13px;letter-spacing:-.025em}
+.outTotal,.baseOut,.outBand,.lastOut,.outLinks,.peerOut,.outTargets button{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.outTotal{margin:6px 0 8px;flex-wrap:wrap}
+.outTotal strong{font-size:27px;color:#222060;letter-spacing:-.055em;line-height:1.2}
+.outTotal .rate{font-size:18px}
+.outBand{border-top:1px solid #d4d5ef;margin-top:12px;padding-top:12px;flex-wrap:wrap}
+.baseOut b,.outBand b{font-size:14px}
+.riskOut,.auditVerdict{color:#4b5571;font-size:13px;line-height:1.6;border-radius:10px;background:#f2f5fa;margin:10px 0 0;padding:10px 12px;word-break:keep-all}
+.riskOut{background:#fff6e7;color:#825011}
+.lastOut{font-size:13px;line-height:1.6;margin:12px 0;color:#43536d}
+.lastOut span+span{text-align:right}
+.lastOut b{display:block;color:var(--ink)}
+.outLinks{margin:12px 0 0}
+.outLinks button{flex:1;font-weight:700;min-height:40px;color:#4139bc;background:#f0efff;border-radius:10px;gap:4px;font-size:13px}
+.outLinks button+button{background:#f1f4f9;color:#43536d}
+.outTargets{margin-top:12px}
+.outTargets button,.peerOut{color:var(--ink);padding:10px;width:100%;font-size:14px;font-weight:680;border-bottom:1px solid #e9edf5;letter-spacing:-.03em}
+.outTargets button:hover,.peerOut:hover,.peerOut:disabled,.outTargets [aria-pressed=true]{background:#f2f2ff;border-radius:9px;color:#3935b3}
+.outTargets button span:first-child{text-align:left}
+.outTargets button span+span{text-align:right;flex:1}
+.outTargets .rate{min-width:65px;text-align:right}
+.proof{scroll-margin-top:42px}
+.proof table{font-variant-numeric:tabular-nums;margin-top:10px;table-layout:auto}
+#detail .proof td,#detail .proof th{font-size:13px;padding:10px 2px;white-space:normal;word-break:keep-all;text-align:right}
+#detail .proof td:first-child,#detail .proof th:first-child{text-align:left}
+#detail .proof tbody td:nth-child(3){font-weight:730;color:#4841cd}
+.pastCalls summary{font-size:14px;font-weight:700;color:#4841cd;cursor:pointer;padding:13px 0 4px}
+.peerForecast>.row b{font-size:13px;color:#5049df}
+.peerOut{padding-inline:2px;gap:10px}
+.peerOut span:first-child{min-width:24px;color:#655cd4}
+.peerOut span+span{text-align:left;flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden}
+.outReasons .rKv{font-size:13px}
+.stress #manualPrice{border:1px solid #d2dbec;font-size:16px;border-radius:9px;width:46%;height:41px;text-align:right;padding:0 10px}
+.altBands{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.altBands button{color:#453ebd;background:#efeffe;font-size:13px;padding:0 12px;min-height:40px;border-radius:10px}
+.valueHero{display:flex;gap:6px;align-items:center;justify-content:space-between;margin:12px 0;background:#f1f1ff;padding:13px;border-radius:13px;color:#464094;font-size:12px}
+.valueHero strong{font-size:29px;font-weight:800;color:#473fd4;letter-spacing:-.055em}
+.valueHero small{display:flex;color:#565982;font-size:12px;align-items:center;gap:3px}
+.valueHero button{display:grid;justify-items:end;gap:4px;text-align:right;white-space:normal;color:#292567;font-weight:700;font-size:14px}
+.valueSummary .barFact,.factorHead{display:grid;align-items:center;grid-template-columns:127px minmax(12px,1fr) 42px 43px;gap:6px;padding:8px 0}
+.valueSummary .barFact>b:last-child{color:#4945c7}
+.factorHead{font-size:12px;color:#596882;text-align:right;border-bottom:1px solid var(--rule);margin-top:9px}
+.factorHead span:first-child{text-align:left;grid-column:1/3}
+.valueSummary h2{font-size:17px}
+.valueSummary .row{flex-wrap:wrap}
+#detail .projection h2,#detail .proof h2,#detail .peerForecast h2{font-size:17px}
+#detail .proof .row{flex-wrap:wrap}
+@media(max-width:760px){
+ #detail .summary .previewF{margin-top:8px;padding-block:7px}
+ #detail .projection{padding-block:12px}
+ #detail .priceOut{padding:13px}
+ #detail .summary .previewF span{font-size:13px}
+ #detail .summary .previewF strong{font-size:15px}
+ #detail .summary .previewF svg:first-child{display:none}
+}
+@media(max-width:370px){
+ .valueSummary .barFact,.factorHead{font-size:12px;grid-template-columns:114px minmax(8px,1fr) 36px 34px;gap:4px}
+ .valueHero{padding:9px}
+ .valueHero button{font-size:12px}
+ .valueHero strong{font-size:23px}
+ #detail .summary .previewF{padding-inline:8px;gap:4px}
+ #detail .summary .previewF span,#detail .summary .previewF .rate,#detail .subtabs button{font-size:12px}
+ #detail .summary .previewF span small{font-size:11px}
+ .outTotal strong{font-size:22px}
+ .outTotal .rate{font-size:15px}
+ .outBand,.baseOut,.outBand b,.outTargets button,.peerOut,#detail .proof td,#detail .proof th{font-size:12px}
+ .outLinks button{font-size:12px}
+ .outTargets button{padding:9px 6px}
+}

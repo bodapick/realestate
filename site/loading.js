@@ -10,7 +10,7 @@ async function initLookup(b){
   syncExplorer()
 }
 if(staged){
-  for(const name of [...labFiles,'lookup','linked','noticePoints']){
+  for(const name of [...labFiles,'lookup','linked','noticePoints','outlook']){
     const key='init'+name[0].toUpperCase()+name.slice(1),init=window[key];
     // Dynamic script onload only signals that decoding started.
     window[key]=encoded=>{
@@ -27,7 +27,7 @@ function fetchData(name){
   const task=loadPack(name).then(async()=>{
     if(!unpacking.has(name))throw Error('Missing snapshot '+name);
     await unpacking.get(name);
-    const ok={lookup,stats:byBand,atlas,peers:peerDB,context:contextDB,linked:linked.home.date,noticePoints};
+    const ok={lookup,stats:byBand,atlas,peers:peerDB,context:contextDB,linked:linked.home.date,noticePoints,outlook:outlookData()};
     if(!ok[name])throw Error('Invalid snapshot '+name);
     received.add(name)
   }).catch(e=>{
@@ -66,6 +66,9 @@ function prepareScope(){
   })
 }
 commands.retryAnalysis=()=>{
+  if(state.tab==='map'&&(state.panel==='estimate'||state.panel==='research'&&districtMarket(chosen))&&!outlookData()){
+    needData(['outlook']);renderDetail();return
+  }
   const files=state.tab==='value'||state.panel==='research'&&state.tab==='map'?labFiles:['stats'];
   statsFailed=labFailed=false;
   needData(files);
@@ -83,7 +86,7 @@ async function withDialog(files,show){
     el.querySelector('button').onclick=()=>withDialog(files,show)
   }
 }
-for(const [key,files] of Object.entries({method:['stats'],addCurrent:labFiles,layers:['context'],explainValue:labFiles})){
+for(const [key,files] of Object.entries({addCurrent:labFiles,layers:['context']})){
   const show=commands[key];
   commands[key]=()=>withDialog(files,show)
 }

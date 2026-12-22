@@ -41,7 +41,7 @@ const base=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   await click('#scope [data-reach=reset]');
   await click('#detail [data-do=estimate]');await wait('.fan');await fit();
   await click('#detail [data-do=actual]');await wait('#detail .value');
-  assert.equal(hits('stats'),1);assert.deepEqual(await card(),before);
+  assert.equal(hits('stats'),0);assert.equal(hits('outlook'),1);assert.deepEqual(await card(),before);
   await nav('rank');await wait('.placeBtn');await shot('rank');await fit();
   await nav('future');await wait('.placeBtn');await fit();
   await nav('value');await wait('.lab .placeLine');await fit();

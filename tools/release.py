@@ -106,11 +106,22 @@ def local_summaries(src, out, versions):
     search['roads'] = []
     ranks = defaultdict(list)
     bands = defaultdict(list)
+    # Opening one forecast also paints the surrounding map. Send only the
+    # eligible sale bands, not the full price/lease ranking tables.
+    outlook = {k: stats[k] for k in ('end','features','audit','eval','pred')}
+    outlook['rows'] = []
     for i, t, band, day, exact, price, _, six, year in stats['rank']:
         if band >= 0:
             bands[band].append([i, t, day, exact, price, year[0] if year else 0, six[:2] if six and not t else None])
         if band >= 0 and six:
             ranks[i].append([t, band, day, six[:2]])
+            if t == 0 and str(band) in stats['pred'].get(str(i), {}):
+                outlook['rows'].append([i, band, day, six[0], six[1], year[0]])
+    if len(outlook['rows']) != stats['count']:
+        raise ValueError('Forecast bands lost while packing')
+    blob = f"initOutlook('{packed(outlook)}');\n".encode()
+    (folder / 'outlook.js').write_bytes(blob)
+    versions['outlook'] = hashlib.sha256(blob).hexdigest()[:16]
     # Area links and ApplyHome price comparisons need only one size across the country.
     (folder / 'bands').mkdir(exist_ok=True)
     for band, rows in bands.items():
@@ -119,6 +130,10 @@ def local_summaries(src, out, versions):
         (folder / (asset+'.js')).write_bytes(content)
         versions[asset] = hashlib.sha256(content).hexdigest()[:16]
     districts = defaultdict(dict)
+    peers = decode(folder/'peers.js')
+    if peers['end'] != end:
+        raise ValueError('Peer snapshot mismatch')
+    employment = sorted(r['jobs'] for r in context['places'].values() if r['jobs'])
     for i, a in enumerate(catalog['names']):
         code, key = a[0], a[2]
         res, detail = atlas['residential'].get(key), atlas['detail'].get(key)
@@ -130,10 +145,17 @@ def local_summaries(src, out, versions):
             'res': res, 'label': detail and detail[0], 'facts': facts,
             'primary': {k: atlas['primary'][k][:3] for k in primary if k in atlas['primary']},
             'bus': atlas['busInfo'].get(str(bus[1]), [''])[0] if bus else None,
-            'near': [nearby[0], None, nearby[2]] if nearby else None,
+            'near': [point[:2] if point else None for point in nearby] if nearby else None,
+            'peers': peers['peers'].get(str(i)),
             'rank': ranks[i], 'pred': stats['pred'].get(str(i)),
         }
     for code, rows in districts.items():
+        # Carry only this district's score inputs and national percentile. The
+        # same values are used by the full comparison and ranking screens.
+        reg = context['places'][code]
+        jobs = 100*employment.index(reg['jobs'])/len(employment) if reg['jobs'] else None
+        rows['_market'] = {k:context[k] for k in ('nps','migration','unsold','supply','end')}
+        rows['_market'].update(reg=reg, jobs=jobs, check=peers['check'], count=peers['count'])
         path = folder / (code+'.js')
         original = path.read_text('utf-8').rstrip()
         if not original.startswith(f"loadArea.bind(null,'{code}')(") or not original.endswith(');'):

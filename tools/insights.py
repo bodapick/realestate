@@ -69,10 +69,11 @@ def trend(groups,cut):
             if n>=2:market.append(x)
             signals.append((a,band,median(left+right),x,n))
     return signals,median(market) if len(market)>=10 else None,len(market)
-def model(records,peer,idx):
-    # Assumed contributions, not a fit to the evaluation window.
+def region_signal(peer,idx):
     sale,rent=map(clip,idx[:2])
-    region=.55*sale+.20*rent+.25*(clip(2*peer) if peer!=None else sale)
+    return .55*sale+.20*rent+.25*(clip(2*peer) if peer is not None else sale)
+def model(records,region):
+    # Assumed contributions, not a fit to the evaluation window.
     for i,b,price,x,n in records:
         weight=.35*n/(n+5)
         own=weight*(clip(2*x)-region)
@@ -82,6 +83,12 @@ def evaluate(vals):
     ape=[abs(math.exp(-e)-1)*100 for e,_ in vals]
     naive=[abs(math.exp(-v)-1)*100 for _,v in vals]
     return [len(vals),round(median(ape),2),round(median(naive),2),round(quant(model_errors,.8),6)]
+def audit_summary(segments,attempted):
+    """Keep missing outcomes in the denominator. Compare identical observations."""
+    flat=[q for window in segments.values() for q in window]
+    by_cut=[evaluate(window) for window in segments.values() if window]
+    summary=evaluate(flat) if flat else [0,None,None,None]
+    return summary+[attempted,len(by_cut),sum(row[1]<row[2] for row in by_cut)]
 def run(file):
     d=read('catalog');months=d['months']
     indexes=read_indexes(file,d)
@@ -91,7 +98,7 @@ def run(file):
     rankcheck={h:[] for h in H}
     districts=defaultdict(list)
     for i,r in enumerate(d['names']):districts[r[0]].append((i,r[1]))
-    pred={};features={};rank=[];seen=0
+    pred={};features={};rank=[];seen=0;audit={}
     for code,apts in districts.items():
         data=read(code);prov,city=d['places'][code][:2]
         groups=[];future={};dates84={}
@@ -122,19 +129,27 @@ def run(file):
                         diff=round(10000*(mid/median(prev)-1)) if len(prev)>=3 and len(now)>=3 and band>=0 else None
                         values.append([len(now),mid,max(r[2] for r in now),round(median(r[2]*3.3/r[1] for r in now)),diff])
                     rank.append([i,t,band,group[0][0],group[0][1],group[0][2],*values])
+        local={h:defaultdict(list) for h in H}
+        attempts={h:0 for h in H}
+        history=[]
         for cut in [6,9,12,15,18,21,24,27,30,36]:
             change=indexes(prov,city,months[cut-1])
             signals,peer,n=trend(groups,cut)
+            region=region_signal(peer,change)
+            # Recreate each apartment's old estimates on demand, using the same
+            # district input and no transactions after this cutoff.
+            history.append([months[cut-1],region])
             if cut==36:
                 features[code]=[bp(change[0]),bp(change[1]),*change[2:],None if peer==None else bp(peer),n]
             boards=defaultdict(list)
-            for i,b,base,x,count,logs in model(signals,peer,change):
+            for i,b,base,x,count,logs in model(signals,region):
                 if cut==36:
                     pred.setdefault(i,{})[b]=[bp(x),count,*[bp(v) for v in logs]]
                     seen+=1
                     continue
                 for h,v in zip(H,logs):
                     if cut+h>36:continue
+                    attempts[h]+=1
                     obs=[p for m,p in future[i,b] if cut+h-6<m<=cut+h]
                     if b==84:
                         past=[m for m,p in future[i,b] if cut-6<m<=cut]
@@ -143,6 +158,7 @@ def run(file):
                     if len(obs)<3:continue
                     truth=math.log(median(obs)/base)
                     reports[h][months[cut-1]].append((truth-v,truth))
+                    local[h][months[cut-1]].append((truth-v,truth))
             for h,entries in boards.items():
                 if len(entries)<10:continue
                 realized=[r[-1] for r in entries if r[-1] is not None]
@@ -150,6 +166,7 @@ def run(file):
                 ref=median(realized)
                 top=sorted(entries,reverse=True)[:len(entries)//5]
                 rankcheck[h].extend((None if r[-1] is None else r[-1]-ref) for r in top)
+        audit[code]={'history':history,'by':{h:audit_summary(local[h],attempts[h]) for h in H}}
     results={}
     for h,segments in reports.items():
         flat=[q for chunk in segments.values() for q in chunk]
@@ -157,7 +174,7 @@ def run(file):
         available=[x for x in rankcheck[h] if x is not None]
         results[h]['top84']=[len(rankcheck[h]),len(available),sum(x>0 for x in available),round(100*median(available),2)]
         print(h,results[h],flush=True)
-    report={'end':months[-1],'rank':rank,'features':features,'pred':pred,'eval':results,'count':seen,'sites':len(pred)}
+    report={'end':months[-1],'rank':rank,'features':features,'pred':pred,'eval':results,'count':seen,'sites':len(pred),'audit':audit}
     encoded=base64.b64encode(gzip.compress(json.dumps(report,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode(),compresslevel=6,mtime=0)).decode()
     (HOME/'stats.js').write_text("initStats('"+encoded+"');\n",encoding='utf-8')
     print('Rows',len(rank),'forecasts',seen,'complexes',len(pred),'bytes',len(encoded),flush=True)

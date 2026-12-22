@@ -73,7 +73,7 @@ function gradePanel(){
 }
 commands.grade=gradePanel;
 function relativeFacts(a,q){
- if(!q||!atlas)return '';
+ if(!q||(!atlas&&!a.card))return '';
  const g=locationGrade(a),peers=q[6].map(v=>all[v[0]]);
  const evidence=peers.map(b=>locationGrade(b)).filter(Boolean),hh=evidence.map(r=>r.residence?.[0]).filter(Boolean),valid=evidence.map(r=>r.total).filter(v=>v!=null);
  return '<details class="rPrice"><summary>가격이 다른 이유 점검 · 입지와 층 비교</summary>'+kv('대상 / 주변 입지',pts(g?.total)+' / '+pts(valid.length?median(valid):null))+kv('거래 층 중앙값',q[0][2]+'층 / '+median(q[6].map(v=>v[4]))+'층')+kv('준공 연도',a[6]+'년 / '+Math.round(median(peers.map(b=>b[6])))+'년')+kv('단지 규모 · 세대수',(g?.residence?.[0]?num(g.residence[0]):'—')+' / '+(hh.length?num(Math.round(median(hh))):'—'))+kv('주변 통학구역 일치',evidence.filter(v=>v.school.some(s=>g?.school.some(q=>q[1]===s[1]))).length+'곳 / '+evidence.length+'곳')+'<p>신규 공급은 아래 지역 여건을 확인하세요. 브랜드·세대수·수리·동별 차이가 남을 수 있습니다. 상대적으로 낮은 가격만으로 초과 상승을 판단할 수 없습니다.</p></details>'

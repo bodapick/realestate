@@ -1,6 +1,6 @@
 'use strict';
 let peerDB,contextDB,labFailed=false;
-const lab={sort:'under',strict:true,wider:false,h:1,interest:4,weights:[30,20,20,20,10],rows:[],cities:{},jobs:[]};
+const lab={sort:'under',strict:true,wider:false,get h(){return state.horizon},set h(v){state.horizon=v},interest:4,weights:[30,20,20,20,10],rows:[],cities:{},jobs:[]};
 const newRows=(a,t)=>meta.feed?.data[a.id]?.[t]||[];
 const feedOK=a=>!!meta.feed&&!meta.feed.skipped.includes(a[0]);
 function integrateFeed(){
@@ -42,7 +42,12 @@ const waitLab=()=>staged?dataStatus(labFiles,'retryAnalysis'):'<p class="blank">
 const clampScore=n=>Math.max(0,Math.min(100,n));
 const scoreAvg=arr=>{const valid=arr.filter(x=>x!=null);return valid.length?valid.reduce((n,x)=>n+x,0)/valid.length:null};
 const relativeChange=q=>q&&q[2]!=null?(q[0][1]/q[1]-1)*100-q[2]/100:null;
-const peer=(a,b)=>peerDB?.peers[a.id]?.[b];
+const peer=(a,b)=>peerDB?.peers[a.id]?.[b]||a.card?.peers?.[b];
+function districtMarket(a){
+  const pack=loads.get(a[0])?.market;
+  return pack?.end===meta.months.at(-1)?pack:null
+}
+const readyResearch=a=>readyLab()||!!(outlookData()&&a.card&&districtMarket(a));
 const measure=d=>d<1000?num(d)+'m':(d/1000).toFixed(2)+'km';
 const pts=x=>x==null?'—':Math.round(x)+'점';
 const signed=n=>(n>0?'+':'')+num(n);
@@ -50,23 +55,30 @@ const groupTitles=['가격 흐름','생활 접근성','거주·고용 수요','�
 const accessLabels=['철도역','초등학교','공원','병의원','생활 상점'];
 function localFacts(a){
   if(a.facts)return a.facts;
-  const reg=contextDB.places[a[0]],near=contextDB.nearby[a.id],annual=lab.cities[cityKey(a)],supply=reg.plans.reduce((s,p)=>s+p[1],0);
+  const market=districtMarket(a);
+  const reg=contextDB?.places[a[0]]||market.reg,near=contextDB?.nearby[a.id]||a.card?.near,annual=lab.cities[cityKey(a)],supply=reg.plans.reduce((s,p)=>s+p[1],0);
   const location=locationGrade(a)?.total??null;
-  const jobs=reg.jobs?100*lab.jobs.indexOf(reg.jobs)/lab.jobs.length:null;
+  const jobs=market?market.jobs:reg.jobs?100*lab.jobs.indexOf(reg.jobs)/lab.jobs.length:null;
   const flow=reg.flow!=null?clampScore(50+reg.flow/100):null;
   const unsold=reg.unsold&&annual?clampScore(100-reg.unsold[0]/annual*200):null;
   const incoming=annual&&supply?clampScore(100-supply/annual*100/3):null;
   return a.facts={reg,near,annual,supply,location,jobs,flow,unsold,incoming}
 }
 function evaluation(a,r){
-  if(!r?.[7]||!readyLab())return null;
+  if(!r?.[7]||!readyResearch(a))return null;
   const f=scenario(r,lab.h);if(!f)return null;
-  const d=localFacts(a),rr=getRow(a.id,r[2],1)?.[7];
+  const d=localFacts(a);
   const payment=annuity(r[7][1]*.5,lab.interest,30);
   const factors=[clampScore(50+f.change*5),d.location,scoreAvg([d.flow,d.jobs]),scoreAvg([d.incoming,d.unsold]),clampScore(100-payment/5)];
-  const den=lab.weights.reduce((n,w,i)=>n+(factors[i]==null?0:w),0);
-  const score=den?Math.round(10*factors.reduce((n,x,i)=>n+(x||0)*lab.weights[i],0)/den)/10:null;
-  return {score,factors,den,payment,f}
+  // Each demand/supply subindicator earns only its own half of the weight.
+  // An unknown supply schedule must not imply that no homes will be built.
+  const available=pair=>pair.filter(x=>x!=null).length/2;
+  const coverage=[1,d.location==null?0:1,available([d.flow,d.jobs]),available([d.incoming,d.unsold]),1];
+  const weights=lab.weights.map((w,i)=>w*coverage[i]);
+  const den=weights.reduce((n,w)=>n+w,0);
+  const raw=den>=75&&d.location!=null?factors.reduce((n,x,i)=>n+(x??0)*weights[i],0)/den:null;
+  const score=raw==null?null:Math.round(10*raw)/10;
+  return {score,raw,weights,factors,den,payment,f}
 }
 function moreCompare(a,r){
   if(!readyLab())return ['—','—','—','—'];
@@ -104,7 +116,7 @@ function renderValue(){
   const rows=lab.rows=collectValue(),total=rows.length,first=(league.page-1)*40;
   if(first>0&&first>=total){league.page=1;return renderValue()}
   const c=peerDB.check;
-  const msg=under?'같은 전용면적대 · 같은 시군구 4km 이내 · 준공 차이 8년 이내. 3층 이상 중개 거래를 비교합니다.':future?'가격 전망과 생활·수요·공급·대출 부담을 종합합니다. 점수는 사용자 가정에 따라 바뀌며 상승 확률과 다릅니다.':quick?'완료된 최근 두 달 중 마지막 중개 거래가, 그 이전 5건 이상 중앙 단가보다 5% 이상 낮은 사례입니다.':supply?'미분양과 향후 3년의 확인된 입주 예정 물량을 연간 거래량과 비교합니다. 같은 시 단위 지표를 공유할 수 있습니다.':'철도·버스·통학구역·상권·공원·의료·주차 자료 기반의 공통 입지입니다. 실제 도보 시간이나 학교 배정을 뜻하지 않습니다.';
+  const msg=under?'같은 전용면적대 · 같은 시군구 4km 이내 · 준공 차이 8년 이내. 3층 이상 중개 거래를 비교합니다.':future?periodsF[lab.h]+' 가격 전망과 생활·수요·공급·대출 부담을 종합합니다. 점수는 사용자 가정에 따라 바뀌며 상승 확률과 다릅니다. 누락 지표의 비중은 제외합니다.':quick?'완료된 최근 두 달 중 마지막 중개 거래가, 그 이전 5건 이상 중앙 단가보다 5% 이상 낮은 사례입니다.':supply?'미분양과 향후 3년의 확인된 입주 예정 물량을 연간 거래량과 비교합니다. 같은 시 단위 지표를 공유할 수 있습니다.':'철도·버스·통학구역·상권·공원·의료·주차 자료 기반의 공통 입지입니다. 실제 도보 시간이나 학교 배정을 뜻하지 않습니다.';
   let html='<div class="frame board lab"><div class="row dashhead"><div><h1>아파트 가치 분석</h1><p>'+ym(meta.months.at(-6))+' – '+asOf()+' 완료 월 기준 · 매매</p></div><button class="mutebtn" data-do="explainValue">'+icon('info',16)+' 평가 기준</button></div>';
   html+='<div class="sortLine">'+viewTabs.map(([k,n])=>'<button data-vtab="'+k+'" class="'+(mode===k?'on':'')+'">'+n+'</button>').join('')+'</div>'+leagueFilters();
   html+='<div class="alertF">'+icon('info',18)+'<span>'+msg+(under?'<br>과거 검증에서 보정 후 5% 이상 저렴한 엄선 후보의 <b>'+(100*c[2]/c[1]).toFixed(1)+'%</b>가 이후 6개월간 주변 중앙 등락률을 넘었습니다.':'')+'</span>'+(under?'<label class="safe"><input type="checkbox" id="strict" '+(lab.strict?'checked':'')+'> 엄선만</label>':future?'<button data-do="tune">가중치·금리 조정 '+icon('next',14)+'</button>':quick?'<button data-do="offers">매물 비교 '+icon('next',14)+'</button>':'')+'</div>';
@@ -125,11 +137,36 @@ function renderValue(){
 
 const labRow=(k,v)=>'<div class="factRow"><span>'+k+'</span><b>'+v+'</b></div>';
 const jumpBtn=(label,action)=>'<button class="more" data-do="'+action+'">'+label+' '+icon('next',14)+'</button>';
+function valueSummary(a,r,b,e,d){
+  const title=(b!=null?bandName(b)+' · ':'')+'미래 가치';
+  let html='<section class="research valueSummary"><div class="row"><h2>'+title+'</h2><button class="explain" data-do="tune">가중치·금리 조정</button></div>';
+  if(e?.score!=null){
+    const delta=(e.factors[0]-50)*e.weights[0]/e.den;
+    const absent=['인구 순이동','사업장 가입자','입주 예정 물량','미분양'].filter((_,i)=>[d.flow,d.jobs,d.incoming,d.unsold][i]==null);
+    html+='<div class="valueHero"><div><strong>'+e.score.toFixed(1)+'</strong> / 100점<small>자료 반영 비중 '+e.den+'%</small></div>'+
+      '<button data-do="estimate"><small>'+periodsF[lab.h]+' 매매 전망 '+icon('next',13)+'</small><b>'+pretty(e.f.mid)+' '+rate(e.f.change)+'</b></button></div>'+
+      '<p class="hint">선택한 기준에 따른 비교 점수입니다. 상승 확률이나 예상 수익률을 뜻하지 않습니다.</p>'+
+      '<div class="factorHead"><span>지표 · 반영 비중</span><span>원점수</span><span>기여점</span></div>'+
+      groupTitles.map((k,i)=>{
+        const weight=e.weights[i],v=e.factors[i],share=100*weight/e.den;
+        return '<div class="barFact"><span>'+k+' '+(v==null?'제외':+share.toFixed(1)+'%')+'</span><i><b style="width:'+(v||0)+'%"></b></i><b>'+pts(v)+'</b><b>'+(v==null?'—':(v*share/100).toFixed(1))+'</b></div>'
+      }).join('')+
+      (absent.length?'<p class="hint">미확인 항목 · '+absent.join(', ')+'<br>빠진 세부 비중을 빼고 남은 항목으로 계산했습니다.</p>':'')+
+      '<p class="auditVerdict">가격을 보합으로 가정하면 약 '+(e.raw-delta).toFixed(1)+'점입니다. 가격 전망의 영향은 '+(delta>0?'+':'')+delta.toFixed(1)+'점입니다.</p>'+
+      '<p class="hint">매매 중앙값의 50%를 연 '+lab.interest+'%로 30년간 빌리면 월 '+num(Math.round(e.payment))+'만원입니다. 월 상환액이 낮을수록 금리 부담 항목의 점수가 높습니다.</p>';
+  }else{
+    html+='<p class="auditVerdict">'+(!e?'매매 거래가 부족해 이 면적의 가격 전망과 종합점수를 보류했습니다.':d.location==null?'통학·교통 등 입지 근거가 부족해 종합점수를 보류했습니다.':'자료가 있는 지표의 비중이 75%에 미달해 종합점수를 보류했습니다.')+' 확인된 항목은 아래에서 볼 수 있습니다.</p>';
+    html+=labRow('생활 접근성',pts(d.location))+labRow('거주·고용 수요',pts(scoreAvg([d.flow,d.jobs])))+labRow('공급 여건',pts(scoreAvg([d.incoming,d.unsold])))+jumpBtn('매매 전망과 표본 확인','estimate')
+  }
+  return html+'<div class="outLinks"><button data-potential="'+(b??-1)+'">지역 미래 가치 순위 '+icon('next',14)+'</button><button data-do="explainValue">평가 근거 '+icon('info',14)+'</button></div>'+jumpBtn('이 조건으로 자금 계산','finance')+'</section>'
+}
 function researchPanel(a){
-  if(!readyLab())return waitLab();
-  const r=state.size!=null?getRow(a.id,state.size):bestRow(a.id,true)||bestRow(a.id),b=r?.[2],q=peer(a,b),e=evaluation(a,r);
+  if(!readyResearch(a))return staged&&districtMarket(a)?dataStatus(['outlook'],'retryAnalysis'):waitLab();
+  const dates=contextDB||districtMarket(a);
+  const fallback=a.card?.rank.filter(v=>!v[0]).sort((x,y)=>y[3][0]-x[3][0]||y[2]-x[2])[0];
+  const r=pickRow(a),b=state.size??r?.[2]??bestRow(a.id)?.[2]??fallback?.[1],q=peer(a,b),e=evaluation(a,r);
   const d=localFacts(a),reg=d.reg;
-  let html='<section class="research"><div class="row"><h2>'+(b!=null?bandName(b)+' · ':'')+'주변 가격 비교</h2><button class="explain" data-do="explainValue">산출 기준 '+icon('info',14)+'</button></div><p class="hint">'+asOf()+'까지 6개월 · 3층 이상 중개 매매</p>';
+  let html=valueSummary(a,r,b,e,d)+'<section class="research"><div class="row"><h2>'+(b!=null?bandName(b)+' · ':'')+'주변 가격 비교</h2><button class="explain" data-do="explainValue">산출 기준 '+icon('info',14)+'</button></div><p class="hint">'+asOf()+'까지 6개월 · 3층 이상 중개 매매</p>';
   if(q){
     const [own,base,past,mad,change,stable,picks]=q;html+=relativeFacts(a,q);
     html+='<div class="verdict"><div><small>보정 기준 대비</small>'+rate(change/100)+'</div><div><small>비교 단지</small><strong>'+picks.length+'곳</strong></div><div><small>표본 조건</small><strong>'+(stable?'엄선':'참고')+'</strong></div></div>';
@@ -137,29 +174,23 @@ function researchPanel(a){
     html+='<p class="hint">주변 단가의 중앙절대편차는 중앙값의 '+(mad/100).toFixed(1)+'%입니다. '+(past==null?'직전 반기 표본이 부족해 보정하지 않았습니다.':'직전 반기 상대 가격 차이를 절반 반영했습니다.')+'</p>';
     html+='<details open><summary>비교에 쓴 단지 '+picks.length+'곳</summary>'+picks.map(([id,m,n,p,fl])=>'<button class="factLink" data-peer="'+id+'" data-b="'+b+'"><span>'+esc(all[id][3])+'<small>'+measure(m)+' · '+all[id][6]+'년 · '+n+'건 · 중앙 '+fl+'층</small></span><b>'+money(p*3.3)+'</b></button>').join('')+'</details>'
   }else html+='<p class="hint">같은 조건의 비교 단지 3곳 또는 이 단지의 거래·위치 자료가 부족해 가격 차이 판단을 보류합니다.</p>';
-  html+=jumpBtn('지역 저평가 후보 보기','localValue')+'</section><section class="research"><div class="row"><h2>미래 가치</h2><button class="explain" data-do="tune">가중치·금리 조정</button></div>';
-  if(e){
-    html+='<div class="rankNumber">'+(e.score==null?'—':e.score.toFixed(1)+'<small> / 100점</small>')+'</div><p class="hint">'+periodsF[lab.h]+' 예상 변화 '+pct(e.f.change)+' · 평가 가능 비중 '+e.den+'%'+(e.den<75||d.location==null?' · 순위 제외':'')+'</p>';
-    html+=groupTitles.map((k,i)=>'<div class="barFact"><span>'+k+' '+lab.weights[i]+'%</span><i><b style="width:'+(e.factors[i]||0)+'%"></b></i><b>'+pts(e.factors[i])+'</b></div>').join('');
-    html+='<p class="hint">중앙값의 50%를 연 '+lab.interest+'%로 30년 대출하면 월 '+num(Math.round(e.payment))+'만원입니다. 상승 확률이 아닌 가정별 비교 점수입니다.</p>'
-  }else html+='<p class="hint">이 면적은 전망을 계산할 수 없어 종합점수를 표시하지 않습니다.</p>';
-  html+=jumpBtn('이 조건으로 자금 계산','finance')+'</section><section class="research"><div class="row"><h2>생활 접근성</h2><b>'+pts(d.location)+'</b></div>';
+  html+=jumpBtn('지역 저평가 후보 보기','localValue')+'</section><section class="research"><div class="row"><h2>생활 접근성</h2><b>'+pts(d.location)+'</b></div>';
   if(d.near)html+='<div class="rFlex"><button data-do="grade">통학구역과 항목별 입지 근거</button></div>'+d.near.map((v,k)=>labRow(accessLabels[k]+(v?' · '+esc(v[1]):''),v?measure(v[0]):'3km 내 미확인')).join('')+'<p class="hint">추정 위치 기준 직선거리입니다. 학교 배정과 실제 이동 경로는 별도로 확인하세요.</p>';
   else html+='<p class="hint">단지 좌표가 없어 거리 점수를 계산하지 않았습니다.</p>';
   html+=jumpBtn('주변 시설·개발 지도','layers')+'</section><section class="research"><h2>수요와 입주 물량</h2>';
-  html+=labRow(esc(reg.flowCity)+' 12개월 순이동 · '+ym(contextDB.migration),reg.flow==null?'자료 없음':signed(reg.flow)+'명')+labRow(esc(meta.places[a[0]][1])+' 사업장 가입자',reg.jobs?num(reg.jobs)+'명':'자료 없음')+'<p class="hint">'+esc(contextDB.nps)+' 국민연금 100인 이상 사업장 집계 · 신규 일자리 수와 다릅니다.</p>';
+  html+=labRow(esc(reg.flowCity)+' 12개월 순이동 · '+ym(dates.migration),reg.flow==null?'자료 없음':signed(reg.flow)+'명')+labRow(esc(meta.places[a[0]][1])+' 사업장 가입자',reg.jobs?num(reg.jobs)+'명':'자료 없음')+'<p class="hint">'+esc(dates.nps)+' 국민연금 100인 이상 사업장 집계 · 신규 일자리 수와 다릅니다.</p>';
   if(reg.unsold){
     const [v,prev,done]=reg.unsold;
-    html+=labRow(esc(reg.city)+' 미분양 · '+ym(contextDB.unsold),num(v)+'호')+labRow('전월 대비',prev==null?'—':signed(v-prev)+'호')+labRow('준공 후 미분양',done==null?'—':num(done)+'호')
+    html+=labRow(esc(reg.city)+' 미분양 · '+ym(dates.unsold),num(v)+'호')+labRow('전월 대비',prev==null?'—':signed(v-prev)+'호')+labRow('준공 후 미분양',done==null?'—':num(done)+'호')
   }
   html+=labRow(esc(reg.city)+' 연간 매매',num(d.annual)+'건')+labRow('향후 3년 공고상 입주 예정',d.supply?num(d.supply)+'세대':'확인 자료 없음');
   if(reg.plans.length)html+='<details><summary>청약 공고 '+reg.plans.length+'건 펼치기</summary>'+reg.plans.map(([m,n,addr])=>'<p class="hint"><b>'+ym(m)+' · '+num(n)+'세대</b><br>'+esc(addr)+'</p>').join('')+'</details>';
-  return html+'<p class="hint">'+esc(contextDB.supply)+' 수집. 일부 공고만 포함되며 일정이 바뀔 수 있습니다.</p>'+jumpBtn('급매 후보·자금·알림','toolkit')+'</section>'
+  return html+'<p class="hint">'+esc(dates.supply)+' 수집. 일부 공고만 포함되며 일정이 바뀔 수 있습니다.</p>'+jumpBtn('급매 후보·자금·알림','toolkit')+'</section>'
 }
 function explainValue(){
-  if(!readyLab())return pop('자료',waitLab());
-  const c=peerDB.check;
-  pop('가치 분석의 근거','<article class="method"><h3>저평가 후보 '+num(peerDB.count)+'개 비교 가능 면적</h3><p>같은 시군구, 같은 1㎡ 구간, 추정 거리 60m~4km, 준공 차이 8년 이내, 거래 중앙 층수 차이 10층 이내입니다. 최근 6개월간 각 단지에서 3층 이상 직거래 제외 매매가 2일 이상에 걸쳐 3건 이상 필요합니다. 거리(m)에 준공 차이 1년당 230을 더한 값이 작은 3~8곳을 사용합니다.</p><p>각 단지의 ㎡당 거래 단가 중앙값을 구하고 비교 단지들의 중앙값을 기준으로 삼습니다. ‘5%p 이상’은 보정 전 주변 대비 등락폭의 전 반기 대비 변화입니다. 예를 들어 주변보다 2% 저렴했다가 8% 저렴해지면 −6%p입니다. 전 반기도 동일 단지를 모두 비교할 수 있으면 당시 상대 가격 차이의 절반을 기준 단가에 반영합니다. 보정 가격보다 저렴한 곳만 표시합니다.</p><p>엄선은 전 반기 비교 가능, 비교 단지 4곳 이상, 대상 5건 이상, 비교 단가 중앙절대편차 비율 15% 미만입니다. 브랜드·조망·단지 규모·수리 상태 등은 보정하지 않습니다.</p><h3>실제로 주변보다 더 올랐을까요?</h3><p>과거 4개 반기 말에 5% 이상 저렴했던 엄선 사례 '+num(c[0])+'건 중 이후 6개월 거래를 비교할 수 있는 '+num(c[1])+'건을 확인했습니다. 이 중 '+num(c[2])+'건이 주변 중앙 등락률을 초과했습니다. 상대 등락률 차이 중앙값은 '+c[3]+'%p입니다. 표본은 반복될 수 있고 당시 신고·정정 전 원본을 복원하지 못했습니다. 싼 가격만으로 향후 수익을 설명하기 어렵습니다.</p><h3>미래 가치는 조건별 점수입니다</h3><p>각 지표는 0~100점으로 제한합니다. 가격 흐름은 50점에서 예상 등락률 1%p당 5점을 가감합니다. 공통 입지는 교통 25, 통학 20, 상권 20, 공원 10, 의료 10, 주차 5를 합산해 100점으로 환산합니다. 교통·통학 필수, 75점 미만 자료는 보류합니다. 거리 점수는 110에서 직선거리 ÷ 기준거리 × 100을 뺍니다. 철도 1.8km와 버스 750m는 65:35, 통학구역 학교 1.6km와 학습시설 1km는 80:20, 공원 1.3km, 상권·의료는 1km 업종별 최단거리로 계산합니다. 수록 반경에 없는 업종은 기여도가 0입니다. 주차는 세대당 1.5대에서 만점입니다.</p><p>수요는 50점에 연간 순이동 100명당 1점을 가감한 값과 지역별 대규모 사업장 국민연금 가입자 수 백분위의 평균입니다. 인구 규모가 큰 지역에 유리할 수 있습니다. 공급은 100점에서 연간 실거래 건수 대비 미분양 비율의 2배, 연평균 공고 물량 비율을 각각 백분율로 뺀 점수의 평균입니다. 공급 부담은 100에서 공급 점수를 뺍니다. 공고가 없으면 해당 요소를 제외합니다.</p><p>금리 부담은 매매 중앙값의 절반을 30년 원리금균등으로 빌릴 때 월 상환액 5만원당 100점에서 1점씩 뺍니다. 가중치는 직접 바꿀 수 있습니다. 누락 요소를 제외하고 나머지 비중을 환산합니다. 단지 좌표·전망과 75% 이상 평가 비중이 있어야 순위에 들어갑니다.</p><p>종합점수의 가중치는 가정이며 성과를 검증한 예측 모형이 아닙니다. 개발 계획은 취소·지연될 수 있어 점수에서 제외했습니다.</p><p><a href="https://stat.molit.go.kr/portal/cate/statMetaView.do?hFormId=5328&amp;hRsId=32" target="_blank" rel="noopener">국토부 미분양</a> · <a href="https://www.data.go.kr/data/15012890/standard.do" target="_blank" rel="noopener">도시공원</a> · <a href="https://github.com/sdgunno1/youngkkeulNoNo" target="_blank" rel="noopener">청약홈·통계청·국민연금·생활시설 자료 모음</a></p></article>')
+  const c=peerDB?.check||districtMarket(chosen)?.check;
+  if(!c)return withDialog(labFiles,explainValue);
+  pop('가치 분석의 근거','<article class="method"><h3>저평가 후보 '+num(peerDB?.count??districtMarket(chosen).count)+'개 비교 가능 면적</h3><p>같은 시군구, 같은 1㎡ 구간, 추정 거리 60m~4km, 준공 차이 8년 이내, 거래 중앙 층수 차이 10층 이내입니다. 최근 6개월간 각 단지에서 3층 이상 직거래 제외 매매가 2일 이상에 걸쳐 3건 이상 필요합니다. 거리(m)에 준공 차이 1년당 230을 더한 값이 작은 3~8곳을 사용합니다.</p><p>각 단지의 ㎡당 거래 단가 중앙값을 구하고 비교 단지들의 중앙값을 기준으로 삼습니다. ‘5%p 이상’은 보정 전 주변 대비 등락폭의 전 반기 대비 변화입니다. 예를 들어 주변보다 2% 저렴했다가 8% 저렴해지면 −6%p입니다. 전 반기도 동일 단지를 모두 비교할 수 있으면 당시 상대 가격 차이의 절반을 기준 단가에 반영합니다. 보정 가격보다 저렴한 곳만 표시합니다.</p><p>엄선은 전 반기 비교 가능, 비교 단지 4곳 이상, 대상 5건 이상, 비교 단가 중앙절대편차 비율 15% 미만입니다. 브랜드·조망·단지 규모·수리 상태 등은 보정하지 않습니다.</p><h3>실제로 주변보다 더 올랐을까요?</h3><p>과거 4개 반기 말에 5% 이상 저렴했던 엄선 사례 '+num(c[0])+'건 중 이후 6개월 거래를 비교할 수 있는 '+num(c[1])+'건을 확인했습니다. 이 중 '+num(c[2])+'건이 주변 중앙 등락률을 초과했습니다. 상대 등락률 차이 중앙값은 '+c[3]+'%p입니다. 표본은 반복될 수 있고 당시 신고·정정 전 원본을 복원하지 못했습니다. 싼 가격만으로 향후 수익을 설명하기 어렵습니다.</p><h3>미래 가치는 조건별 점수입니다</h3><p>각 지표는 0~100점으로 제한합니다. 가격 흐름은 50점에서 예상 등락률 1%p당 5점을 가감합니다. 공통 입지는 교통 25, 통학 20, 상권 20, 공원 10, 의료 10, 주차 5를 합산해 100점으로 환산합니다. 교통·통학 필수, 75점 미만 자료는 보류합니다. 거리 점수는 110에서 직선거리 ÷ 기준거리 × 100을 뺍니다. 철도 1.8km와 버스 750m는 65:35, 통학구역 학교 1.6km와 학습시설 1km는 80:20, 공원 1.3km, 상권·의료는 1km 업종별 최단거리로 계산합니다. 수록 반경에 없는 업종은 기여도가 0입니다. 주차는 세대당 1.5대에서 만점입니다.</p><p>수요는 50점에 연간 순이동 100명당 1점을 가감한 값과 지역별 대규모 사업장 국민연금 가입자 수 백분위의 평균입니다. 인구 규모가 큰 지역에 유리할 수 있습니다. 공급은 100점에서 연간 실거래 건수 대비 미분양 비율의 2배, 연평균 공고 물량 비율을 각각 백분율로 뺀 점수의 평균입니다. 공급 부담은 100에서 공급 점수를 뺍니다. 수요와 공급은 각각 2개 지표에 비중을 절반씩 배분합니다. 지표가 빠지면 해당 비중을 제외합니다. 입주 공고가 없거나 확인되지 않은 경우는 공급 0세대로 간주하지 않습니다.</p><p>금리 부담은 매매 중앙값의 절반을 30년 원리금균등으로 빌릴 때 월 상환액 5만원당 100점에서 1점씩 뺍니다. 가중치는 직접 바꿀 수 있습니다. 누락 요소를 제외하고 나머지 비중을 환산합니다. 입지 점수·전망과 75% 이상의 평가 비중이 있어야 종합점수와 순위를 표시합니다.</p><p>종합점수의 가중치는 가정이며 성과를 검증한 예측 모형이 아닙니다. 개발 계획은 취소·지연될 수 있어 점수에서 제외했습니다.</p><p><a href="https://stat.molit.go.kr/portal/cate/statMetaView.do?hFormId=5328&amp;hRsId=32" target="_blank" rel="noopener">국토부 미분양</a> · <a href="https://www.data.go.kr/data/15012890/standard.do" target="_blank" rel="noopener">도시공원</a> · <a href="https://github.com/sdgunno1/youngkkeulNoNo" target="_blank" rel="noopener">청약홈·통계청·국민연금·생활시설 자료 모음</a></p></article>')
 }
 function tune(){
   pop('미래 가치 기준 조정','<div class="toolForm"><p class="hint">비중은 합계 100%로 환산됩니다. 현재 탭의 점수와 순위에 적용합니다.</p>'+choose('tuneH','예상 기간',periodsF.map((n,i)=>[i,n]),lab.h)+groupTitles.map((k,i)=>numField('wt'+i,k+' 비중',lab.weights[i],0,100)).join('')+numField('tuneR','대출 금리 (%)',lab.interest,0,30)+'<button class="primary" data-do="applyTune">새 기준 적용</button><button class="more" data-do="resetTune">초기값 복원</button></div>')
@@ -171,7 +202,7 @@ function openValue(sort='under',local=false){
 }
 Object.assign(commands,{
   value:()=>openValue(lab.sort),localValue:()=>openValue('under',true),explainValue,tune,
-  research:()=>{state.panel='research';state.type=0;state.metric='price';drawFilters();renderDetail();drawMarkers();$('#detail').scrollTop=0},
+  research:()=>{state.panel='research';state.type=0;state.metric='price';if(narrowScreen.matches)layout('detail');drawFilters();renderDetail();drawMarkers();$('#detail').scrollTop=0},
   resetTune:()=>{Object.assign(lab,{weights:[30,20,20,20,10],interest:4,h:1});tune()},
   applyTune:()=>{
     const n=$$('#popbody input');if(n.some(i=>!i.reportValidity()))return;
@@ -184,6 +215,7 @@ Object.assign(commands,{
 document.addEventListener('click',event=>{
  const el=event.target.closest('button');if(!el)return;
  const v=el.dataset;
+ if(v.potential!=null){state.size=+v.potential>=0?+v.potential:null;openValue('potential',true);return}
  if(v.vtab){lab.sort=v.vtab;league.page=1;renderValue()}
  if(v.peer!=null)selectApt(all[+v.peer],false,false,+v.b,'research');
  if(v.vrow!=null){

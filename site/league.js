@@ -85,7 +85,9 @@ function renderRank(){
   if(future){
     const info=stats.eval[monthsF[state.horizon]];
     const v=info.top84;
-    s+='<div class="alertF">'+icon('info',19)+'<span>'+periodsF[state.horizon]+' 전망의 과거 절대오차율 중앙값 <b>'+info.all[1]+'%</b> · '+Object.keys(info.cuts).length+'개 시점. '+(league.band<0?'단지마다 거래가 가장 많은 추정 가능 면적을 표시합니다. ':'')+'예상 순위는 투자 수익을 보장하지 않습니다.'+(sort==='gain'&&league.band===84?'<br>전국 84㎡대 검증에서 지역별 상위 20% 중 이후 등락률이 지역 중앙값을 넘은 비율은 <b>'+(v[2]/v[1]*100).toFixed(1)+'%</b>였습니다.':'')+'</span><button data-do="method">검증 보기 '+icon('next',14)+'</button></div>'
+    const test=stats.audit[league.code]?.by[monthsF[state.horizon]];
+    const regionCheck=test?'<br>'+esc(meta.places[league.code][1])+' · '+(sufficientTest(test)?'지역 오차 '+test[1]+'% · 보합 가정 '+test[2]+'%'+(test[1]>=test[2]?' · 보합 가정 대비 개선 미확인':''):'지역 검증 표본 부족'):'';
+    s+='<div class="alertF">'+icon('info',19)+'<span>'+periodsF[state.horizon]+' 전망의 전국 과거 절대오차율 중앙값 <b>'+info.all[1]+'%</b> · '+Object.keys(info.cuts).length+'개 시점. '+(league.band<0?'단지마다 거래가 가장 많은 추정 가능 면적을 표시합니다. ':'')+'예상 순위는 투자 수익을 보장하지 않습니다.'+regionCheck+(sort==='gain'&&league.band===84?'<br>전국 84㎡대 검증에서 지역별 상위 20% 중 이후 등락률이 지역 중앙값을 넘은 비율은 <b>'+(v[2]/v[1]*100).toFixed(1)+'%</b>였습니다.':'')+'</span><button data-do="method">검증 보기 '+icon('next',14)+'</button></div>'
   }
   const notes={
     median:'거래 가격의 중앙값이 높은 순입니다.',high:'기간 중 가장 비싼 계약을 비교합니다.',unit:'거래별 가격을 전용면적 3.3㎡로 환산한 중앙값입니다.',latest:'선택 기간의 마지막 계약 금액입니다.',count:'해당 기간의 계약 건수 순입니다.',
@@ -111,7 +113,7 @@ function renderRank(){
 }
 function localBoard(future,a=chosen){
   league.province=meta.places[a[0]][0];league.code=a[0];league.dong='';league.page=1;
-  league.band=state.size??-1;league.window=7;league.cap=0;
+  league.band=future&&a===chosen&&!prediction(pickRow(a))?-1:state.size??-1;league.window=7;league.cap=0;
   league.sort='median';league.futureSort='gain';league.min=3;
   setTab(future?'future':'rank')
 }
@@ -131,11 +133,11 @@ function compareToggle(id,b){
 }
 function showCompare(){
   const rows=compareSet.map(([id,band])=>{
-    const a=all[id],r=salesBand(id,band),v=getRow(id,band,1),f=scenario(r,1);
+    const a=all[id],r=salesBand(id,band),v=getRow(id,band,1),f=scenario(r,state.horizon);
     const view=[r?.[7]?money(r[7][1]):'—',v?.[7]?money(v[7][1]):'—',num(r?.[7]?.[0]||0)+'건',r?.[7]?money(r[7][3]):'—',!duo(r)?'—':ratioOf(r).toFixed(1)+'%',f?pretty(f.mid):'—',f?rate(f.change):'—',...moreCompare(a,r)];
     return {a,band,view}
   });
-  const labels=['매매 중앙값','전세 중앙값','매매 거래량','매매 3.3㎡당','전세가율','1년 예상가','예상 변화','주변 대비 보정 차이','미래 가치','생활 접근성','미분양 주택'];
+  const labels=['매매 중앙값','전세 중앙값','매매 거래량','매매 3.3㎡당','전세가율',periodsF[state.horizon]+' 예상가','예상 변화','주변 대비 보정 차이','미래 가치','생활 접근성','미분양 주택'];
   let s='<p class="hint">최대 4개 단지·면적을 비교합니다. '+asOf()+'까지 6개월 기준입니다.</p>';
   if(rows.length){
     s+='<div class="scrollTable"><table><thead><tr><th>비교 기준</th>'+rows.map(({a,band})=>'<th><button data-open-comp="'+a.id+'" data-cband="'+band+'">'+esc(a[3])+'</button><small>'+esc(a[4])+' · '+bandName(band)+'</small></th>').join('')+'</tr></thead><tbody>';
@@ -166,7 +168,7 @@ document.addEventListener('click',e=>{
   }
   if(v.openComp!=null){selectApt(all[+v.openComp],false,false,+v.cband===-1?null:+v.cband);return}
   if(v.compare!=null){compareToggle(+v.compare,+v.cband);return}
-  if(v.horizon!=null)state.horizon=+v.horizon;
+  if(v.horizon!=null)chooseHorizon(+v.horizon);
   else if(v.window!=null)league.window=+v.window;
   else if(v.orderby)league[fTab()?'futureSort':'sort']=v.orderby;
   else if(v.page){league.page=+v.page;renderRank();$('#dashboard').scrollTop=0;return}

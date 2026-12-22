@@ -101,9 +101,10 @@ document.addEventListener('click',e=>{
   if(d.do)return commands[d.do]?.();
   if(d.apt!=null)return selectApt(all[+d.apt]);
   if(d.type!=null){league.page=1;return changeType(+d.type)}
+  if(d.metric==='forecast')return openProjection();
   if(d.metric){state.metric=d.metric;state.panel=d.metric==='forecast'?'estimate':'actual';if(records)renderDetail();$('#detail').scrollTop=0;drawMarkers();drawFilters()}
   if(d.period){state.period=+d.period;state.limit=8;renderDetail()}
-  if(d.mapH!=null){state.horizon=+d.mapH;drawFilters();drawMarkers();setHash()}
+  if(d.mapH!=null){chooseHorizon(+d.mapH);drawFilters();drawMarkers();if(records)renderDetail();setHash()}
   if(d.size!=null){state.size=d.size===''?null:+d.size;state.limit=8;renderDetail();drawMarkers()}
   if(d.q)searchFor(d.q);
   if(d.week){state.week=+d.week;renderMarket()}
