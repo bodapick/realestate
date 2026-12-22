@@ -68,21 +68,31 @@ def trend(groups,cut):
             x=math.log(median(right)/median(left))
             if n>=2:market.append(x)
             base=median(left+right)
-            signals.append((a,band,base,x,n,math.log(median(right)/base)))
+            prices=left+right
+            offset=sum(max(-.07,min(.07,math.log(p/base))) for p in prices)/len(prices)
+            prior=[p for m,p in trades if cut-12<m<=cut-6] if cut>=12 else []
+            drift=math.log(base/median(prior)) if len(prior)>=3 else 0
+            signals.append((a,band,base,x,n,math.log(median(right)/base),offset,drift))
     return signals,median(market) if len(market)>=10 else None,len(market)
 def region_signal(peer,idx):
     sale,rent=map(clip,idx[:2])
     return .55*sale+.20*rent+.25*(clip(2*peer) if peer is not None else sale)
+def calibrate(old,region,recent,offset,drift):
+    # No district labels, realized direction, or future trades enter this rule.
+    strength=min(1,max(.25,abs(region)/.035))
+    trend_weight=strength*(1.15 if region>0 else .7)
+    correction=offset-.20*max(-.10,min(.10,drift))*(1-strength)
+    latest=.20*max(-.04,min(.04,recent))*strength
+    return [max(-.25,min(.25,correction+(v*trend_weight+latest if j<2 else v))) for j,v in enumerate(old)]
+
 def model(records,region):
-    # V2 is a single rule across all districts. No "weak district" labels or
-    # subsequent outcomes enter the price estimate. Leave 24 months unchanged.
     scale=min(1,max(.15,abs(region)/.02))
-    for i,b,price,x,n,recent in records:
+    for i,b,price,x,n,recent,offset,drift in records:
         weight=.35*n/(n+5)
         own=weight*(clip(2*x)-region)
-        legacy=[g*region+l*own for g,l in zip(PERSIST,LOCAL)]
         move=.6*min(.08,max(-.08,recent))*n/(n+2)
-        updated=[scale*(g*region+move) for g in PERSIST[:2]]+[legacy[2]]
+        legacy=[scale*(g*region+move) for g in PERSIST[:2]]+[PERSIST[2]*region+LOCAL[2]*own]
+        updated=calibrate(legacy,region,recent,offset,drift)
         yield i,b,price,x,n,updated,legacy
 def evaluate(vals):
     model_errors=sorted(abs(e) for e,base in vals)

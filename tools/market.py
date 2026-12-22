@@ -5,8 +5,9 @@ from statistics import median
 from current import read,write
 from insights import H,bp,trend,model
 import market_inputs as source
+import stages
 
-COHORT=source.BASE.with_name('value-202611.json.gz')
+COHORT=source.BASE.with_name('value-v3-202611.json.gz')
 def clamp(x):return max(0,min(100,x))
 def distance(p,q):
     a,b,c,d=map(math.radians,[*p,*q])
@@ -36,13 +37,19 @@ def context(reg,annual,jobs):
            clamp(100-supply/annual*100/3) if supply and annual else None]
     return [x for x in items if x is not None]
 
-def scores(base,change,location,local):
+def scores(base,change,old,region,h,location,local):
     rate=.04/12
     payment=base*.5*rate/(1-(1+rate)**-360)
-    total=3*clamp(50+change*5)+clamp(100-payment/5)
-    partial=math.floor(total/4*10+.5)/10
-    full=math.floor((total+2*location+sum(local))/(6+len(local))*10+.5)/10
-    return full,partial,change
+    bill=clamp(100-payment/5)
+    def rounded(x):return math.floor(x*10+.5)/10
+    def legacy(x,life=2,cost=1):
+        return rounded((3*clamp(50+x*5)+cost*bill+life*location+sum(local))/(3+life+cost+len(local)))
+    strength=min(1,max(.25,abs(region)/.035))
+    scale=min(1,max(.15,abs(region)/.02))*strength*(1.15 if region>0 else .7)
+    reg=100*math.expm1(region*({6:.95,12:1.35}[h]*scale if h<24 else 1.70))
+    price=50+25*math.tanh(change/10)+25*math.tanh((change-reg)/2)
+    full=rounded((50*price+20*location+6*100/(1+payment/200)+6*sum(local))/(76+6*len(local)))
+    return full,legacy(old),change,old,legacy(old,cost=0),legacy(old,life=0),legacy(change)
 
 def collect(buckets,entries):
     # Select before checking whether any particular home resold.
@@ -65,7 +72,8 @@ def compare(d,stats,atlas,ctx,districts,freeze):
     for a in d['names']:
         if a[10]:annual[city[a[0]]]+=a[10][3]
     months={int(m):k+1 for k,m in enumerate(d['months'])}
-    back={h:[[],[],[]] for h in H}
+    back={h:[[] for _ in range(7)] for h in H}
+    by_cut={h:defaultdict(lambda:[[],[],[]]) for h in H}
     saved=defaultdict(list)
     past={}
     if COHORT.exists():past=json.loads(gzip.decompress(COHORT.read_bytes()))
@@ -87,18 +95,20 @@ def compare(d,stats,atlas,ctx,districts,freeze):
         for ym,region in stats['audit'][code]['history']:
             cut=months[int(ym)]
             board={h:[] for h in H}
-            for i,b,base,x,n,logs,_ in model(trend(groups,cut)[0],region):
+            for i,b,base,x,n,logs,old in model(trend(groups,cut)[0],region):
                 trades=series[i]
                 count=sum(cut-6<m<=cut for m,p in trades)
-                values=[scores(base,bp(v)/100,loc[i],local) for v in logs]
+                values=[scores(base,bp(v)/100,bp(o)/100,region,h,loc[i],local) for h,v,o in zip(H,logs,old)]
                 if cut==36:
-                    if freeze:saved[code].append([d['names'][i][2],base,count,values])
+                    if freeze:saved[code].append([d['names'][i][2],base,count,[v[:3] for v in values]])
                     continue
                 for h,score in zip(H,values):
                     if cut+h>36:continue
                     obs=[p for m,p in trades if cut+h-6<m<=cut+h]
                     board[h].append((score,count,i,100*(median(obs)/base-1) if len(obs)>=3 else None))
-            for h in H:collect(back[h],board[h])
+            for h in H:
+                collect(back[h],board[h])
+                if board[h]:collect(by_cut[h][ym],board[h])
     if freeze:
         assert not past and d['months'][-1]=='202611'
         past={'end':'202611','rows':saved,'keys':{v[0]:1 for group in saved.values() for v in group}}
@@ -117,7 +127,9 @@ def compare(d,stats,atlas,ctx,districts,freeze):
                 entries.append((values[idx],count,i,100*(median(obs)/base-1) if len(obs)>=3 else None))
             collect(buckets,entries)
         verified[h]=[summary(v) for v in buckets]
-    return {'back':{h:[summary(v) for v in arr] for h,arr in back.items()},'verified':verified,
+    cuts={h:{ym:[summary(b) for b in arr] for ym,arr in sorted(group.items()) if arr[0]}
+          for h,group in by_cut.items()}
+    return {'back':{h:[summary(v) for v in arr] for h,arr in back.items()},'cuts':cuts,'verified':verified,
             'origin':past['end'],'saved':len(past['keys'])}
 
 def run(data,freeze=False):
@@ -128,7 +140,10 @@ def run(data,freeze=False):
     links={code:source.project_links(districts[code],group) for code,group in rows.items()}
     audit=compare(d,stats,atlas,ctx,districts,freeze)
     print('Scores',audit,'Projects',sum(map(len,rows.values())),'Candidates',sum(map(len,links.values())))
+    milestones=stages.group(d,districts,'--cached' in sys.argv)
+    regime=json.loads(source.BASE.with_name('regime.json').read_text('utf8'))
     write('forces','initForces',dict(end=stats['end'],scores=audit,rows=rows,links=links,other=other,total=len(data['rows']),
+          milestones=milestones,regime=regime,
           **{k:data[k] for k in ['rates','checked','survey','asof']}))
 
 if __name__=='__main__':

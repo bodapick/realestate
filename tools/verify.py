@@ -111,6 +111,13 @@ assert forces['end']==stats['end'] and forces['rates']==sorted(forces['rates'])
 assert len(forces['rates'])>=15 and forces['rates'][-1][0]<=forces['checked'] and forces['asof']<=forces['survey']
 assert sum(map(len,forces['rows'].values()))>=1200 and forces['scores']['saved']>1000
 assert forces['total']>=sum(map(len,forces['rows'].values()))
+assert re.fullmatch('apt-data-[0-9a-f]{40}',forces['regime']['revision'])
+for code,history in forces['milestones'].items():
+    for name,dates,source,asof in history['rows']:
+        assert name and source.startswith(('https://cleanup.seoul.go.kr/','https://www.gg.go.kr/','https://www.data.go.kr/'))
+        assert dates and dates==sorted(dates) and all(0<=step<=6 and datetime.date.fromisoformat(day).isoformat()<=asof for day,step in dates)
+    for i,ids in history['links'].items():
+        assert d['names'][int(i)][0]==code and max(ids)<len(history['rows'])
 for code,links in forces['links'].items():
     for i,idx in links.items():
         assert d['names'][int(i)][0]==code and all('재건축' in forces['rows'][code][j][2] for j in idx)
@@ -152,6 +159,12 @@ for horizon,series in stats['eval'].items():
     assert sum(v[0] for v in series['cuts'].values())==series['all'][0]
     assert sum(v['by'][horizon][0] for v in stats['audit'].values()) == series['all'][0]
     n,err,up,down=series['rateTest']
+    earlier=forces['regime']['rising'][horizon]
+    assert sum(row[1] for row in earlier['cuts'].values())==earlier['sum'][0]
+    assert len(earlier['cuts'])==8 and all(v[0]>0 for v in earlier['cuts'].values())
+    assert all(0<=v<100 for v in earlier['sum'][1:])
+    for j in range(3):
+        assert all(sum(v[j][k] for v in forces['scores']['cuts'][horizon].values())==forces['scores']['back'][horizon][j][k] for k in range(3))
     assert n==series['all'][0] and math.isfinite(err) and up+down<=len(series['cuts'])
     assert series['comparison'][0]==series['all'][0] and series['eligible']>=len(series['prior'])
     assert set(series['remaining'])=={k for k,v in stats['audit'].items() if (r:=v['by'][horizon])[0]>=200 and r[5]>=3 and r[1]>=r[2]}
@@ -238,7 +251,16 @@ for i,a in enumerate(d['names']):
                         scale=min(1,max(.15,abs(region)/.02))
                         recent_move=.6*max(-.08,min(.08,math.log(recent/checked[7][1])))*pred[1]/(pred[1]+2)
                         growth=scale*(weight*region+recent_move) if j<2 else weight*region+local*adjust
-                        raw=10000*math.expm1(growth)
+                        base=checked[7][1]
+                        strength=max(.25,min(1,abs(region)/.035))
+                        prior6=[p[2] for p in g[count6:]]
+                        drift=math.log(base/median(prior6)) if len(prior6)>=3 else 0
+                        if j<2:
+                            growth*=strength*(1.15 if region>0 else .7)
+                            growth+=.2*max(-.04,min(.04,math.log(recent/base)))*strength
+                        offset=sum(max(-.07,min(.07,math.log(v[2]/base))) for v in g[:count6])/count6
+                        growth+=offset-.2*max(-.10,min(.10,drift))*(1-strength)
+                        raw=10000*math.expm1(min(.25,max(-.25,growth)))
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1
 assert not ranked and tested==stats['count']

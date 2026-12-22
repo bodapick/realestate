@@ -6,8 +6,31 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import market_inputs as m
 from current import read
+import stages
 
 class EconomyTests(unittest.TestCase):
+    def test_project_milestones(self):
+        data=json.loads(stages.FILE.read_text('utf8'))
+        rows=[r for key in ('gg','jb') for r in data[key]['rows']]+list(data['seoul'].values())
+        self.assertEqual(len(rows),234)
+        self.assertEqual(sum(len(row[1] if len(row)==3 and isinstance(row[1],list) else row[2]) for row in rows),1097)
+        sample='class="foldings-li "> 조합설립인가 2022- 03- 08 [(변경)인가신청] 2022- 04- 08 [(변경)인가]'
+        self.assertEqual(stages.seoul(sample),[['2022-04-08',2]])
+        self.assertIn(['2026-07-02',3],data['seoul']['11680-100002017'][1])
+
+    def test_cached_notice(self):
+        gg=json.loads(stages.FILE.read_text('utf8'))['gg']
+        with TemporaryDirectory() as root,patch.object(stages,'CACHED',Path(root)/'gg.json'),patch.object(stages.portal,'get',return_value=b'not a board'):
+            past=dict(gg,checked='2020-01-01')
+            self.assertEqual(stages.update_gg(past),gg|{'checked':'2020-01-01'})
+
+    def test_hold_period(self):
+        regime=json.loads(m.BASE.with_name('regime.json').read_text('utf8'))
+        for h in ('6','12','24'):
+            self.assertEqual(len(regime['rising'][h]['cuts']),8)
+            self.assertTrue(all('202108'<=k<='202305' for k in regime['rising'][h]['cuts']))
+        self.assertEqual(regime['rising']['12']['sum'][0],68128)
+
     def test_releases(self):
         base=json.loads(m.BASE.read_text('utf8'))
         self.assertEqual(m.rate_at(base['rates'],202606),2.5)

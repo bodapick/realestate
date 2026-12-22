@@ -152,7 +152,7 @@ def local_summaries(src, out, versions):
             'peers': peers['peers'].get(str(i)),
             'rank': ranks[i], 'pred': stats['pred'].get(str(i)),
         }
-    economy = {k:v for k,v in forces.items() if k not in ('rows','links','other')}
+    economy = {k:v for k,v in forces.items() if k not in ('rows','links','other','milestones')}
     for code, rows in districts.items():
         # Carry only this district's score inputs and national percentile. The
         # same values are used by the full comparison and ranking screens.
@@ -161,7 +161,7 @@ def local_summaries(src, out, versions):
         rows['_market'] = {k:context[k] for k in ('nps','migration','unsold','supply','end')}
         rows['_market'].update(reg=reg, jobs=jobs, check=peers['check'], count=peers['count'])
         rows['_market']['economy'] = dict(economy, rows=forces['rows'].get(code, []),links=forces['links'].get(code, {}),
-                                         other=forces['other'].get(code, []))
+                                         other=forces['other'].get(code, []),milestones=forces['milestones'].get(code))
         path = folder / (code+'.js')
         original = path.read_text('utf-8').rstrip()
         if not original.startswith(f"loadArea.bind(null,'{code}')(") or not original.endswith(');'):

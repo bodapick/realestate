@@ -71,7 +71,13 @@ function replayBase(blocks,end,region,h){
   const own=Math.max(-.12,Math.min(.12,2*Math.log(median(right)/median(left))));
   const correction=.35*n/(n+5)*(own-region);
   const move=.6*Math.min(.08,Math.max(-.08,Math.log(median(right)/base)))*n/(n+2);
-  const logChange=h<2?signalScale(region)*([.95,1.35][h]*region+move):1.70*region+.55*correction;
+  const strength=trendStrength(region),prices=[...left,...right];
+  const prior=end>=12?blocks.slice(end-12,end-6).flat():[];
+  const drift=prior.length>=3?Math.log(base/median(prior)):0;
+  const offset=prices.reduce((s,p)=>s+Math.min(.07,Math.max(-.07,Math.log(p/base))),0)/prices.length;
+  const extra=.2*strength*Math.min(.04,Math.max(-.04,Math.log(median(right)/base)));
+  const trend=h<2?trendMultiplier(region)*signalScale(region)*([.95,1.35][h]*region+move)+extra:1.70*region+.55*correction;
+  const logChange=Math.min(.25,Math.max(-.25,trend+offset-.2*Math.max(-.1,Math.min(.1,drift))*(1-strength)));
   return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
 }
 function historicalChecks(a,trades,h){
@@ -165,7 +171,7 @@ function forecastPanel(a){
     '<div class="baseOut"><span>기준 '+money(base)+'</span><b>'+deltaMoney(f.mid-base)+'</b></div>'+
     '<div class="outBand"><span>과거 오차 반영 범위</span><b>'+pretty(f.lo)+' ~ '+pretty(f.hi)+'</b></div></div>'+
     '<p class="hint">'+ym(meta.months.at(-6))+' ~ '+asOf()+' 매매 '+r[7][0]+'건의 중앙값 기준'+(state.size==null?' · 전망 가능한 거래 최다 면적':'')+'</p>'+
-    (risk.length?'<p class="riskOut">'+risk.join(' ')+'</p>':'')+
+    (risk.length?'<p class="riskOut">'+risk.join(' ')+'</p>':'')+rateCaution(a,h)+
     (last?'<div class="lastOut"><span>최근 실거래 '+money(last[2])+'<small>'+ymd(last[0])+' · '+(last[3]?last[3]+'층':'층 미상')+' '+contractTag(last[0])+'</small></span><span>최근 거래 대비<b>'+deltaMoney(f.mid-last[2])+'</b></span></div>':'')+
     '<div class="outLinks"><button data-do="research">미래 가치 분석 '+icon('next',15)+'</button><button data-do="outProof">과거 오차 보기 '+icon('down',15)+'</button></div>'+
     forecastGraph(r)+'<div class="flegend"><i></i>예상 중앙값 <i></i>과거 오차 범위</div>'+
@@ -175,7 +181,7 @@ function forecastPanel(a){
     }).join('')+'</div><p class="hint">'+outlookWindow(h)+' 매매 중앙값 추정치입니다. 범위는 '+(bound>nation[3]?district:'전국')+' 과거 절대 로그 오차의 80번째 백분위수로 계산했습니다. 향후 포함 확률을 뜻하지 않습니다.</p></section>';
   html+=marketPanel(a,band,base,f)+errorReport(a,trades,h);
   const regionShift=db.audit[a[0]].history.at(-1)[1];
-  const regionRate=100*Math.expm1([.95,1.35,1.70][h]*regionShift*(h<2?signalScale(regionShift):1));
+  const regionRate=regionalChange(regionShift,h);
   const delta=f.change-regionRate;
   const rent=getRow(a.id,band,1)?.[7]||a.card?.rank.find(q=>q[0]===1&&q[1]===band)?.[3];
   const g=locationGrade(a);

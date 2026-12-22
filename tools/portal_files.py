@@ -12,6 +12,7 @@ BASE = 'https://www.data.go.kr'
 SEMAS = '15083033'
 METRO = '15098251'
 RENEWAL = '15160169'
+JEONBUK = '15142017'
 
 @dataclass(frozen=True)
 class Release:
@@ -45,7 +46,7 @@ def get(url, dest=None, *, limit=4_000_000, referer=None, form=None):
                 out.write(block)
 
 def page(dataset):
-    if dataset not in (SEMAS, METRO, RENEWAL):
+    if dataset not in (SEMAS, METRO, RENEWAL, JEONBUK):
         raise ValueError('Unknown dataset')
     return BASE+'/data/'+dataset+'/fileData.do'
 
