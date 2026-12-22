@@ -28,33 +28,69 @@ def query(url,params):
 def integer(v):
     try:return int(str(v or 0).replace(',','').strip())
     except ValueError:return 0
-base='https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/getAPTLttotPblanc'
+BASE='https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/get'
+GROUPS={'APT':'아파트','Remndr':'무순위·취소후재공급','OPT':'임의공급','UrbtyOfctl':'오피스텔·도시형 등','PblPvtRent':'공공지원 민간임대'}
+def pages(kind,tail):
+    url=BASE+kind+'LttotPblanc'+tail
+    result=[]
+    for page in range(1,301):
+        obj=query(url,dict(page=page,perPage=500))
+        if not obj or 'data' not in obj:return None
+        total=int(obj['totalCount'])
+        batch=obj['data']
+        if page==1:expected=total
+        if total!=expected or not batch and total>0:return None
+        result.extend(batch)
+        if len(result)>=total:
+            if len(result)==total:return result
+            return None
+        time.sleep(.12)
+    return None
 def homes(cache):
-    since=str(today-dt.timedelta(days=180))
-    rows=[]
-    for page in range(1,6):
-        data=query(base+'Detail',{'page':page,'perPage':500,'cond[RCRIT_PBLANC_DE::GTE]':since})
-        if not data or 'data' not in data:return
-        rows+=data['data']
-        if len(data['data'])<500:break
-    if not rows:return
-    print("Notices fetched",len(rows),flush=True)
-    def fetch(a):
-        k=str(a['HOUSE_MANAGE_NO']);number=str(a['PBLANC_NO'])
-        head=[a.get(f) or '' for f in 'HOUSE_NM HSSPLY_ADRES RCRIT_PBLANC_DE SPSPLY_RCEPT_BGNDE SPSPLY_RCEPT_ENDDE RCEPT_BGNDE RCEPT_ENDDE PRZWNER_PRESNATN_DE CNTRCT_CNCLS_BGNDE CNTRCT_CNCLS_ENDDE MVN_PREARNGE_YM PBLANC_URL'.split()]
-        def dates(n):
-            return sorted(set(v for key,v in a.items() if key.startswith('GNRL_RNK'+n+'_') and 'RCPTDE' in key and v and re.match(r'^\d{4}-',str(v))))
-        old=cache.get('rows',{}).get(number,{})
-        m=old.get('units',[])
-        if not m or old.get('head')!=head or (number.isdigit() and int(number)%7==today.weekday()):
-            time.sleep(.28)
-            models=query(base+'Mdl',{'page':1,'perPage':200,'cond[HOUSE_MANAGE_NO::EQ]':k})
-            if models and models.get('data'):
-                m=[[str(x.get('HOUSE_TY') or ''),integer(x.get('SUPLY_HSHLDCO')),integer(x.get('SPSPLY_HSHLDCO')),integer(x.get('LTTOT_TOP_AMOUNT'))] for x in models['data'] if str(x.get('PBLANC_NO') or number)==number]
-        return number,dict(id=k,head=head,first=dates('1'),second=dates('2'),units=m,total=integer(a.get('TOT_SUPLY_HSHLDCO')),kind=a.get('RENT_SECD_NM') or '')
-    with ThreadPoolExecutor(3) as pool:result=dict(pool.map(fetch,rows))
-    print('ApplyHome notices',len(result),'with models',sum(bool(v['units']) for v in result.values()),flush=True)
-    return dict(date=str(today),rows=result)
+    prior=cache.get('rows',{})
+    def process(group):
+        old={k:v for k,v in prior.items() if v.get('group','APT')==group}
+        rows=pages(group,'Detail')
+        if rows is None or not rows and old:
+            print('::warning::Incomplete details',group,flush=True)
+            return old,cache.get('coverage',{}).get(group,{'date':cache.get('date'),'records':len(old)})
+        units=pages(group,'Mdl')
+        byid=defaultdict(list)
+        for m in units or []:
+            k=(str(m.get('HOUSE_MANAGE_NO')),str(m.get('PBLANC_NO')))
+            label=m.get('HOUSE_TY') or ' '.join(str(m.get(f) or '') for f in ('EXCLUSE_AR','TP')).strip()
+            if group=='PblPvtRent':
+                regular=integer(m.get('GNSPLY_HSHLDCO'))
+                special=sum(integer(m.get(f)) for f in ['SPSPLY_YGMN_HSHLDCO','SPSPLY_NEW_MRRG_HSHLDCO','SPSPLY_AGED_HSHLDCO'])
+                if regular+special==0:regular=integer(m.get('SUPLY_HSHLDCO'))
+            else:
+                regular=integer(m.get('SUPLY_HSHLDCO'))
+                special=integer(m.get('SPSPLY_HSHLDCO'))
+            byid[k].append([str(label),regular,special,integer(m.get('LTTOT_TOP_AMOUNT') or m.get('SUPLY_AMOUNT'))])
+        result={}
+        for a in rows:
+            k=str(a['HOUSE_MANAGE_NO']);no=str(a['PBLANC_NO'])
+            key=group+'-'+no+'-'+k
+            if key in result:
+                print('::warning::Inconsistent public notice pages',group,flush=True)
+                return old,cache.get('coverage',{}).get(group,{'date':cache.get('date'),'records':len(old)})
+            head=[str(a.get(f) or '') for f in 'HOUSE_NM HSSPLY_ADRES RCRIT_PBLANC_DE SPSPLY_RCEPT_BGNDE SPSPLY_RCEPT_ENDDE RCEPT_BGNDE RCEPT_ENDDE PRZWNER_PRESNATN_DE CNTRCT_CNCLS_BGNDE CNTRCT_CNCLS_ENDDE MVN_PREARNGE_YM PBLANC_URL'.split()]
+            head[5]=head[5] or a.get('SUBSCRPT_RCEPT_BGNDE') or ''
+            head[6]=head[6] or a.get('SUBSCRPT_RCEPT_ENDDE') or ''
+            if not head[11] and k.isdigit() and no.isdigit() and group=='APT':
+                head[11]='https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo='+k+'&pblancNo='+no
+            def dates(n):
+                return sorted(set(v for field,v in a.items() if field.startswith('GNRL_RNK'+n+'_') and 'RCPTDE' in field and re.match(r'^\d{4}-',str(v))))
+            m=byid.get((k,no),[]) if units is not None else old.get(key,old.get(no,{})).get('units',[])
+            result[key]=dict(id=k,no=no,group=group,head=head,first=dates('1'),second=dates('2'),units=m,total=integer(a.get('TOT_SUPLY_HSHLDCO')),kind=a.get('RENT_SECD_NM') or a.get('HOUSE_DTL_SECD_NM') or a.get('HOUSE_SECD_NM') or GROUPS[group])
+        stats=dict(records=len(rows),date=str(today),units=len(units) if units!=None else None,matched=sum(bool(v['units']) for v in result.values()))
+        print('ApplyHome',group,stats,flush=True)
+        return result,stats
+    out={};coverage={}
+    with ThreadPoolExecutor(3) as pool:
+        for group,(rows,stats) in zip(GROUPS,pool.map(process,GROUPS)):
+            out.update(rows);coverage[group]=stats
+    if out:return dict(date=max(v.get('date') or '' for v in coverage.values()),coverage=coverage,rows=out)
 def bus_fields(raw):
     # The gateway can wrap the response in a service-specific envelope.
     found=[];total=0;status='';names=set()
@@ -128,7 +164,7 @@ def run():
     result={}
     global deadline
     for key,fn in [('bus',routes),('home',homes)]:
-        deadline=time.monotonic()+110
+        deadline=time.monotonic()+(220 if key=='home' else 85)
         data=None
         if os.environ.get('MOLIT_KEY'):
             try:data=fn(old.get(key,{}))
