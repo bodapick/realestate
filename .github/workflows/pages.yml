@@ -43,13 +43,11 @@ jobs:
         run: |
           python -m pip install openpyxl==3.1.5
           python tools/refresh.py
-      - name: Diagnose public supply counts
-        if: github.ref == 'refs/heads/apply-check'
-        env:
-          MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
-        run: python tools/check_apply.py
-      - name: Import approved ApplyHome, TAGO and BusRoute data
-        if: github.ref != 'refs/heads/apply-check' && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[verified-snapshot]'))
+      - name: Check KRIC timetable monthly
+        if: env.REFRESH == 'true'
+        run: python tools/rail.py --update || echo "::warning::Retained verified KRIC timetable"
+      - name: Import approved ApplyHome and TAGO data
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[verified-snapshot]')
         env:
           MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
         run: python tools/sources.py

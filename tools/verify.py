@@ -50,7 +50,9 @@ def verify_transport():
             data=base64.b64decode(raw[3],validate=True)
             assert hashlib.sha256(data).hexdigest()[:12]==pointer[-12:]
             sizes[name]=len(gzip.decompress(data))
-    for label,kind,ids,n,k,offset in rail['routes']:
+    assert rail['railCount']==sum(r[3] for r in rail['routes'] if r[1]==1)>6500
+    for label,kind,ids,n,k,offset,*extra in rail['routes']:
+        if kind==1:assert len(extra)==1 and extra[0]>='2025-01-01' and datetime.date.fromisoformat(extra[0])
         assert kind in (0,1,5) and n and k in rail['parts'] and 0<=offset<sizes[k]
         assert len(ids)>1 and min(ids)>=0 and max(ids)<len(rail['stops'])
     for raw,y,x,quality in unpack('noticePoints').values():

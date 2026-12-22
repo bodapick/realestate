@@ -14,14 +14,22 @@ function readRuns(bytes,id,fn){
  }
 }
 const clockBuffer=k=>tileGet('departures',k,network.parts[k],clocks);
-async function clocksFor(ids){
- const keys=[...new Set(ids.map(k=>network.routes[k][4]))];
- return new Map(await Promise.all(keys.map(async k=>[k,await clockBuffer(k)])))
+async function clocksFor(ids,active=()=>true){
+ const keys=[...new Set(ids.map(k=>network.routes[k][4]))],out=new Map();
+ async function load(){
+    while(keys.length&&active()){
+       const k=keys.shift();
+       out.set(k,await clockBuffer(k))
+    }
+ }
+ await Promise.all(Array.from({length:Math.min(3,keys.length)},load));
+ return out
 }
-function accessStops(p,g,max=1100){
+function accessStops(p,g,max=1100,mode='all'){
  const nearest=closeStops(p,max);
  const found=[];
  for(const stop of nearest){
+   if(mode!=='all'&&stop.rail!==(mode==='rail'))continue;
    const walk=g?.route(stop.pos,stop.rail);
    if(walk&&walk.m<=max)found.push({...stop,walk})
  }
@@ -29,7 +37,8 @@ function accessStops(p,g,max=1100){
 }
 async function planRoute(p,end,depart,active,mode=trip.mode){
  const [a,b]=await Promise.all([graphAt(p),graphAt(end)]);
- const starts=accessStops(p,a,1300),ends=accessStops(end,b,1300);
+ if(!active())return;
+ const starts=accessStops(p,a,1300,mode),ends=accessStops(end,b,1300,mode);
  const initial=a?.route(end,isComplex(end));
  let best=initial?{to:depart+initial.time,walk:initial,legs:[]}:null;
  let labels=new Map(starts.map(s=>[s.id,{time:depart+s.walk.time+(s.rail?120:30),walk:s.walk,legs:[]}]));
@@ -40,7 +49,7 @@ async function planRoute(p,end,depart,active,mode=trip.mode){
    for(const k of labels.keys())for(const id of network.lines[k]||[]){
       if(mode==='all'||(mode==='rail')===(network.routes[id][1]===1))lines.add(id)
    }
-   const buffers=await clocksFor([...lines]);
+   const buffers=await clocksFor([...lines],active);
    if(!active())return;
    const arrival=new Map();
    for(const line of lines){
@@ -68,6 +77,7 @@ async function planRoute(p,end,depart,active,mode=trip.mode){
       if(v.time+90>=(best?.to??depart+14400))continue;
       const at=network.stops[id];
       for(const nearby of closeStops(at.pos,210)){
+         if(mode!=='all'&&nearby.rail!==(mode==='rail'))continue;
          const interchange=at.rail||nearby.rail?240:90;
          const transfer=interchange+Math.ceil(nearby.d*1.3/1.2);
          const time=v.time+transfer;
@@ -80,6 +90,14 @@ async function planRoute(p,end,depart,active,mode=trip.mode){
    await new Promise(r=>setTimeout(r,0))
  }
  return best
+}
+function liveDirections(dest){
+ const target=(n,p)=>encodeURIComponent(n.replace(/[,/]/g,' '))+','+p.map(v=>v.toFixed(6)).join(',');
+ const src=target(reach.p.name||'출발',reach.p.pos),end=target(dest.n||'도착',dest.pos);
+ return '<div class="liveLinks">'+[['traffic','지금 대중교통'],['car','도로 교통'],['walk','도보']].map(([type,label])=>'<a href="https://map.kakao.com/link/by/'+type+'/'+src+'/'+end+'" target="_blank" rel="noopener noreferrer" aria-label="카카오맵 '+label+' 길찾기 새 창">'+label+' ↗</a>').join('')+'</div>'
+}
+function serviceDate(line){
+ return line[1]===1?'철도공단 '+line[6].replaceAll('-','.'):'과거 버스 · 2023'
 }
 function directionLink(q,n,p){
  const name=encodeURIComponent(n);
@@ -115,7 +133,8 @@ async function stopInfo(s){
  const seq=++trip.version;trip.pending=false;moveTab();
  const ids=[...network.lines[s.id]],after=clockSecs(),list=[];
  try{
-   const data=await clocksFor(ids);
+   const data=await clocksFor(ids,()=>seq===trip.version);
+   if(seq!==trip.version)return;
    for(const id of ids){
       let earliest=null;
       readRuns(data.get(network.routes[id][4]),id,(i,k,a,d,f)=>{
@@ -138,8 +157,8 @@ async function runTrip(){
    if(seq!==trip.version)return;
    trip.route=result||null;
    const key=reach.p.homeKey||(coordMeters(start,here())<.1?chosen[2]:null);
-   if(key&&commute&&trip.mode==='all'&&coordMeters(end,commute.dest.pos)<5)cacheJourney(commute,key,result,dep);
-   if(!result)trip.error='연결 가능한 도보·운행 경로를 확인하지 못했습니다. 출발 시간을 바꾸거나 다른 목적지를 선택해 주세요.'
+   if(key&&commute&&trip.mode==='rail'&&coordMeters(end,commute.dest.pos)<5)cacheJourney(commute,key,result,dep);
+   if(!result)trip.error='이 시간과 교통수단으로 확인된 경로가 없습니다. 아래 ‘지금 대중교통’에서 다른 노선도 확인하세요.'
  }catch{if(seq===trip.version)trip.error='경로 자료를 가져오지 못했습니다.'}
  if(seq===trip.version){
     trip.pending=false;moveTab();
@@ -156,7 +175,7 @@ function itinerary(r){
  for(const leg of r.legs){
     const [n,k,ids]=network.routes[leg.line],from=network.stops[ids[leg.i]].n,to=network.stops[ids[leg.j]].n;
     if(leg.transfer)body+=label('환승 이동·여유',tripMin(leg.transfer));
-    body+=label(tripAt(leg.board)+' – '+tripAt(leg.arr),esc(n)+' · '+(leg.j-leg.i)+'구간')+'<p>'+esc(from)+' → '+esc(to)+'</p>'+(k===1?'':tagoEvidence(n,network.stops[ids[leg.i]].pos,network.stops[ids[leg.j]].pos))
+    body+=label(tripAt(leg.board)+' – '+tripAt(leg.arr),esc(n)+' · '+(leg.j-leg.i)+'구간')+'<p>'+esc(from)+' → '+esc(to)+'<br><small>'+serviceDate(network.routes[leg.line])+'</small></p>'+(k===1?'':tagoEvidence(n,network.stops[ids[leg.i]].pos,network.stops[ids[leg.j]].pos))
  }
  if(r.egress)body+=label('도착지까지',displayWalk(r.egress));
  const walkMins=r.walk.time+(r.egress?.time||0),drive=r.legs.reduce((s,x)=>s+x.arr-x.board,0),gapTime=r.to-trip.depart-walkMins-drive;
@@ -165,22 +184,23 @@ function itinerary(r){
 function stopCard(s){
  if(!s)return '';
  const deps=trip.departures;
- return '<div class="tCard"><small>'+(s.rail?'철도역':'버스 정류장')+' · 직선 '+distanceLabel(s.d)+'</small><h3>'+esc(s.n)+'</h3><b>'+displayWalk(s.walk)+'</b>'+
+ return '<div class="tCard"><small>'+(s.rail?'철도역 · '+serviceDate(network.routes[[...network.lines[s.id]][0]]):'버스 정류장 · 2023년 기록')+' · 직선 '+distanceLabel(s.d)+'</small><h3>'+esc(s.n)+'</h3><b>'+displayWalk(s.walk)+'</b>'+
   (deps?deps.slice(0,5).map(({id,i,d})=>{
     const [n,,stops]=network.routes[id];
     return '<button data-line="'+id+'"><b>'+esc(n)+'</b><span>'+esc(network.stops[stops[i+1]].n)+' 방면</span><strong>'+tripAt(d)+'</strong></button>'
-  }).join('')||'<p>선택 시각 이후 확인된 출발편이 없습니다.</p>':'<p>운행표 확인 중…</p>')+directionLink(s.pos,s.n)+'</div>'
+  }).join('')||'<p>선택 시각 이후 확인된 출발편이 없습니다.</p>':'<p>운행표 확인 중…</p>')+liveDirections(s)+'<small>카카오맵에서 현재 경로 확인</small></div>'
 }
 function travelPanel(){
  const dest=trip.target;
  const form='<div class="tFind"><input id="tDest" type="search" autocomplete="off" placeholder="도착 역·아파트·정류장" aria-label="도착지" value="'+esc(dest?.n||'')+'"><input type="time" aria-label="출발 시각" id="tTime" value="'+trip.clock+'"></div><div id="tHits"></div>';
  const actions='<div class="rFlex">'+button('destPin',dest?'지도 선택':'지도에서 도착지 찍기')+(dest?button('reverseRoute','출발↔도착'):'')+(reach.b?button('destB','B까지 이동'):'')+button('routes','노선 검색')+(dest?button('cancelDest','주변 정류장'):'')+'</div>';
- const status='<div class="tInfo"><strong>2023년 운행표 기준</strong> · 실시간 배차와 다를 수 있음</div>';
+ const recent=dest?trip.mode==='rail':trip.activeStop?.rail!==false;
+ const status='<div class="tInfo '+(recent?'current':'')+'"><strong>'+(recent?'철도 · 평일 운행표':'버스는 2023년 참고용')+'</strong> · '+(recent?'노선별 2025~26년 기준':'현재 배차와 다를 수 있습니다')+'</div>';
  const near=trip.stops;
  return (trip.back?button('backHomes','‹ 반경 검색 결과'):'')+form+actions+status+(trip.error?'<div class="rWarn">'+esc(trip.error)+' '+button('again','다시 보기')+'</div>':'')+(trip.pending?'<div class="tWait">도보 경로와 출발편·환승 계산 중…</div>':'')+
- (dest?'<div class="rFlex">'+[['all','전체'],['rail','철도'],['bus','버스']].map(([k,n])=>button('via'+k,n,trip.mode===k)).join('')+directionLink(dest.pos,dest.n)+'</div>'+itinerary(trip.route):stopCard(trip.activeStop)+tagoSummary(reach.p.pos))+
+ (dest?'<div class="rFlex">'+[['rail','철도·도보'],['all','버스 포함'],['bus','버스만']].map(([k,n])=>button('via'+k,n,trip.mode===k)).join('')+'</div>'+liveDirections(dest)+'<small class="liveNote">카카오맵에서 현재 경로 확인 · 아래 시간은 운행표 추정</small>'+itinerary(trip.route):stopCard(trip.activeStop)+tagoSummary(reach.p.pos))+
  (near?'<div class="rHeading"><b>1.3km 안의 역·정류장 '+near.length+'곳</b></div>'+near.slice(0,40).map((s,i)=>'<button class="tStop" data-tstop="'+i+'"><span><b>'+esc(s.n)+'</b><small>'+esc(stopLines(s,5).map(v=>v[1]).join(' · '))+'</small></span><strong>'+(s.walk?'도보 '+tripMin(s.walk.time):'직선 '+distanceLabel(s.d))+'</strong></button>').join(''):'<div class="tWait">주변 도로와 정류장 불러오는 중…</div>')+
- '<p class="rSmall">최대 환승 2회 · 첫·끝 도보 1.3km까지 · OSM 연결 도로 1.2m/s, 계단 0.65m/s. 점선은 도로까지 직선 연결한 구간입니다. 단지 중심과 역은 한쪽 최대 230m, 나머지는 100m까지 허용합니다. 출입구·신호·통행 제한은 현장과 다를 수 있습니다. 환승은 직선 210m 이내에서 거리 × 1.3과 버스 90초 또는 철도 4분을 더합니다. 철도 진입 2분·퇴장 90초, 버스 탑승 여유 30초를 적용합니다. 교통 자료는 국가교통DB 운행표 공개본입니다.</p>'
+ '<p class="rSmall">최대 환승 2회 · 첫·끝 도보 1.3km까지 · OSM 연결 도로 1.2m/s, 계단 0.65m/s. 점선은 도로까지 직선 연결한 구간입니다. 단지 중심과 역은 한쪽 최대 230m, 나머지는 100m까지 허용합니다. 출입구·신호·통행 제한은 현장과 다를 수 있습니다. 환승은 직선 210m 이내에서 거리 × 1.3과 버스 90초 또는 철도 4분을 더합니다. 철도 진입 2분·퇴장 90초, 버스 탑승 여유 30초를 적용합니다. 철도는 국가철도공단 공개 자료에서 시각이 확인된 구간만 제공합니다. 버스는 국가교통DB 과거 자료입니다. 휴일·실시간 지연은 계산에 포함되지 않습니다.</p>'
 }
 function walkLine(group,w){
  if(!w?.path)return;
@@ -218,7 +238,7 @@ function findEnd(text){
  }
  for(const a of placesIndex)add(a.n,a.pos,a.g,a.note);
  for(const a of all)if((a[9]===1||a.manual)&&a.text.includes(word))add(a[3],[a[7],a[8]],'단지',addr(a)+' '+(atlas?.residential?.[a[2]]?.[2]||''));
- if(word.length>=2&&network?.stops)for(const s of network.stops)if(s.n&&clean(s.n).includes(word))add(s.n,s.pos,s.rail?'철도 승강장':'버스');
+ if(word.length>=2&&network?.stops)for(const s of network.stops)if(network.lines[s.id]&&s.n&&clean(s.n).includes(word))add(s.n,s.pos,s.rail?'철도 승강장':'버스');
  const seen=[];
  for(const item of allHits.sort((a,b)=>b.score-a.score||a.d-b.d)){
     if(!seen.some(r=>item.n===r.n&&coordMeters(r.pos,item.pos)<100))seen.push(item);
@@ -228,7 +248,7 @@ function findEnd(text){
 }
 function showRouteLine(i){
  const [name,k,ids]=network.routes[i];
- pop('노선 '+name,'<div class="rDialog"><p>국가교통DB 2023년 공개 운행표 · 정류장 순서</p>'+ids.map((id,j)=>'<button class="tStop" data-to-stop="'+id+'"><b>'+ (j+1)+'. '+esc(network.stops[id].n)+'</b><small>도착지 지정</small></button>').join('')+'</div>')
+ pop('노선 '+name,'<div class="rDialog"><p>'+serviceDate(network.routes[i])+' · 정류장 순서</p>'+ids.map((id,j)=>'<button class="tStop" data-to-stop="'+id+'"><b>'+ (j+1)+'. '+esc(network.stops[id].n)+'</b><small>도착지 지정</small></button>').join('')+'</div>')
 }
 async function routeSearch(){
  pop('노선·정류장 검색','<div class="rDialog"><input type="search" id="busFilter" aria-label="노선 번호나 정류장" placeholder="노선 번호, 정류장, 역"><div id="routeList">노선 자료 불러오는 중…</div></div>');
@@ -247,7 +267,7 @@ async function routeSearch(){
         if(hit&&isFinite(d))rows.push({i,n,ids,d,exact:clean(n)===q})
     });
     rows.sort((a,b)=>b.exact-a.exact||a.d-b.d);
-    panel.innerHTML=tagoResults(q,base)+(limited.length?'<h3>국토부 기점·종점</h3>'+limited.map(([date,n,name,start,end])=>'<p>'+esc(n||name)+' '+esc(start)+' → '+esc(end)+' · '+ymd(date)+'</p>').join(''):'')+'<p>국가교통DB · 2023년 공개본 · 노선별 경유지</p>'+ (rows.slice(0,45).map(({i,n,ids})=>'<button class="tStop" data-line="'+i+'"><span><b>'+esc(n)+'</b><small>'+esc(network.stops[ids[0]].n)+' → '+esc(network.stops[ids.at(-1)].n)+'</small></span><strong>'+ids.length+'곳</strong></button>').join('')||'<p>일치하는 노선이 없습니다.</p>')
+    panel.innerHTML=tagoResults(q,base)+(limited.length?'<h3>국토부 기점·종점</h3>'+limited.map(([date,n,name,start,end])=>'<p>'+esc(n||name)+' '+esc(start)+' → '+esc(end)+' · '+ymd(date)+'</p>').join(''):'')+'<p>철도 2025~26년 · 버스 2023년 경유지</p>'+ (rows.slice(0,45).map(({i,n,ids})=>'<button class="tStop" data-line="'+i+'"><span><b>'+esc(n)+'</b><small>'+serviceDate(network.routes[i])+' · '+esc(network.stops[ids[0]].n)+' → '+esc(network.stops[ids.at(-1)].n)+'</small></span><strong>'+ids.length+'곳</strong></button>').join('')||'<p>일치하는 노선이 없습니다.</p>')
  };
  let tid;input.oninput=()=>{clearTimeout(tid);tid=setTimeout(render,180)};render()
 }
@@ -299,7 +319,7 @@ function commuteCheck(){
  if(!commute)return '';
  const c=commute,stats=c.stats;
  return '<div class="fData"><b>'+esc(c.dest.n)+' · '+trip.clock+' 출발</b> '+button('batch',c.running?'계산 중지':'운행표로 계산',true)+
- '<p>'+(stats?'계산 '+stats.checked+'/'+stats.total+'곳 · 경로 미확인 '+stats.none+'곳<br>':'')+'국가교통DB 2023년 운행표 · 도보·버스·기차 포함. 계산 전에는 철도 간편 추정값을 사용합니다. 시간 제한은 계산 후 적용됩니다.</p></div>'
+ '<p>'+(stats?'계산 '+stats.checked+'/'+stats.total+'곳 · 경로 미확인 '+stats.none+'곳<br>':'')+'평일 철도 운행표(2025~26년)와 도보 기준. 계산 전에는 철도 간편 추정값을 사용합니다. 시간 제한은 계산 후 적용됩니다.</p></div>'
 }
 async function batchJourney(){
  const c=commute,p=reach.p,at=clockSecs();
@@ -315,7 +335,7 @@ async function batchJourney(){
    for(const {a,pos} of list){
      if(!active())break;
      if(!isTimed(a)){
-       const result=await planRoute(pos,c.dest.pos,at,active,'all');
+       const result=await planRoute(pos,c.dest.pos,at,active,'rail');
        if(!active())break;
        cacheJourney(c,a[2],result,at)
      }
@@ -330,7 +350,7 @@ function fromListing(index){
  const h=reach.homes[index];if(!h||!commute)return;
  trip.back=reach.p;
  reach.p=point(h.pos,h.a[3]);reach.p.homeKey=h.a[2];
- trip.target=commute.dest;trip.mode='all';switchScope('travel')
+ trip.target=commute.dest;trip.mode='rail';switchScope('travel')
 }
 function backToHomes(){
  reach.p=trip.back;trip.back=null;

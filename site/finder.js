@@ -6,16 +6,25 @@ async function initNoticePoints(b){
  if(reach.active&&reach.tab==='apply')renderScope()
 }
 function noticeDate(s){return String(s||'').trim().replace(/^(\d{4})(\d\d)(\d\d)$/,'$1-$2-$3')}
+function fitNotices(){
+ const items=(reach.markers||[]).filter(o=>o.pos);
+ const current=items.filter(o=>o.c===0||o.c===2);
+ const show=current.length?current:items.slice(0,100);
+ if(show.length)map.fitBounds(show.map(o=>o.pos),{padding:[34,30],maxZoom:12,animate:false});
+ else map.setView(reach.p.pos,10,{animate:false})
+}
 function noticeFilters(rows){
  const cov=linked.home.coverage||{}, allRows=Object.values(linked.home.rows);
  const ids=new Set(allRows.map(a=>a.id));
  for(const r of (atlas?.apply?.rows||[]))if(!ids.has(String(r[0])))allRows.push({group:'APT',head:['','',r[9]]});
  const groupCount=k=>allRows.filter(r=>r.group===k).length;
- return '<div class="rFlex fChips">'+['전체','접수 기간','예정','종료'].map((v,i)=>button('stage'+i,v==='접수 기간'?'접수 중':v,reach.status===v)).join('')+'</div><div class="fGrid">'+selection('kind',[['','모든 공급 유형'],...Object.entries(groups).map(([k,n])=>[k,n+' '+num(groupCount(k))])],'공급 유형')+selection('order',[['active','접수·예정 먼저'],['near','거리순'],['date','최근 공고순']],'정렬')+'</div>'+
- '<details class="fData fCover"><summary>'+num(rows.length)+'건 · 위치 미확인 '+num(rows.filter(o=>!o.pos).length)+'건 · 수집 범위</summary><p>전체 '+num(allRows.length)+'건 · 지도에 화면 내 최대 320건 표시 · * 지역 중심 추정</p>'+Object.entries(groups).map(([k,n])=>{
+ const count=s=>num((reach.unfiltered||[]).filter(o=>o.status===s).length);
+ return '<div class="rFlex fChips">'+['전체','접수 기간','예정','종료'].map((v,i)=>button('stage'+i,(v==='접수 기간'?'접수 중':v)+(i===1||i===2?' '+count(v):''),reach.status===v)).join('')+'</div><div class="fGrid">'+selection('kind',[['','모든 공급 유형'],...Object.entries(groups).map(([k,n])=>[k,n+' '+num(groupCount(k))])],'공급 유형')+selection('order',[['active','접수·예정 먼저'],['near','거리순'],['date','최근 공고순']],'정렬')+'</div>'+
+ '<div class="rFlex noticeActions">'+button('fitNotices','결과 지도 보기')+button('recenter','내 기준점')+(reach.kw||reach.kind||reach.status!=='전체'?button('clearNotices','조건 초기화'):'')+'</div>'+
+ '<details class="fData fCover"><summary>'+num(rows.length)+'건 · 위치 미확인 '+num(rows.filter(o=>!o.pos).length)+'건 · '+(Object.values(cov).some(c=>c.unavailable||c.partial)?'일부 보관자료':'수집 범위')+'</summary><p>전체 '+num(allRows.length)+'건 · 지도에 화면 내 최대 320건 표시 · * 지역 중심 추정</p>'+Object.entries(groups).map(([k,n])=>{
    const c=cov[k]||{},dates=allRows.filter(a=>a.group===k).map(a=>noticeDate(a.head[2])).filter(Boolean).sort();
-   return '<div>'+kv(n,num(dates.length)+'건')+'<small>공고 '+esc(dates[0]||'—')+' ~ '+esc(dates.at(-1)||'—')+'<br>'+(c.records?'API '+esc(c.date)+' · '+num(c.records)+'건'+(c.partial?' · 일부 응답':''):'API 최근 수집 미확인')+(c.archive?' · 파일 '+esc(c.archive):'')+'</small></div>'
- }).join('')+'<p>청약홈 공개 API·파일과 보조 공고 목록을 합친 값입니다. 원본 미수록, 갱신 지연, 개별 기관 전용 공고는 빠질 수 있습니다.</p></details>'
+   return '<div>'+kv(n,num(dates.length)+'건')+'<small>공고 '+esc(dates[0]||'—')+' ~ '+esc(dates.at(-1)||'—')+'<br>'+(c.unavailable?'원본 갱신 지연 '+esc(c.checked):c.records?'API '+esc(c.date)+' · '+num(c.records)+'건'+(c.partial?' · 일부 응답':''):'API 최근 수집 미확인')+(c.supplement?' · 보완 '+num(c.supplement)+'건':'')+(c.archive?' · 파일 '+esc(c.archive):'')+'</small></div>'
+ }).join('')+'<p>청약홈 API 및 공개 파일에 <a target="_blank" rel="noopener" href="https://github.com/cheongyak/cheongyak.github.io">청약홈 공고 보관자료</a>를 더했습니다. 원본 미수록, 갱신 지연, 개별 기관 전용 공고는 빠질 수 있습니다.</p></details>'
 }
 function readPins(){
  try{return JSON.parse(localStorage.getItem('boda-apt-points-v1')||'{}')||{}}catch{return {}}
@@ -86,7 +95,9 @@ async function walkToShop(o){
 }
 document.addEventListener('click',e=>{
  const k=e.target.closest('button')?.dataset.reach;
- if(k?.startsWith('stage')){reach.status=['전체','접수 기간','예정','종료'][+k.at(-1)];reach.limit=32;renderScope()}
+ if(k==='fitNotices')return fitNotices();
+ if(k==='clearNotices'){Object.assign(reach,{kw:'',kind:'',status:'전체',order:'active',limit:32});renderScope();fitNotices();return}
+ if(k?.startsWith('stage')){reach.status=['전체','접수 기간','예정','종료'][+k.at(-1)];reach.limit=32;renderScope();fitNotices()}
 });
 
 

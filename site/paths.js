@@ -1,5 +1,5 @@
 'use strict';
-const trip={clock:'08:00',version:0,mode:'all',hits:[]};
+const trip={clock:'08:00',version:0,mode:'rail',hits:[]};
 const packs=new Map(),clocks=new Map(),footParts=new Map(),graphs=new Map();
 let network,footIndex;
 function loadPack(name){

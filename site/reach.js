@@ -107,7 +107,7 @@ function pauseScope(){
  if(reach.group)reach.group.clearLayers()
 }
 function stopScope(){
- pauseScope();trip.version++;Object.assign(trip,{back:null,at:null,target:null,pending:false,route:null,mode:'all'});reach.tab='homes';reach.p=reach.b=null;reach.shape=[];reach.focus=null;reach.notice=null;map.closePopup();layerMode='';setTab('map');center()
+ pauseScope();trip.version++;Object.assign(trip,{back:null,at:null,target:null,pending:false,route:null,mode:'rail'});reach.tab='homes';reach.p=reach.b=null;reach.shape=[];reach.focus=null;reach.notice=null;map.closePopup();layerMode='';setTab('map');center()
 }
 function setPoint(pos,name,second=false){
  if(!validPos(pos))return;
@@ -371,10 +371,11 @@ function setOption(el){
  renderScope()
 }
 function switchScope(tab){
+ if(tab==='apply'&&reach.tab!=='apply')Object.assign(reach,{kind:'',status:'전체',order:'active'});
  reach.tab=tab;reach.poiPath=null;reach.scroll=0;reach.notice=null;reach.limit=32;reach.plan=null;reach.kw='';
  if(tab==='travel'&&commute&&!trip.target){trip.target=commute.dest;trip.at=null}
  showScope(false);
- if(tab==='apply'){map.setView(reach.p.pos,10,{animate:false})}
+ if(tab==='apply'){fitNotices()}
  else if(tab==='plans'){map.setView(reach.p.pos,11,{animate:false})}
  else fitScope()
 }

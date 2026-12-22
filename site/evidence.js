@@ -96,7 +96,8 @@ function notices(){
  const q=clean(reach.kw||'');
  const recent=(a,b)=>b.date.localeCompare(a.date)||a.d-b.d;
  const priority=(a,b)=>a.c-b.c||(a.c===0?a.end.localeCompare(b.end)||a.d-b.d:a.c===2?a.begin.localeCompare(b.begin)||a.d-b.d:recent(a,b));
- return out.filter(o=>(!reach.kind||o.group===reach.kind)&&(reach.status==='전체'||o.status===reach.status)&&(!q||clean(o.name+o.address).includes(q))).sort(reach.order==='date'?recent:reach.order==='near'?(a,b)=>a.d-b.d||recent(a,b):priority)
+ reach.unfiltered=out.filter(o=>(!reach.kind||o.group===reach.kind)&&(!q||clean(o.name+o.address+o.no).includes(q)));
+ return reach.unfiltered.filter(o=>reach.status==='전체'||o.status===reach.status).sort(reach.order==='date'?recent:reach.order==='near'?(a,b)=>a.d-b.d||recent(a,b):priority)
 }
 function noticesPanel(){
  if(!atlas)return waitLab();
@@ -105,13 +106,13 @@ function noticesPanel(){
   const o=reach.notice,{h,r,a}=o,link=h[11]||r?.[14],units=o.units;
   const b=area(parseFloat(units[0]?.[0]||r?.[16]?.ty?.[0]||'')),peers=o.pos&&b&&o.quality===1?nearbyHomes(o,{rad:2000,period:7,min:3,band:b,sort:'dist'}):[];
   const url=/^https:\/\/(www\.)?applyhome\.co\.kr\//i.test(link)?link:'https://www.applyhome.co.kr/';
-  return button('noticeBack','‹ 공고 목록')+'<h2>'+esc(o.name)+'</h2><p>'+esc(o.address)+'</p><p class="rSmall">공고 '+esc(o.no)+' · '+esc(groups[o.group])+'<br>'+(!o.pos?'좌표 미확인':o.quality===1?'주소 위치 추정':'지역 중심 추정 · 거리 참고용')+'</p><div class="rNote">'+kv(esc(o.status),esc([o.begin,o.end].filter(Boolean).join(' ~ ')||'일정 미확인'))+kv('공급',esc(a?.total||r?.[8]||'—')+'세대 · '+esc(a?.kind||r?.[6]||groups[o.group]))+kv('자료 기준',esc(a?.archive||linked.home.coverage?.[o.group]?.date||atlas.apply.asOf))+'</div>'+
+  return button('noticeBack','‹ 공고 목록')+'<h2>'+esc(o.name)+'</h2><p>'+esc(o.address)+'</p><p class="rSmall">공고 '+esc(o.no)+' · '+esc(groups[o.group])+'<br>'+(!o.pos?'좌표 미확인':o.quality===1?'주소 위치 추정':'지역 중심 추정 · 거리 참고용')+'</p><div class="rNote">'+kv(esc(o.status),esc([o.begin,o.end].filter(Boolean).join(' ~ ')||'일정 미확인'))+kv('공급',esc(a?.total||r?.[8]||'—')+'세대 · '+esc(a?.kind||r?.[6]||groups[o.group]))+kv('자료 기준',esc(a?.mirror?'보완 자료 '+a.mirror:a?.archive||linked.home.coverage?.[o.group]?.date||atlas.apply.asOf))+'</div>'+
   [['모집공고',h[2]||r?.[9]],['특별공급',[h[3],h[4]].filter(Boolean).join(' ~ ')],['1순위',a?.first?.join(' · ')],['2순위',a?.second?.join(' · ')],['당첨 발표',h[7]||r?.[12]],['계약',[h[8],h[9]].filter(Boolean).join(' ~ ')],['입주 예정',ym(h[10]||r?.[13]||'')]].map(([k,v])=>kv(k,esc(v||'공고문 확인'))).join('')+
   '<h3>주택형별 공급 금액</h3>'+(units.length?'<table class="rTable"><tr><th>주택형</th><th>일반 / 특별</th><th>공급액·최고액</th></tr>'+units.map(([type,n,s,p])=>'<tr><td>'+esc(type)+'</td><td>'+n+' / '+s+'</td><td>'+(p?short(p):'—')+'</td></tr>').join('')+'</table>':esc((r?.[16]?.ty||[]).join(' · '))+'<p>최고액 범위 '+(o.amount.length?o.amount.map(short).join(' ~ '):'공고문 확인')+'</p>')+
   (peers.length?kv('2km 내 '+b+'㎡대 '+peers.length+'곳 · 6개월 중앙값',short(median(peers.map(t=>t.mid)))):'')+
   '<p class="rSmall">옵션 비용·정정·취소 여부와 신청 자격, 지역별 세부 일정은 공고 원문을 확인하세요. 접수 기간 중에도 신청할 수 없는 날짜가 있습니다.</p><a class="rGo" href="'+esc(url)+'" target="_blank" rel="noopener">청약홈 공고 확인 ↗</a>'
  }
- return '<form class="rForm" id="noticeSearch"><input placeholder="단지, 시군구 검색" value="'+esc(reach.kw||'')+'">'+button('findApply','검색',true)+'</form>'+noticeFilters(rows)+(rows.length?'':'<p>조건에 맞는 공고가 없습니다. 공급 유형이나 접수 상태를 변경해 보세요.</p>')+
+ return '<form class="rForm" id="noticeSearch"><input placeholder="단지, 시군구, 공고번호 검색" value="'+esc(reach.kw||'')+'">'+button('findApply','검색',true)+'</form>'+noticeFilters(rows)+(rows.length?'':'<p>조건에 맞는 공고가 없습니다. 조건을 초기화하면 지난 공고까지 확인할 수 있습니다.</p>')+
  rows.slice(0,reach.limit).map((o,i)=>'<button class="rApply" data-marker="'+i+'"><em class="state'+o.c+'">'+o.status+'</em><b>'+esc(o.name)+'</b><small>'+esc(groups[o.group])+' · '+esc(o.begin||'미정')+' ~ '+esc(o.end||'미정')+' · '+(o.pos?distanceLabel(o.d)+(o.quality===2?' *':''):'위치 미확인')+'</small></button>').join('')+showMore(rows.length)
 }
 function openMarker(i){
