@@ -34,7 +34,17 @@ async function initLinked(b){
  try{linked=await unpack(b)}catch{return supplyError()}
  if(reach.active){renderScope();if(reach.tab==='apply'&&!reach.kw&&!reach.notice)fitNotices()}
 }
-async function initStops(b){stopDB=await unpack(b);if(reach.active&&reach.tab==='services')renderScope();if(!$('#results').hidden)showResults()}
+let stopLoad;
+function initStops(b){stopLoad=unpack(b).then(rows=>stopDB=rows)}
+async function allBusStops(){
+ if(!stopDB){
+   await loadPack('stops');
+   try{await stopLoad;if(!stopDB)throw Error('stops')}
+   catch(e){packs.delete('stops');throw e}
+   if(!$('#results').hidden)showResults()
+ }
+ return stopDB
+}
 function placeResults(val){
  if(!val)return '';
  const term=clean(val);
@@ -243,10 +253,10 @@ function servicesPanel(){
  const counts=Array(15).fill(0);
  for(const o of reach.rows)counts[o.k]++;
  const list=reach.filtered=reach.rows.filter(o=>(reach.category===-1||o.k===reach.category||reach.category===-2&&o.dup)&&clean(o.n+o.addr+shops.index.labels[o.label]).includes(clean(reach.keyword)));
- const stops=(stopDB||[]).filter(v=>Math.abs(v[1]-reach.p.pos[0])<.04&&Math.abs(v[2]-reach.p.pos[1])<.05).map(([name,y,x])=>({name,m:gap(reach.p.pos,[y,x])})).filter(s=>s.m<=reach.rad).sort((a,b)=>a.m-b.m);
+ const stops=stopDB?busWithin(stopDB,reach.p.pos,reach.rad):[];
  return walkPanel()+'<div class="rFlex">'+[-1,...shopOrder,-2].map(i=>button('cat'+i,(i===-1?'전체 '+reach.rows.length:i===-2?'중복 후보 '+reach.rows.filter(r=>r.dup).length:storefront[i][0]+' '+counts[i]),reach.category===i)).join('')+'</div>'+
- '<form id="rShopSearch" class="rForm"><input aria-label="반경 내 검색" placeholder="스타벅스, 마트, 도로명, 업종" value="'+esc(reach.keyword)+'">'+button('search','검색',true)+'</form><div class="rFlex">'+button('dups',reach.dedup?'원본 행 보기':'중복 후보 묶기')+button('history','분기별 상권 변화')+button('bus',stopDB?'버스 정류장 '+stops.length+'곳':'버스 정류장 찾기')+'</div>'+
- (reach.showBus?'<div class="rNote">'+(stopDB?stops.slice(0,5).map(s=>kv(esc(s.name),distanceLabel(s.m))).join('')||'반경 내 수록 정류장 없음':'정류장 불러오는 중…')+'<p>국토부 TAGO · 2026.11.09 · 지자체별 누락 가능</p>'+button('routes','노선 번호·경유지 검색')+'</div>':'')+
+ '<form id="rShopSearch" class="rForm"><input aria-label="반경 내 검색" placeholder="스타벅스, 마트, 도로명, 업종" value="'+esc(reach.keyword)+'">'+button('search','검색',true)+'</form><div class="rFlex">'+button('dups',reach.dedup?'원본 행 보기':'중복 후보 묶기')+button('history','분기별 상권 변화')+busAction('near','버스 실시간 도착')+button('bus',stopDB?'버스 정류장 '+stops.length+'곳':'버스 정류장 찾기')+'</div>'+
+ (reach.showBus?'<div class="rNote">'+(stopDB?stops.slice(0,5).map(s=>kv(esc(s.name)+' · '+busBearing(reach.p.pos,s.pos),busAction(s.index,distanceLabel(s.m)+' · 도착'))).join('')||'반경 내 수록 정류장 없음':'정류장 불러오는 중…')+'<p>국토부 TAGO · 2026.11.09 · 지자체별 누락 가능</p>'+button('routes','노선 번호·경유지 검색')+'</div>':'')+
  '<p class="rSmall">'+(atlas?ym(atlas.period):'')+' 상가 자료 · '+(reach.dedup?'후보를 묶은':'원본')+' '+list.length+'건 · 영업 여부 미확인<br>같은 건물·층·호·상호·상세업종·좌표를 중복 후보로 분류합니다.</p>'+
  list.slice(0,reach.limit).map((o,i)=>'<button class="rService" data-store="'+i+'"><i style="color:'+storefront[o.k][1]+'">'+storeIcon(o.k)+'</i><span><b>'+esc(o.n)+'</b><small>'+esc(shops.index.labels[o.label]+' · '+o.addr)+'</small>'+(o.dup?'<small class="rDup">중복 후보 '+o.dup.length+'건 · '+esc(o.dup.map(t=>t[1]).join(' / '))+'</small>':'')+'</span><strong>'+distanceLabel(o.d)+'</strong></button>').join('')+showMore(list.length)
 }
@@ -407,7 +417,7 @@ function doReach(k){
  if(k==='walk')return inspectRoads();
  if(k==='trend')return priceHistory();
  if(k==='history')return showHistory();
- if(k==='bus'){reach.showBus=!reach.showBus;if(!stopDB){const s=document.createElement('script');s.src=dataFile('stops');s.onerror=()=>{reach.showBus=false;renderScope();toast('정류장 자료 오류')};document.body.append(s)}}
+ if(k==='bus'){reach.showBus=!reach.showBus;if(!stopDB&&reach.showBus)allBusStops().then(renderScope).catch(()=>{reach.showBus=false;renderScope();toast('정류장 자료 오류')})}
  if(k==='routes')return routeSearch();
  if(k.startsWith('stage'))return;
  if(k==='retry')return showScope();

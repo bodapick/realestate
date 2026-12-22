@@ -168,3 +168,11 @@ python tools/standalone.py BODA.html
 - `python tools/verify.py`로 실거래 통계와 보행망·시각표 파일 연결 및 해시를 검사합니다. `node tests/routes.cjs`로 PC와 모바일에서 시간 변경, 버스 경유지, 통근, 반경, 청약 유형, 보완 단지의 위치와 주변 검색을 확인합니다. 단일 HTML은 길찾기 파일을 게시된 사이트에서 가져오므로 인터넷이 필요합니다.
 
 - [국토부 TAGO 버스노선정보](https://www.data.go.kr/data/15098529/openapi.do)에서 제공하는 도시별 노선명, 기점·종점, 첫차·막차를 조회합니다. 매일 일부 노선의 경유 정류장 목록을 순차적으로 보완하고 개별 조회일을 유지합니다. 동일 번호의 다른 지역 노선을 구별하기 위해 운행표의 승하차 지점이 모두 경유지에서 180m 안쪽인 경우만 참고 링크를 표시합니다. TAGO 경유 정보만으로 정류장별 통과 시각을 생성하지 않습니다.
+
+### 실시간 버스 도착
+
+- 단지의 **버스 도착**, 길찾기와 주변 탭의 **버스 실시간 도착**을 누르면 기준점에서 직선 1.3km 안에 있는 정류장을 가까운 순으로 고를 수 있습니다. 방위는 기준점에서 정류장을 바라본 방향입니다. [국토부 TAGO 버스도착정보](https://www.data.go.kr/data/15098530/openapi.do)에서 선택한 한 곳만 조회합니다. 잔여 시간과 보행로 기반 도보 추정치의 차이를 표시합니다. 탑승 가능 여부나 실시간 환승을 보장하지 않습니다.
+- 정류장은 배포 시 지역별로 분할합니다. 실시간 조회에 좌표나 단지명은 전송하지 않습니다. 브라우저에서 보다픽의 Cloudflare Worker에 접속하면 일반적인 네트워크 연결 정보와 공공 정류장 식별자가 전달됩니다. Worker는 출처, 공개 정류장 목록, IP별 제한을 확인합니다. 공식 배포 사이트에서만 실시간 데이터를 볼 수 있습니다.
+- Worker 비밀값 TAGOKEY는 Cloudflare에 암호화해 저장합니다. 키를 코드나 배포 파일에 포함하지 마세요. 동일 정류장 30초 캐시, 자동 조회 없음, IP당 분당 12회 제한, 동시 원본 요청 최대 4건, 한국 시간 기준 하루 최대 8,000건입니다. 이상 응답은 도착 정보 없음과 구분합니다.
+- 정류장 CSV를 교체하면 같은 파일로 `python worker/prepare.py 전국정류장.csv`를 실행합니다. `node --test tests/worker.mjs`와 `python tools/verify.py`를 통과하면 `wrangler deploy -c worker/wrangler.toml`로 서버를 먼저 갱신하고 Pages를 배포합니다. 정류장 번호가 어긋나면 조회를 거절합니다. Pages 배포로 서버 코드가 교체되지는 않습니다.
+- 화면 테스트는 `python tools/release.py`로 새 dist를 만든 뒤 `node tests/arrivals.cjs`로 실행합니다. 실제 조회는 `node tests/arrivals.cjs https://bodapick.github.io/realestate/`로 확인합니다.

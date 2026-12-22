@@ -17,6 +17,10 @@ def verify_atlas():
     assert set(v['facts'])=={a[2] for a in d['names'] if a[9]==1}
     stops=unpack('stops')
     assert len(stops)>100000 and len(v['residential'])>10000
+    encoded = (folder.parents[1]/'worker/stops.mjs').read_text('utf-8')
+    groups = json.loads(encoded.removeprefix('export default ').strip().removesuffix(';'))
+    assert all(len(s.split()) == 256 for s in groups[:-1])
+    assert [pair.split(':')[1] for group in groups for pair in group.split()] == [s[3] for s in stops]
     for ids,bus,shops in v['facts'].values():
         assert all(k in v['primary'] for k in ids)
         if bus:

@@ -194,7 +194,7 @@ function stopCard(s){
  if(!s)return '';
  const deps=trip.departures;
  return '<div class="tCard"><small>'+(s.rail?'철도역 · '+serviceDate(network.routes[[...network.lines[s.id]][0]]):'버스 정류장 · 2023년 기록')+' · 직선 '+distanceLabel(s.d)+'</small><h3>'+esc(s.n)+'</h3><b>'+displayWalk(s.walk)+'</b>'+
-  (deps===false?'<div class="rFlex">'+button('pastBus','2023년 시각표 펼치기')+'</div>':deps?deps.slice(0,5).map(({id,i,d})=>{
+  (deps===false?'<div class="rFlex">'+busAction('stop','이 지점 주변 실시간 도착')+button('pastBus','2023년 시각표 펼치기')+'</div>':deps?deps.slice(0,5).map(({id,i,d})=>{
     const [n,,stops]=network.routes[id];
     return '<button data-line="'+id+'"><b>'+esc(n)+'</b><span>'+esc(network.stops[stops[i+1]].n)+' 방면</span><strong>'+tripAt(d)+'</strong></button>'
   }).join('')||'<p>선택 시각 이후 확인된 출발편이 없습니다.</p>':'<p>운행표 확인 중…</p>')+liveDirections(s)+'<small>카카오맵에서 현재 경로 확인</small><br>'+liveBoard(s)+'</div>'
@@ -202,7 +202,7 @@ function stopCard(s){
 function travelPanel(){
  const dest=trip.target;
  const form='<div class="tFind"><input id="tDest" type="search" autocomplete="off" placeholder="도착 역·아파트·정류장" aria-label="도착지" value="'+esc(dest?.n||'')+'"><input type="time" aria-label="출발 시각" id="tTime" value="'+trip.clock+'"></div><div id="tHits"></div>';
- const actions='<div class="rFlex">'+button('destPin',dest?'지도 선택':'지도에서 도착지 찍기')+(dest?button('reverseRoute','출발↔도착'):'')+(reach.b?button('destB','B까지 이동'):'')+button('routes','노선 검색')+button('nowTrip','현재 시각')+(dest?button('cancelDest','주변 정류장'):'')+'</div>';
+ const actions='<div class="rFlex">'+busAction('near','버스 실시간 도착')+button('destPin',dest?'지도 선택':'지도에서 도착지 찍기')+(dest?button('reverseRoute','출발↔도착'):'')+(reach.b?button('destB','B까지 이동'):'')+button('routes','노선 검색')+button('nowTrip','현재 시각')+(dest?button('cancelDest','주변 정류장'):'')+'</div>';
  const recent=dest?trip.mode==='rail':trip.activeStop?.rail!==false;
  const status='<div class="tInfo '+(recent?'current':'')+'"><strong>'+(recent?'철도 · 평일 운행표':'버스는 2023년 참고용')+'</strong> · '+(recent?'노선별 2025~26년 기준':'현재 배차와 다를 수 있습니다')+'</div>';
  const near=trip.stops;

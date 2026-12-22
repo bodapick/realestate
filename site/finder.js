@@ -78,7 +78,7 @@ function userPosition(a){
  return '<div class="fCaution"><b>단지 좌표가 확인되지 않았습니다.</b><p>지금은 주소 지역을 보여 줍니다. 지도에 단지 위치를 찍으면 반경 검색과 도보 경로에 반영됩니다.</p>'+button('fix','단지 위치 지정',true)+'<a target="_blank" rel="noopener" href="https://map.kakao.com/link/search/'+encodeURIComponent(addr(a)+' '+a[3])+'">카카오맵 검색 ↗</a></div>'
 }
 function quickActions(a,g){
- return userPosition(a)+'<div class="rActions fQuick">'+button('open','주변 단지')+button('quick','주변 시설')+button('travel','길찾기',true)+'<button data-do="grade">입지 '+(g?.total!=null?g.total+'점':'분석')+'</button>'+button('apply','청약')+'</div>'
+ return userPosition(a)+'<div class="rActions fQuick">'+button('open','주변 단지')+button('quick','주변 시설')+button('travel','길찾기',true)+busAction('apt','버스 도착')+'<button data-do="grade">입지 '+(g?.total!=null?g.total+'점':'분석')+'</button>'+button('apply','청약')+'</div>'
 }
 async function walkToShop(o){
  if(!o)return;

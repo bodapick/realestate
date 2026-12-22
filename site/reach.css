@@ -157,3 +157,30 @@ button.rOn{background:#00796e!important;color:white!important;border-color:#0079
 #scope .noticeActions{margin:8px 0 0}
 #scope .noticeActions button{padding:8px;font-size:12px}
 #scope .noticeActions button:first-child{background:#e5f6f3;color:#006e64}
+.rActions.fQuick{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#detail .rActions.fQuick button{font-size:12px;min-height:36px}
+#scope .busAction,.rActions.fQuick .busAction,#busRefresh,#busPanel .busAction{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:6px 10px;border-radius:9px;font-size:12px;line-height:1.45;font-weight:700;background:#e7f6f2;color:#006c61;border:1px solid #bde5dc}
+#scope .busAction::before,.fQuick .busAction::before{content:"";width:6px;height:6px;background:#00a67e;border-radius:50%;flex:none}
+#busPanel{font-size:14px;color:#203653;line-height:1.55}
+#busPanel label,.busTime,#busPanel .busFoot{font-size:12px;color:#5b7089}
+#busSelect{display:block;width:100%;padding:10px 6px;font-size:14px;min-height:44px;border-radius:9px;border:1px solid #b7cdd9;color:#18324d;margin:5px 0 13px;text-overflow:ellipsis;background:#fff}
+.busHead,#busLinks{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#busStop{min-width:0;overflow-wrap:anywhere}
+#busStop b{font-size:17px}
+#busStop small,#busStop span,#busFeed small{display:block;font-size:12px;color:#5b7089}
+#busStop span{color:#006f60;font-weight:700;margin-top:3px}
+#busRefresh{flex:none;min-height:40px}
+#busRefresh:disabled{opacity:.58}
+#busFeed{margin:13px 0;min-height:65px}
+#busFeed ul{margin:4px 0 0;padding:0;list-style:none;border-top:1px solid #dce6ed}
+#busFeed li{display:grid;grid-template-columns:minmax(64px,.85fr) 1.5fr auto;gap:7px;align-items:center;border-bottom:1px solid #e6edf1;padding:11px 0}
+#busFeed li b,#busFeed li strong{font-size:16px;overflow-wrap:anywhere}
+#busFeed li span{font-size:13px}
+#busFeed li strong{color:#00766d}
+#busPanel .busEmpty{background:#f4f7fa;padding:14px;border-radius:12px;font-size:13px}
+#busPanel .busFoot{margin:12px 0 0}
+#busPanel :focus-visible{outline:2px solid #007766;outline-offset:2px}
+#busAlternates:not(:empty){margin:-3px 0 14px;color:#586e84}
+#busAlternates div{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+#busAlternates button{flex:1 0 auto;font-size:12px;min-height:36px;padding:5px 8px;border:1px solid #d5e2ea;border-radius:9px;color:#314967}
+#busAlternates button[aria-pressed=true]{color:#fff;background:#00776b;border-color:#00776b}
