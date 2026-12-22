@@ -122,9 +122,19 @@ def compile_rail(net,tt,ss):
     print('Rail',collections.Counter({l:sum(len(s) for (name,_,_),s in patterns.items() if name==l) for l,_,_ in patterns}))
     return patterns
 
-def build(tt,ss,version):
+def build(tt,ss,version,metro=None):
     net=read('network')
     groups=compile_rail(net,tt,ss)
+    if metro:
+        from metro import overlay
+        overlay(net,groups,metro[0],metro[1],norm,seconds)
+    else:
+        net['seoulDates']={}
+    previous=read('network')
+    for name in {r[0].split()[0] for r in previous['routes']}:
+        last=max(r[6] for r in previous['routes'] if r[0].split()[0]==name)
+        if max((date for label,date,ids in groups if label.split()[0]==name),default='')<last:
+            raise ValueError('Rail coverage regressed '+name)
     raw=bytearray()
     def put(n):
         assert n>=0
@@ -153,35 +163,20 @@ def build(tt,ss,version):
     write('network','initNetwork',net)
     print('weekday trips',runs,len(groups),'patterns',len(raw),'bytes')
 
-def load(train,stations):
+def load(train,stations,metro=None):
     import openpyxl
     def values(raw):
         book=openpyxl.load_workbook(io.BytesIO(raw),read_only=True,data_only=True)
         yield from book.active.iter_rows(min_row=2,values_only=True)
         book.close()
     version=hashlib.sha256(train+stations).hexdigest()
+    if metro:version=hashlib.sha256(version.encode()+metro[0]+metro[1].encode()).hexdigest()
     existing=read('network')
     if existing.get('railVersion')==version and set(existing['parts'])=={'rail'}:return
     tt=[[v.isoformat() if hasattr(v,'isoformat') else str(v or '').strip() for v in r[:10]+r[12:13]] for r in values(train)]
-    build(tt,list(values(stations)),version)
+    build(tt,list(values(stations)),version,metro)
 if __name__=='__main__':
     if sys.argv[1]=='--update':
-        import datetime as dt
-        folder=Path('.public-inputs')/'kric'
-        folder.mkdir(parents=True,exist_ok=True)
-        stamp=folder/'stamp'
-        month=(dt.datetime.now(dt.timezone.utc)+dt.timedelta(hours=9)).strftime('%Y-%m')
-        if stamp.exists() and stamp.read_text()==month:
-            raw=(folder/'trains.xlsx').read_bytes()
-            loc=(folder/'stations.xlsx').read_bytes()
-            load(raw,loc)
-            sys.exit(0)
-        def fetch(k):
-            with urllib.request.urlopen('https://data.kric.go.kr/rips/dataset/download.file?type=filedata&id='+k+'&operation=1',timeout=35) as f:
-                return f.read(40000000)
-        raw,loc=fetch('900'),fetch('32')
-        load(raw,loc)
-        (folder/'trains.xlsx').write_bytes(raw)
-        (folder/'stations.xlsx').write_bytes(loc)
-        stamp.write_text(month)
+        from sync_public import update_rail
+        update_rail()
     else:load(*[Path(p).read_bytes() for p in sys.argv[1:]])

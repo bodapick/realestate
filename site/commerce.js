@@ -61,7 +61,7 @@ function tileRequest(key){
  let resolve,reject;
  const promise=new Promise((ok,bad)=>{resolve=ok;reject=bad}).then(cells=>{
    shops.tiles.set(key,cells);
-   if(shops.tiles.size>8)shops.tiles.delete(shops.tiles.keys().next().value);
+   if(shops.tiles.size>18)shops.tiles.delete(shops.tiles.keys().next().value);
    return cells
  }).finally(()=>shops.pending.delete(key));
  shops.pending.set(key,{promise,resolve,reject});
@@ -69,7 +69,8 @@ function tileRequest(key){
  const s=document.createElement('script');
  s.src='data/shops/'+key+'.js?v='+shops.index.tiles[key];
  s.onerror=()=>{s.remove();reject(new Error('상권 자료를 불러오지 못했습니다.'))};
- s.onload=()=>s.remove();document.body.appendChild(s);
+ s.onload=()=>s.remove();
+ packQueue.push(()=>{document.body.appendChild(s);return promise});queueMicrotask(drainPacks);
  return promise
 }
 function requestStores(){
@@ -79,9 +80,9 @@ function requestStores(){
  const id=chosen[2];
  if(shops.data&&shops.requested===id){drawShops();return}
  shops.requested=id;shops.data=null;shops.loading=true;
- const y=chosen[7],x=chosen[8],keys=[];
- for(let a=Math.floor((y-.011)*2.5);a<=Math.floor((y+.011)*2.5);a++)
-   for(let b=Math.floor((x-.014)*2.5);b<=Math.floor((x+.014)*2.5);b++)
+ const y=chosen[7],x=chosen[8],keys=[],scale=shops.index.scale||2.5;
+ for(let a=Math.floor((y-.011)*scale);a<=Math.floor((y+.011)*scale);a++)
+   for(let b=Math.floor((x-.014)*scale);b<=Math.floor((x+.014)*scale);b++)
      if(shops.index.tiles[a+'-'+b])keys.push(a+'-'+b);
  Promise.all(keys.map(tileRequest)).then(blocks=>{
    if(shops.requested!==id)return;

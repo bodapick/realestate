@@ -171,9 +171,9 @@ function loadScope(){
  for(const p of [reach.p,reach.tab==='compare'&&reach.b].filter(Boolean)){
    if(p.radius===reach.rad&&p.rows)continue;
    p.rows=null;p.error=false;
-   const [y,x]=p.pos,r=reach.rad,dy=r/110000,dx=r/85000,keys=[];
-   for(let a=Math.floor((y-dy)*2.5);a<=Math.floor((y+dy)*2.5);a++)
-    for(let b=Math.floor((x-dx)*2.5);b<=Math.floor((x+dx)*2.5);b++)
+   const [y,x]=p.pos,r=reach.rad,dy=r/110000,dx=r/85000,keys=[],scale=shops.index.scale||2.5;
+   for(let a=Math.floor((y-dy)*scale);a<=Math.floor((y+dy)*scale);a++)
+    for(let b=Math.floor((x-dx)*scale);b<=Math.floor((x+dx)*scale);b++)
       if(shops.index.tiles[a+'-'+b])keys.push(a+'-'+b);
    Promise.all(keys.map(tileRequest)).then(blocks=>{
      if(token!==reach.epoch)return;
@@ -181,7 +181,7 @@ function loadScope(){
      for(let a=Math.floor((y-dy)*50);a<=Math.floor((y+dy)*50);a++)
       for(let b=Math.floor((x-dx)*50);b<=Math.floor((x+dx)*50);b++){
        const cell=a+'/'+b;
-       for(const [iy,ix,k,items] of shops.index.pairs?.[cell]||atlas?.pairs[cell]||[])for(const [,name] of items)groups.set([iy,ix,k,name].join(':'),items);
+       for(const [iy,ix,k,items] of cells['p'+cell]||atlas?.pairs[cell]||[])for(const [,name] of items)groups.set([iy,ix,k,name].join(':'),items);
        let j=0;
        for(const [sy,sx,k,n,sub,label,addr] of cells[cell]||[]){
         const pos=[a/50+sy/1e5,b/50+sx/1e5],d=gap(p.pos,pos),id=cell+'-'+j++;

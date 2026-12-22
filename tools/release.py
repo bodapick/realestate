@@ -52,10 +52,50 @@ def packed(data):
     raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode()
     return base64.b64encode(gzip.compress(raw, compresslevel=5, mtime=0)).decode()
 
-def local_summaries(out, versions):
+def split_stores(source, folder, pairs):
+    """Retain 0.02° cells. A Pages request covers 2x2 cells rather than 20x20."""
+    folder.mkdir(exist_ok=True)
+    tiles = {}
+    directory = decode(source/'stores.js')
+    counts = [0]*len(directory['types'])
+    for parent in directory['tiles']:
+        blocks = defaultdict(dict)
+        for name, rows in decode(source/'shops'/(parent+'.js')).items():
+            y, x = map(int, name.split('/'))
+            key = f'{y//2}-{x//2}'
+            blocks[key][name] = rows
+            if name in pairs:
+                blocks[key]['p'+name] = pairs[name]
+            for row in rows:
+                counts[row[2]] += 1
+        for key, cells in blocks.items():
+            if key in tiles:
+                raise ValueError('Overlapping commerce tiles')
+            content = f"loadStoreTile('{key}','{packed(cells)}');\n".encode()
+            (folder/(key+'.js')).write_bytes(content)
+            tiles[key] = hashlib.sha256(content).hexdigest()[:16]
+    if counts != directory['counts']:
+        raise ValueError('Lost commerce records')
+    directory.update(tiles=tiles,scale=25)
+    (folder.parent/'stores.js').write_bytes(f"loadStores('{packed(directory)}');\n".encode())
+    print('Local store tiles',len(tiles),'outlets',sum(counts),flush=True)
+
+def write_catalog(folder, catalog):
+    # Columns compress repeated district, date and price values together.
+    # Keep the exact cross-file row order and preserve the original file:// loader.
+    cols = list(zip(*catalog['names'],strict=True))
+    if len(cols)!=12:
+        raise ValueError('Unexpected catalog structure')
+    compact = {k:v for k,v in catalog.items() if k!='names'}
+    compact['columns'] = cols
+    data = json.dumps(compact,ensure_ascii=False,separators=(',',':')).encode()
+    (folder/'catalog.bin').write_bytes(gzip.compress(data,compresslevel=6,mtime=0))
+
+def local_summaries(src, out, versions):
     """Only send location evidence and preview inputs for the selected district."""
     folder = out / 'data'
     catalog, atlas, context, stats = (decode(folder / (k+'.js')) for k in ('catalog', 'atlas', 'context', 'stats'))
+    write_catalog(folder, catalog)
     end = catalog['months'][-1]
     if any(db['end'] != end for db in (atlas, context, stats)):
         raise ValueError('Mismatched snapshots')
@@ -100,16 +140,14 @@ def local_summaries(out, versions):
             raise ValueError(code)
         path.write_bytes((original[:-2]+",'"+packed(rows)+"');\n").encode())
     (folder / 'lookup.js').write_bytes(f"initLookup('{packed(search)}');\n".encode())
-    stores = folder / 'stores.js'
-    directory = decode(stores)
-    directory['pairs'] = atlas['pairs']
-    stores.write_bytes(f"loadStores('{packed(directory)}');\n".encode())
+    split_stores(src/'data', folder/'shops', atlas['pairs'])
     linked = folder / 'linked.js'
     feed = decode(linked)
     feed['apply'] = atlas['apply']
     linked.write_bytes(f"initLinked('{packed(feed)}');\n".encode())
-    rail_dates = sorted({r[6] for r in decode(folder / 'network.js')['routes'] if len(r) > 6 and r[6]})
-    return dict(rail=[rail_dates[0], rail_dates[-1]] if rail_dates else [],
+    rail = decode(folder / 'network.js')
+    rail_dates = sorted({r[6] for r in rail['routes'] if len(r) > 6 and r[6]})
+    return dict(seoul=max(rail.get('seoulDates',{}).values(),default=''),rail=[rail_dates[0], rail_dates[-1]] if rail_dates else [],
                 walk=decode(folder / 'footIndex.js')['period'],
                 shops=atlas['period'], jobs=context['nps'], migration=context['migration'],
                 supply=context['supply'], unsold=context['unsold'], notices=feed['home'].get('date'),
@@ -125,10 +163,10 @@ def bundle(out, page, ext, pattern, tag):
     return re.sub(pattern, tag, page)
 
 def build(src, out):
-    shutil.copytree(src, out)
+    shutil.copytree(src, out, ignore=lambda path,names: {'shops'} if Path(path)==src/'data' else set())
     split_lines(out)
     versions = {}
-    dates = local_summaries(out, versions)
+    dates = local_summaries(src, out, versions)
     def version(name):
         return hashlib.sha256((out / name).read_bytes()).hexdigest()[:16]
     shards = {p.stem: version(p.relative_to(out)) for p in sorted((out / 'data').glob('?????.js'))
@@ -144,7 +182,9 @@ def build(src, out):
         page = re.sub(r'<script src="data/'+key+r'\.js"[^>]*></script>', '', page)
     page = bundle(out, page, 'js', r'<script src="([\w-]+\.js)"></script>', '<script src="boda.bundle.js"></script>')
     page = bundle(out, page, 'css', r'<link rel="stylesheet" href="([\w-]+\.css)">', '<link rel="stylesheet" href="boda.bundle.css">')
-    page = page.replace('</head>', '<link rel="preload" as="script" href="data/catalog.js">\n</head>')
+    page = re.sub(r'<script src="data/catalog\.js"[^>]*></script>', '<script>openCatalog()</script>', page)
+    shards['catalogBinary'] = version('data/catalog.bin')
+    shards['catalog'] = version('data/catalog.js')
     page = re.sub(r'((?:src|href)=")([\w./-]+\.(?:css|js|svg))"',
                   lambda m: m[1]+m[2]+'?v='+version(m[2])+'"', page)
     for key in ('footIndex','network','busLines'):
@@ -156,6 +196,10 @@ def build(src, out):
     header = '<script>window.bodaVersions='+json.dumps(shards, separators=(',',':'))+'</script>'
     # Fetch the selected district in parallel with the catalog. No user-supplied URL.
     header += """<script>
+    if(location.protocol.startsWith('http')){
+      window.catalogRequest=fetch('data/catalog.bin?v='+window.bodaVersions.catalogBinary)
+        .then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);
+    }
     {const v=window.bodaVersions,apt=new URLSearchParams(location.hash.slice(1)).get('apt')||'11710-6346',code=apt.slice(0,5);
      if(/^[0-9]{5}$/.test(code)&&v[code]){
        const l=document.createElement('link');l.rel='preload';l.as='script';l.href='data/'+code+'.js?v='+v[code];document.head.append(l)

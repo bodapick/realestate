@@ -35,7 +35,7 @@ jobs:
           path: .public-inputs
           key: boda-stats-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: boda-stats-v1-
-      - name: Update public data
+      - name: Update public data and check the SEMAS quarterly release
         if: env.REFRESH == 'true'
         env:
           GH_READ_TOKEN: ${{ github.token }}
@@ -43,14 +43,19 @@ jobs:
         run: |
           python -m pip install openpyxl==3.1.5
           python tools/refresh.py
-      - name: Check KRIC timetable monthly
+      - name: Check KRIC and Seoul Metro releases
         if: env.REFRESH == 'true'
-        run: python tools/rail.py --update || echo "::warning::Retained verified KRIC timetable"
+        run: python tools/rail.py --update
       - name: Import approved ApplyHome and TAGO data
         if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[verified-snapshot]')
         env:
           MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
         run: python tools/sources.py
+      - name: Check public file notices on snapshot builds
+        if: env.REFRESH != 'true'
+        run: python tools/sync_public.py
+      - name: Test timetable and commerce refresh safeguards
+        run: python tests/test_sync_public.py
       - name: Validate
         run: python tools/verify.py
       - uses: actions/cache/save@v4

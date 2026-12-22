@@ -56,11 +56,35 @@ def verify_transport():
             data=base64.b64decode(raw[3],validate=True)
             assert hashlib.sha256(data).hexdigest()[:12]==pointer[-12:]
             sizes[name]=len(gzip.decompress(data))
+            if name=='rail':clocks=gzip.decompress(data)
+    cursor=0
+    def read_clock():
+        nonlocal cursor
+        value=0
+        for shift in range(0,35,7):
+            byte=clocks[cursor]
+            cursor+=1
+            value+=(byte&127)<<shift
+            if byte<128:return value
+        raise ValueError('Invalid rail time')
     assert rail['railCount']==sum(r[3] for r in rail['routes'] if r[1]==1)>6500
+    metro=rail.get('seoulDates',{})
+    assert all(re.fullmatch('서울[1-9]호선',name) and any(r[0]==name for r in rail['routes']) for name in metro)
     for label,kind,ids,n,k,offset,*extra in rail['routes']:
+        assert metro.get(label.split()[0],extra[0])==extra[0]
         assert len(extra)==1 and extra[0]>='2025-01-01' and datetime.date.fromisoformat(extra[0])
         assert kind==1 and n and k in rail['parts'] and 0<=offset<sizes[k]
         assert len(ids)>1 and min(ids)>=0 and max(ids)<len(rail['stops'])
+        assert offset==cursor
+        for _ in range(n):
+            departure=read_clock()
+            for index in range(len(ids)):
+                delta,flags=read_clock(),read_clock()
+                assert (flags&3)==(2 if index==0 else 1 if index==len(ids)-1 else 0)
+                assert delta<=3600 and flags//4<=1800
+                departure+=delta+flags//4
+                assert departure<30*3600
+    assert cursor==len(clocks)
     for raw,y,x,quality in unpack('noticePoints').values():
         assert raw and 32<y<40 and 123<x<133 and quality in (1,2)
     assert sum(a[9]==1 for a in d['names'])==d['totals']['geo1']

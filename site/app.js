@@ -76,9 +76,29 @@ function aptButton(a,sub,pre='',suffix=''){
   const row=summary(a);
   return '<button class="item" data-apt="'+a.id+'">'+pre+'<span class="itemtext"><b>'+esc(a[3])+'</b><small>'+esc(sub||addr(a))+'</small></span>'+(suffix|| (row?'<span class="tr"><b>'+money(row[2])+'</b><small>'+area(row[1])+'㎡대 · '+ymd(row[0]).slice(2)+'</small></span>':'<small>'+kind()+' 없음</small>'))+'</button>'
 }
-async function initCatalog(encoded){
+async function openCatalog(){
+  const data=await window.catalogRequest;
+  if(data){
+    try{
+      const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const catalog=await new Response(stream).json(),cols=catalog.columns;
+      if(cols?.length!==12||!cols[0]?.length||cols.some(c=>c.length!==cols[0].length))throw Error('catalog');
+      catalog.names=cols[0].map((_,i)=>cols.map(c=>c[i]));
+      delete catalog.columns;
+      window.catalogRequest=null;
+      return initCatalog(null,catalog)
+    }catch{
+      window.catalogRequest=null
+    }
+  }
+  const script=document.createElement('script');
+  script.src=dataFile('catalog');
+  script.onerror=()=>$('#loading').textContent='자료를 열지 못했습니다. 연결을 확인한 뒤 새로고침해 주세요.';
+  document.body.append(script)
+}
+async function initCatalog(encoded,preloaded){
   try{
-    meta=await unpack(encoded);all=meta.names;byKey=new Map();byDistrict=new Map();
+    meta=preloaded||await unpack(encoded);all=meta.names;byKey=new Map();byDistrict=new Map();
     all.forEach((a,id)=>{
       a.id=id;byKey.set(a[2],a);
       if(!byDistrict.has(a[0]))byDistrict.set(a[0],[]);

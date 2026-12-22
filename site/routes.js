@@ -101,7 +101,8 @@ function liveBoard(s){
  return '<a class="tOpen" rel="noopener noreferrer" target="_blank" href="https://smss.seoulmetro.co.kr/traininfo/traininfoUserView.do">서울교통공사 실시간 열차 위치 ↗</a>'
 }
 function serviceDate(line){
- return '철도공단 '+line[6].replaceAll('-','.')
+ const source=network?.seoulDates?.[line[0].split(' ')[0]]===line[6]?'서울교통공사':'국가철도공단';
+ return source+' '+line[6].replaceAll('-','.')
 }
 function directionLink(q,n,label='카카오맵에서 목적지 열기'){
  const name=encodeURIComponent(n);
