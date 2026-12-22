@@ -44,6 +44,33 @@ def locations(d,db):
             source='동일 지번 건물 추정'
         detail[a[2]]=[source,road]
     return detail
+def link_parcels(d,detail):
+    parcel=json.load(gzip.open(ROOT/'parcels.json.gz'))
+    groups=defaultdict(list)
+    def dist(a,b):return math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*89000)
+    for a in d['names']:
+        value=parcel.get(a[2])
+        if value:
+            y,x,method=value
+            if not(32<y<40 and 124<x<132):continue
+            # Keep the mapped complex centre when consistent with the address point.
+            # Avoid silently giving the same apartment both a block and a centre.
+            if a[9]!=1 or (dist(a[7:9],[y,x])>800 and method=='지번·도로명'):
+                d['totals']['geo'+str(a[9])]-=1
+                d['totals']['geo1']+=1
+                a[7:10]=[y,x,1]
+                detail[a[2]]=[method+' 위치 추정',detail.get(a[2],[None,''])[1]]
+        if a[9]==1:groups[a[0],a[4]].append(a[7:9])
+    hints={}
+    for a in d['names']:
+        if a[9]==1:continue
+        local=groups[a[0],a[4]]
+        if local:
+            p=[round(statistics.median(v),6) for v in zip(*local)]
+            extent=math.ceil(max(dist(p,q) for q in local))
+            hints[a[2]]=p+[max(1200,extent+500),'법정동 주변']
+        else:hints[a[2]]=a[7:9]+[4500 if a[9]==2 else 25000,'읍면동' if a[9]==2 else '시군구']
+    return hints
 def inside(y,x,ring):
     yes=False
     v,u=ring[-1]
@@ -79,6 +106,7 @@ def run(src,folder):
     db=json.load(gzip.open(ROOT/'address.json.gz'))
     assert read('stores')['period']==db['period']
     detail=locations(d,db)
+    hints=link_parcels(d,detail)
     print('Addresses',Counter(v[0] for v in detail.values()),flush=True)
     z=zipfile.ZipFile(src);prefix=z.namelist()[0]
     def txt(p):return z.read(prefix+p).decode('utf-8-sig')
@@ -148,7 +176,7 @@ def run(src,folder):
     print('Facts',len(facts),'zones',sum(bool(v[0]) for v in facts.values()),'buses',sum(bool(v[1]) for v in facts.values()),flush=True)
     write('catalog','initCatalog',d)
     write('stops','initStops',stops)
-    write('atlas','initAtlas',dict(end=d['months'][-1],period=db['period'],residential=residential(d,data('input/kapt/info.json')),detail=detail,facts=facts,stations=rail['stations'],edges=rail['g'],schools=schools,primary=names,apply=data('input/applyhome/apply.json'),supply=data('input/applyhome/supply.json'),pairs=db['pairs'],busInfo={v[1][1]:stops[v[1][1]][:3] for v in facts.values() if v[1]}))
+    write('atlas','initAtlas',dict(end=d['months'][-1],period=db['period'],residential=residential(d,data('input/kapt/info.json')),detail=detail,hints=hints,facts=facts,stations=rail['stations'],edges=rail['g'],schools=schools,primary=names,apply=data('input/applyhome/apply.json'),supply=data('input/applyhome/supply.json'),pairs=db['pairs'],busInfo={v[1][1]:stops[v[1][1]][:3] for v in facts.values() if v[1]}))
 if __name__=='__main__':
     if sys.argv[1].endswith('.csv'):build_stops(sys.argv[1])
     elif len(sys.argv)>2 and sys.argv[2]=='buildings':buildings(sys.argv[1])

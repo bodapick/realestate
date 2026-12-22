@@ -98,6 +98,9 @@ def homes(cache):
                 return sorted(set(v for field,v in a.items() if field.startswith('GNRL_RNK'+n+'_') and 'RCPTDE' in field and re.match(r'^\d{4}-',str(v))))
             m=byid.get((k,no),[]) if units else old.get(key,old.get(no,{})).get('units',[])
             result[key]=dict(id=k,no=no,group=group,head=head,first=dates('1'),second=dates('2'),units=m,total=integer(a.get('TOT_SUPLY_HSHLDCO')),kind=a.get('RENT_SECD_NM') or a.get('HOUSE_DTL_SECD_NM') or a.get('HOUSE_SECD_NM') or GROUPS[group])
+        if len(result)<len(old)*.85:
+            print('::warning::Unexpected reduction in notice count',group,flush=True)
+            return old,cache.get('coverage',{}).get(group,{})
         stats=dict(records=len(rows),date=str(today),units=len(units) if units!=None else None,matched=sum(bool(v['units']) for v in result.values()))
         print('ApplyHome',group,stats,flush=True)
         return result,stats
@@ -175,7 +178,11 @@ def routes(cache):
 def run():
     p=Path('.public-inputs/linked.json')
     p.parent.mkdir(exist_ok=True)
-    old=json.loads(p.read_text('utf8')) if p.exists() else read('linked')
+    old=read('linked')
+    if p.exists():
+        cached=json.loads(p.read_text('utf8'))
+        if cached.get('bus',{}).get('rows'):old['bus']=cached['bus']
+        if len(cached.get('home',{}).get('rows',{}))>=len(old['home']['rows']):old['home']=cached['home']
     result={}
     global deadline
     for key,fn in [('home',homes),('bus',routes)]:
