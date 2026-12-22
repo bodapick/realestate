@@ -158,21 +158,21 @@ python tools/standalone.py BODA.html
 ## 교통 및 위치 자료 재생성
 
 - 기본 통근 계산은 [국가철도공단 열차 운행정보](https://data.kric.go.kr/rips/M_01_01/detail.do?id=900)와 [역 정보](https://data.kric.go.kr/rips/M_01_01/detail.do?id=32)의 평일 철도와 보행망을 사용합니다. 2026년 6월 공개본부터 적용했습니다. 운행 기준일은 노선마다 다릅니다. 2025년 전 자료, 배차간격만 있는 구간, 검증되지 않은 시각은 제외합니다. 출발역·도착역이 확인된 구간만 사용하고 승하차 불가능한 급행 통과역을 제외합니다. 시각 이상으로 경로가 끊긴 경우도 있습니다. 현재 운행은 각 운영기관에 확인하세요.
-- 월별로 `python tools/rail.py --update`로 원본 갱신을 확인하고 월중에는 GitHub Actions 캐시를 씁니다. 로컬에서는 `python tools/rail.py train.xlsx stations.xlsx`로 직접 실행할 수 있습니다. 버스용 GTFS 재생성 후에는 철도 자료도 다시 빌드하세요. 버스 과거 시각은 명시적으로 선택할 때만 불러옵니다.
+- 월별로 `python tools/rail.py --update`로 원본 갱신을 확인하고 월중에는 GitHub Actions 캐시를 씁니다. 로컬에서는 `python tools/rail.py train.xlsx stations.xlsx`로 직접 실행할 수 있습니다. 철도 자료만으로 운행표와 역 목록을 만듭니다.
 - [추가 위치 대조표](tools/baseline/locations.json)는 단지 ID별로 이름·법정동·지번·위도·경도·추정 방법·보조 주소·근거를 기록합니다. 주소와 이름을 대조한 117개 단지는 청약홈 공고 주소, [지번 자료](https://github.com/alecto73/apt-cheongyak), [주소 대조 자료](https://github.com/IEBKK/budongsan), [공동주택 충전시설 위치](https://github.com/dralex0122/ev), 개별 주소 페이지에 표시된 대표점 등을 참고했습니다. 여러 단지가 동일 지번을 쓰면 대표점이 같을 수 있습니다. 단지 출입구와 실제 통학 범위는 별도로 확인하세요.
 
-- [한국교통연구원 국가교통DB](https://www.ktdb.go.kr/) 대중교통 GTFS 2023년 공개본을 [Transitous 한국 자료 목록](https://github.com/public-transport/transitous/blob/main/feeds/kr.json)에서 확인했습니다. `python tools/timetable.py GTFS_DataSet.zip`은 버스, 전철, 공항버스의 승하차 허용 여부와 운행 시각을 노선 경유 순서별로 변환합니다. 이 중 2023년 버스 자료는 과거 비교용입니다. 현재 운행, 휴일, 요일별 변동, 교통 체증이나 임시 휴업을 보장하지 않습니다.
+- 2023년 버스 운행표와 버스 포함 통근 계산은 제외했습니다. 버스와 지하철을 함께 타는 경로는 도착지 선택 후 **지금 대중교통**에서 카카오맵으로 연결합니다. 이전에 저장된 버스 경로 링크는 출발지와 도착지, 시각을 유지해 철도·도보로 다시 계산합니다.
 - 보행망은 © [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright) 자료를 [Geofabrik](https://download.geofabrik.de/asia/south-korea.html)에서 받아 연결점과 통행 제한을 기준으로 가공했습니다. 파생 보행망은 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)을 따릅니다. `python tools/footways.py south-korea.osm.pbf 2026-12-20`에 osmium이 필요합니다. 경로는 시속 4.32km, 계단 초속 0.65m로 추정하며 단지·역에서 도로까지 최대 230m, 그 외에서 100m까지는 직선 연결합니다. 출입구와 횡단 가능 여부가 실제와 다를 수 있습니다.
-- 첫·끝 도보는 각각 1.3km, 환승은 최대 두 번으로 제한합니다. 환승 정류장 사이는 직선 210m 이내에서 거리의 1.3배와 90초 또는 4분을 적용합니다. 정류장 사이 선은 경유 순서입니다. 길찾기의 카카오맵 링크를 누르면 두 지점의 이름과 좌표가 전달됩니다. 도착지 선택 전에는 선택한 역 또는 정류장이 도착지입니다. 실시간 지연 정보는 사이트 내부 계산에 포함되지 않습니다.
+- 첫·끝 도보는 각각 1.3km, 환승은 최대 두 번으로 제한합니다. 역 사이 환승은 직선 210m 이내에서 거리의 1.3배에 해당하는 도보 시간과 4분을 적용합니다. 역 사이 선은 경유 순서입니다. 길찾기의 카카오맵 링크를 누르면 두 지점의 이름과 좌표가 전달됩니다. 도착지 선택 전에는 선택한 역이 도착지입니다. 실시간 지연 정보는 사이트 내부 계산에 포함되지 않습니다.
 - 일부 지번 위치는 [gisman / geocoder-kr](https://github.com/gisman/geocoder-kr)의 공개 주소 DB를 단지 및 공급 주소와 대조한 뒤 WGS84로 변환한 자료입니다. [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/deed.ko) 조건에 맞게 비영리로 사용하세요. 사업화 전에는 이용 권한이 있는 좌표로 대체하거나 허락을 확인하세요. rocksdict, pyproj 설치 후 `python tools/parcel.py <rocks경로>`, `python tools/refine.py <rocks경로> osm-labels.json.gz`, atlas·context·value 재생성 순서로 실행합니다. `python tools/notice_places.py <rocks경로>`는 청약 공고 번호와 원래 주소가 일치하는 경우만 적용되는 위치표를 만듭니다.
 - `python tools/verify.py`로 실거래 통계와 보행망·시각표 파일 연결 및 해시를 검사합니다. `node tests/routes.cjs`로 PC와 모바일에서 시간 변경, 버스 경유지, 통근, 반경, 청약 유형, 보완 단지의 위치와 주변 검색을 확인합니다. 단일 HTML은 길찾기 파일을 게시된 사이트에서 가져오므로 인터넷이 필요합니다.
 
-- [국토부 TAGO 버스노선정보](https://www.data.go.kr/data/15098529/openapi.do)에서 제공하는 도시별 노선명, 기점·종점, 첫차·막차를 조회합니다. 매일 일부 노선의 경유 정류장 목록을 순차적으로 보완하고 개별 조회일을 유지합니다. 동일 번호의 다른 지역 노선을 구별하기 위해 운행표의 승하차 지점이 모두 경유지에서 180m 안쪽인 경우만 참고 링크를 표시합니다. TAGO 경유 정보만으로 정류장별 통과 시각을 생성하지 않습니다.
+- [국토부 TAGO 버스노선정보](https://www.data.go.kr/data/15098529/openapi.do)에서 제공하는 도시별 노선명, 기점·종점, 첫차·막차를 조회합니다. 매일 일부 노선의 경유 정류장 목록을 순차적으로 보완하고 개별 조회일을 유지합니다. 배포 사이트는 노선 검색을 열 때 버스 노선 목록을 불러옵니다. TAGO 경유 정보만으로 정류장별 통과 시각을 생성하지 않습니다.
 
 ### 실시간 버스 도착
 
 - 단지의 **버스 도착**, 길찾기와 주변 탭의 **버스 실시간 도착**을 누르면 기준점에서 직선 1.3km 안에 있는 정류장을 가까운 순으로 고를 수 있습니다. 방위는 기준점에서 정류장을 바라본 방향입니다. [국토부 TAGO 버스도착정보](https://www.data.go.kr/data/15098530/openapi.do)에서 선택한 한 곳만 조회합니다. 잔여 시간과 보행로 기반 도보 추정치의 차이를 표시합니다. 탑승 가능 여부나 실시간 환승을 보장하지 않습니다.
-- 정류장은 배포 시 지역별로 분할합니다. 실시간 조회에 좌표나 단지명은 전송하지 않습니다. 브라우저에서 보다픽의 Cloudflare Worker에 접속하면 일반적인 네트워크 연결 정보와 공공 정류장 식별자가 전달됩니다. Worker는 출처, 공개 정류장 목록, IP별 제한을 확인합니다. 공식 배포 사이트에서만 실시간 데이터를 볼 수 있습니다.
+- 정류장은 배포 시 지역별로 분할합니다. 주변 정류장 목록은 최대 3km까지 한 지역 파일에서 계산하고 전국 검색을 요청할 때만 전체 목록을 받습니다. 실시간 조회에 좌표나 단지명은 전송하지 않습니다. 브라우저에서 보다픽의 Cloudflare Worker에 접속하면 일반적인 네트워크 연결 정보와 공공 정류장 식별자가 전달됩니다. Worker는 출처, 공개 정류장 목록, IP별 제한을 확인합니다. 공식 배포 사이트에서만 실시간 데이터를 볼 수 있습니다.
 - Worker 비밀값 TAGOKEY는 Cloudflare에 암호화해 저장합니다. 키를 코드나 배포 파일에 포함하지 마세요. 동일 정류장 30초 캐시, 자동 조회 없음, IP당 분당 12회 제한, 동시 원본 요청 최대 4건, 한국 시간 기준 하루 최대 8,000건입니다. 이상 응답은 도착 정보 없음과 구분합니다.
 - 정류장 CSV를 교체하면 같은 파일로 `python worker/prepare.py 전국정류장.csv`를 실행합니다. `node --test tests/worker.mjs`와 `python tools/verify.py`를 통과하면 `wrangler deploy -c worker/wrangler.toml`로 서버를 먼저 갱신하고 Pages를 배포합니다. 정류장 번호가 어긋나면 조회를 거절합니다. Pages 배포로 서버 코드가 교체되지는 않습니다.
 - 화면 테스트는 `python tools/release.py`로 새 dist를 만든 뒤 `node tests/arrivals.cjs`로 실행합니다. 실제 조회는 `node tests/arrivals.cjs https://bodapick.github.io/realestate/`로 확인합니다.

@@ -1,4 +1,4 @@
-"""KRIC datasets 900 and 32. Recompile weekday rail only, leave bus shards intact.
+"""KRIC datasets 900 and 32. Create a standalone weekday rail network.
 python tools/rail.py [local train.xlsx station.xlsx]  or  python tools/rail.py --update
 """
 import base64, collections, gzip, hashlib, io, json, math, re, sys, urllib.request
@@ -67,8 +67,7 @@ def compile_rail(net,tt,ss):
     stations['서울2호선']['까치산']=stations['서울5호선']['까치산']
     for n in ['일산','풍산','백마','곡산','대곡','능곡']:
         if n in stations['경의중앙선']:stations['서해선'].setdefault(n,stations['경의중앙선'][n])
-    base=net.setdefault('originalStops',len(net['stops']))
-    stops=net['stops']=net['stops'][:base]
+    stops=net['stops']=[]
     new={}
     def locate(l,n):
         n=norm(n)
@@ -132,7 +131,7 @@ def build(tt,ss,version):
         while n>=128:
             raw.append(128+n%128);n>>=7
         raw.append(n)
-    routes=net['routes']=[r for r in net['routes'] if r[1]!=1]
+    routes=net['routes']=[]
     runs=0
     for (label,date,ids),items in sorted(groups.items()):
         routes.append([label,1,ids,len(items),'rail',len(raw),date])
@@ -148,8 +147,9 @@ def build(tt,ss,version):
     raw=gzip.compress(raw,compresslevel=6,mtime=0)
     part='rail-'+hashlib.sha256(raw).hexdigest()[:12]
     (DATA/'departures'/(part+'.js')).write_text("initClocks('rail','"+base64.b64encode(raw).decode()+"');\n",encoding='utf8')
-    net['parts']['rail']=part
-    net.update(railVersion=version,railCount=runs,served=len({s for r in routes for s in r[2]}),trips=sum(r[3] for r in routes),period='철도 노선별 기준일 · 버스 2023')
+    net.pop('originalStops',None)
+    net['parts']={'rail':part}
+    net.update(railVersion=version,railCount=runs,served=len({s for r in routes for s in r[2]}),trips=sum(r[3] for r in routes),period='철도 노선별 기준일 · 평일')
     write('network','initNetwork',net)
     print('weekday trips',runs,len(groups),'patterns',len(raw),'bytes')
 
@@ -160,7 +160,8 @@ def load(train,stations):
         yield from book.active.iter_rows(min_row=2,values_only=True)
         book.close()
     version=hashlib.sha256(train+stations).hexdigest()
-    if read('network').get('railVersion')==version:return
+    existing=read('network')
+    if existing.get('railVersion')==version and set(existing['parts'])=={'rail'}:return
     tt=[[v.isoformat() if hasattr(v,'isoformat') else str(v or '').strip() for v in r[:10]+r[12:13]] for r in values(train)]
     build(tt,list(values(stations)),version)
 if __name__=='__main__':
@@ -173,7 +174,7 @@ if __name__=='__main__':
         if stamp.exists() and stamp.read_text()==month:
             raw=(folder/'trains.xlsx').read_bytes()
             loc=(folder/'stations.xlsx').read_bytes()
-            if read('network').get('railVersion')!=hashlib.sha256(raw+loc).hexdigest():load(raw,loc)
+            load(raw,loc)
             sys.exit(0)
         def fetch(k):
             with urllib.request.urlopen('https://data.kric.go.kr/rips/dataset/download.file?type=filedata&id='+k+'&operation=1',timeout=35) as f:

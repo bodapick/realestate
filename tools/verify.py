@@ -42,7 +42,9 @@ verify_atlas()
 def verify_transport():
     rail=unpack('network')
     foot=unpack('footIndex')
-    assert foot['edges']>1000000 and len(rail['stops'])>=rail['served']>100000
+    assert foot['edges']>1000000 and len(rail['stops'])>=rail['served']>600
+    assert set(rail['parts'])=={'rail'} and all(row[3]==1 for row in rail['stops'])
+    assert rail['served']==len({s for row in rail['routes'] for s in row[2]})
     assert rail['trips']==sum(row[3] for row in rail['routes'])
     sizes={}
     for group,files in [('foot',foot['tiles']),('departures',rail['parts'])]:
@@ -56,8 +58,8 @@ def verify_transport():
             sizes[name]=len(gzip.decompress(data))
     assert rail['railCount']==sum(r[3] for r in rail['routes'] if r[1]==1)>6500
     for label,kind,ids,n,k,offset,*extra in rail['routes']:
-        if kind==1:assert len(extra)==1 and extra[0]>='2025-01-01' and datetime.date.fromisoformat(extra[0])
-        assert kind in (0,1,5) and n and k in rail['parts'] and 0<=offset<sizes[k]
+        assert len(extra)==1 and extra[0]>='2025-01-01' and datetime.date.fromisoformat(extra[0])
+        assert kind==1 and n and k in rail['parts'] and 0<=offset<sizes[k]
         assert len(ids)>1 and min(ids)>=0 and max(ids)<len(rail['stops'])
     for raw,y,x,quality in unpack('noticePoints').values():
         assert raw and 32<y<40 and 123<x<133 and quality in (1,2)

@@ -28,7 +28,7 @@ for(const width of [1360,390]){
  await btn('tabservices');await btn('cat7');await wait('.rService');console.log('food',await p.evaluate(()=>reach.filtered.length));assert.equal(await p.evaluate(()=>reach.filtered.length),170);
  await btn('walk');await p.waitForFunction(()=>reach.p.walk&&!reach.p.walk.busy);console.log('roads',await p.evaluate(()=>[reach.p.walk.error,reach.p.walk.lines?.length,reach.p.walk.near,reach.p.walk.rail]));await btn('walk');
  await btn('history');await wait('#popbody .rTable');console.log('history',await read('#popbody .rTable tr:nth-child(2)'));await click('[data-do=close]');
- await btn('bus');await p.waitForFunction(()=>!!stopDB);await btn('routes');await wait('#routeList');console.log('bus',(await read('#routeList')).slice(0,70));await click('[data-do=close]');
+ await btn('bus');await p.waitForFunction(()=>reach.localBus?.stops?.length>0);await btn('routes');await wait('#routeList');console.log('bus',(await read('#routeList')).slice(0,70));await click('[data-do=close]');
  await btn('dups');await btn('cat-2');await shot('near');
  await btn('tabcompare');await btn('second');const box=await p.locator('#map').boundingBox();await p.mouse.click(box.x+box.width*.4,box.y+box.height*.54);await wait('#scope .rTable');await p.waitForFunction(()=>!!reach.b?.rows);await shot('compare');
  await btn('options');const share=await p.inputValue('#linkPin');await click('[data-do=close]');

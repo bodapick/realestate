@@ -23,7 +23,7 @@ const live=root.startsWith('https://bodapick.github.io/realestate/');
      assert.equal(hits().length+tiles().length,0);
      await click('[data-bus=apt]:visible');
      await p.waitForSelector('.busTime');
-     await p.waitForFunction(()=>document.querySelector('#busStop span')?.textContent.length);
+     await p.waitForFunction(()=>document.querySelector('#busStop span')?.textContent.length||document.querySelector('#busFeed .busEmpty'));
      const summary=(await p.locator('#busStop').innerText())+' '+(await p.locator('#busFeed').innerText());
      console.log(width,summary.slice(0,160).replaceAll('\n',' '));
      assert.equal(hits().length,1);assert.equal(tiles().length,1);
@@ -50,6 +50,14 @@ const live=root.startsWith('https://bodapick.github.io/realestate/');
      await click('[data-do=close]');await click('[data-reach=tabservices]:visible');
      await click('[data-reach=bus]:visible');await click('.rNote [data-bus]');
      await p.waitForSelector('.busTime');assert.equal(tiles().length,1);
+     assert.ok(!req.some(u=>u.includes('/data/stops.js')||u.includes('/data/busLines.js')));
+     await click('[data-do=close]');
+     for(const radius of [500,1000,2000]){
+       await click('[data-reach=rad'+radius+']:visible');
+       await p.waitForFunction(r=>reach.localBus?.rad===r&&!!reach.localBus.stops,radius);
+       assert.ok(await p.evaluate(r=>reach.localBus.stops.every(s=>s.m<=r),radius));
+     }
+     assert.equal(tiles().length,1);
      assert.deepEqual(errors,[]);
      console.log('API requests',hits().length,'stop tiles',tiles().length);
      await p.close()

@@ -1,5 +1,5 @@
 'use strict';
-const trip={clock:'08:00',version:0,mode:'rail',hits:[]};
+const trip={clock:'08:00',version:0,hits:[]};
 const packs=new Map(),clocks=new Map(),footParts=new Map(),graphs=new Map();
 let network,footIndex;
 const packQueue=[];
@@ -26,6 +26,7 @@ function loadPack(name){
 function initFoot(b){footIndex=unpack(b)}
 function initNetwork(b){
  network=unpack(b).then(net=>{
+    if(net.routes.some(row=>row[1]!==1))throw Error('철도 자료 버전이 다릅니다.');
     net.lines=[];net.grid=new Map();
     net.routes.forEach(([n,k,ids],i)=>{for(const id of ids)(net.lines[id]??=new Set()).add(i)});
     net.stops=net.stops.map(([n,y,x,rail],id)=>{
