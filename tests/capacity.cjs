@@ -17,6 +17,9 @@ const server=http.createServer((req,res)=>{
   const buf=cache.get(id);
   res.writeHead(200,{'Content-Type':types[path.extname(id)],'Content-Length':buf.length});res.end(buf)
 });
+// A wave can take >20s on slow loopback connections. Keep idle pooled
+// sockets alive between file batches without changing the in-flight timeout.
+server.keepAliveTimeout=30000;
 const agent=new http.Agent({keepAlive:true,maxSockets:120,maxFreeSockets:32});
 let port;
 async function pageLoad(origin,failBinary=false){
@@ -77,6 +80,7 @@ async function wave(users,files){
     }
     return [performance.now()-t0,bytes]
   }));
+  for(const r of results)if(r.status==='rejected')console.error('Request failed',r.reason.message);
   const ok=results.filter(o=>o.status==='fulfilled').map(o=>o.value).sort((x,y)=>x[0]-y[0]);
   const p=q=>Math.round(ok[Math.ceil(q*ok.length)-1]?.[0]);
   console.log(JSON.stringify({users,ok:ok.length,errors:users-ok.length,files:1+files.length,bytesPerUser:ok[0]?.[1],p50ms:p(.5),p95ms:p(.95),maxms:p(1)}));
