@@ -37,6 +37,18 @@ def pages(kind,tail):
         params=dict(page=page,perPage=500)
         if tail=='Detail':params['cond[RCRIT_PBLANC_DE::GTE]']='2000-01-01'
         obj=query(url,params)
+        if tail=='Detail' and page==1 and obj and obj.get('totalCount')==0:
+            time.sleep(1)
+            for start in (None,str(today-dt.timedelta(days=180))):
+                probe={'page':1,'perPage':500}
+                if start:probe['cond[RCRIT_PBLANC_DE::GTE]']=start
+                reply=query(url,probe)
+                if reply and reply.get('data'):
+                    if start:
+                        print('Only a limited date window available',kind,len(reply['data']),flush=True)
+                        break
+                    obj=reply
+                    break
         if not obj or 'data' not in obj:return None
         total=int(obj.get('matchCount',obj['totalCount']))
         if page==1 or not obj['data']:print('Page',kind,tail,page,obj.get('totalCount'),obj.get('matchCount'),len(obj['data']),flush=True)
