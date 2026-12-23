@@ -8,7 +8,7 @@ let seen=readLocal('seen',{}),offers=readLocal('offers',[]);
 if(!Array.isArray(offers))offers=[];
 else offers=offers.filter(o=>o&&Number.isFinite(o.price)&&Number.isFinite(o.b));
 function markSeen(a){
- const k=a[2];seen[k]=[a[10]?.[0]||0,a[11]?.[0]||0,a[10]?.[2],a[11]?.[2]];
+ const k=a[2];seen[k]=[a[10]?.[0]||0,a[11]?.[0]||0,a[10]?.[2],a[11]?.[2],a[10]?.[1],a[11]?.[1]];
  saveLocal('seen',seen);alerts=alerts.filter(x=>x.a!==a);updateBadge()
 }
 function updateBadge(){
@@ -16,28 +16,46 @@ function updateBadge(){
  $('#count').textContent=alerts.length?'새 '+alerts.length:favorites.length||''
 }
 async function checkAlerts(){
- const run=++alertRun;alerts=[];
+ ++alertRun;alerts=[];
  for(const key of favorites){
    const a=byKey.get(key);if(!a)continue;
    if(!seen[key]){markSeen(a);continue}
    const before=seen[key];
    for(const t of [0,1]){
-     const r=a[10+t];if(!r||r[0]<before[t]||r[0]===before[t]&&r[2]===before[2+t])continue;
-     const entry={a,t,date:r[0],price:r[2],area:r[1],high:false,changed:r[0]===before[t]};
+     const r=a[10+t];if(!r||r[0]===before[t]&&r[2]===before[2+t]&&(before[t+4]==null||before[t+4]===r[1]))continue;
+     const entry={a,t,date:r[0],price:r[2],area:r[1],high:false,changed:r[0]<=before[t],diff:before[t+4]===r[1]&&before[t+2]?100*(r[2]/before[t+2]-1):null};
      alerts.push(entry);updateBadge();
-     if(!t&&!entry.changed)try{
-       const block=await requestArea(a[0]);if(run!==alertRun)return;
-       const old=[...newRows(a,0),...block[a[1]][0]].filter(q=>area(q[1])===area(r[1])&&q[0]<r[0]);
-       entry.high=!!old.length&&old.every(q=>q[2]<r[2])
-     }catch{}
+
    }
  }
  updateBadge()
 }
+async function watchHighs(){
+ const id=++alertRun;
+ for(const entry of alerts.filter(x=>!x.t&&!x.changed&&!x.checked)){
+   if(id!==alertRun||!$('#popup').open||!$('#popbody [data-news]'))return;
+   try{
+     const {a}=entry,block=await requestArea(a[0]);
+     if(id!==alertRun)return;
+     const past=[...newRows(a,0),...block[a[1]][0]].filter(q=>area(q[1])===area(entry.area)&&q[0]<entry.date);
+     entry.high=!!past.length&&past.every(q=>q[2]<entry.price);
+     entry.checked=true;
+     const label=$('#popbody [data-watch-high="'+a.id+'"]');
+     if(label&&entry.high)label.textContent=' · 신고가'
+   }catch{}
+ }
+}
+function watchCard(a){
+ return '<div class="watchCard"><div class="row"><b>'+esc(a[3])+'</b><button data-watch-remove="'+a.id+'" aria-label="관심 해제">관심 해제</button></div><small>'+esc(region(a)+' '+a[4])+'</small><div class="watchPair">'+
+ [0,1].map(t=>{
+   const r=a[t+10];return r?'<button data-news="'+a.id+'" data-t="'+t+'"><span>'+(t?'전세':'매매')+' · '+(unitInfo(a,r[1]).label||area(r[1])+'㎡대')+'</span><b>'+money(r[2])+'</b><small>'+ymd(r[0]).slice(2)+' · '+r[1]+'㎡</small></button>':''
+ }).join('')+'</div></div>'
+}
 function showAlerts(){
- pop('관심 단지 · 새 거래','<p class="hint">같은 브라우저에서 자료가 갱신된 사이트를 열면 저장 시점과 최신 계약일·가격을 비교합니다. 같은 날의 대표 가격 변경을 포함하며 과거 계약의 뒤늦은 신고는 누락될 수 있습니다. 신고가는 수록 기간의 같은 면적대 기준입니다.</p>'+
- alerts.map(x=>'<button class="item" data-news="'+x.a.id+'" data-t="'+x.t+'"><span class="itemtext"><b>'+esc(x.a[3])+(x.high?' · 신고가':'')+'</b><small>'+ymd(x.date)+' · '+x.area+'㎡ · '+(x.t?'전세':'매매')+(x.changed?' 정정·변경':'')+'</small></span><b>'+money(x.price)+'</b></button>').join('')+
- (alerts.length?jumpBtn('새 거래 모두 확인','clearNews'):'<p class="hint">새로 확인할 거래가 없습니다.</p>')+'<h3>관심 단지 '+favorites.length+'곳</h3>'+favorites.map(k=>aptButton(byKey.get(k))).join('')+(!favorites.length?'<p class="blank">단지의 ☆를 눌러 알림을 시작하세요.</p>':''))
+ pop('관심 단지 · 새 거래','<p class="hint">같은 브라우저에서 자료가 갱신된 사이트를 열면 저장 시점과 최신 계약일·가격을 비교합니다. 등락률은 저장 당시와 전용면적이 같은 경우만 표시합니다. 같은 날의 대표 가격 변경을 포함하며 과거 계약의 뒤늦은 신고는 누락될 수 있습니다. 신고가는 수록 기간의 같은 면적대 기준입니다.</p>'+
+ alerts.map(x=>'<button class="item" data-news="'+x.a.id+'" data-t="'+x.t+'"><span class="itemtext"><b>'+esc(x.a[3])+'<span data-watch-high="'+(x.t?-1:x.a.id)+'">'+(x.high?' · 신고가':'')+'</span></b><small>'+ymd(x.date)+' · '+x.area+'㎡ · '+(x.t?'전세':'매매')+(x.changed?' 정정·변경':'')+'</small></span><b>'+money(x.price)+(x.diff==null?'':'<br>'+rate(x.diff))+'</b></button>').join('')+
+ (alerts.length?jumpBtn('새 거래 모두 확인','clearNews'):'<p class="hint">새로 확인할 거래가 없습니다.</p>')+'<h3>관심 단지 '+favorites.length+'곳</h3>'+favorites.map(k=>watchCard(byKey.get(k))).join('')+(!favorites.length?'<p class="blank">단지의 ☆를 눌러 알림을 시작하세요.</p>':''));
+ if(alerts.length)watchHighs()
 }
 function toolkit(){
  pop('부동산 도구',[['finance','내 집 마련 계산기','매매가 · 원리금 · 세금 · 필요 현금','chart'],['offers','저장 매물','매매·전세 호가와 실거래 비교 · 원문 링크','tower'],['lowSales','낮은 실거래 찾기','최근 계약 중 직전 중앙 단가보다 5% 이상 낮은 사례','search'],['saved','새 거래 알림','관심 단지 최신 계약 및 신고가 '+alerts.length+'건','star'],['layers','개발·생활 지도','철도와 택지, 정비 공고, 사업장, 생활시설','map'],['info','자료와 갱신일','당월 수록 범위와 공식 자료','info']].map(([k,n,d,i])=>'<button class="item" data-do="'+k+'">'+icon(i,23)+'<span class="itemtext"><b>'+n+'</b><small>'+d+'</small></span>'+icon('next',16)+'</button>').join(''))
@@ -98,7 +116,8 @@ Object.assign(commands,{
 document.addEventListener('input',e=>{if(e.target.closest('.toolForm')){calculate();offerDiff()}});
 document.addEventListener('click',e=>{
  const el=e.target.closest('button');if(!el)return;const v=el.dataset;
- if(v.news!=null){const a=all[+v.news];state.type=+v.t;markSeen(a);selectApt(a)}
+ if(v.news!=null){const a=all[+v.news];state.type=+v.t;markSeen(a);selectApt(a,false,false,a[state.type+10]?area(a[state.type+10][1]):null)}
+ if(v.watchRemove!=null){toggleStar(all[+v.watchRemove]);showAlerts()}
  if(v.remove!=null){offers.splice(+v.remove,1);syncOffers()}
  if(v.offerApt!=null){const o=offers[+v.offerApt];state.type=o.t===1?1:0;selectApt(byKey.get(o.key),false,false,o.b)}
  if(v.layer!=null)selectLayer(v.layer);

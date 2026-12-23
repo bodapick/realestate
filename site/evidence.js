@@ -36,10 +36,10 @@ function travelTime(a){
  const [m,n,y,x]=contextDB.nearby[a.id][0],min=commute.times.get(y+','+x);
  return Number.isFinite(min)?Math.max(1,Math.round(min+1.25*m/72)):null
 }
-function routeTimes(dest){
- const adj=atlas.stations.map(()=>[]);
- for(const [i,j,l] of atlas.edges){
-   const mins=gap(atlas.stations[i].slice(1),atlas.stations[j].slice(1))/530+.75;
+function routeTimes(dest,graph=atlas){
+ const adj=graph.stations.map(()=>[]);
+ for(const [i,j,l] of graph.edges){
+   const mins=gap(graph.stations[i].slice(1),graph.stations[j].slice(1))/530+.75;
    adj[i].push([j,l,mins]);adj[j].push([i,l,mins])
  }
  const best=new Map(),queue=[[0,dest,-1]],times=new Map();
@@ -47,7 +47,7 @@ function routeTimes(dest){
    queue.sort((a,b)=>b[0]-a[0]);
    const [cost,i,line]=queue.pop(),k=i+'/'+line;
    if(best.has(k))continue;best.set(k,cost);
-   const key=atlas.stations[i].slice(1).join(',');
+   const key=graph.stations[i].slice(1).join(',');
    if(!times.has(key))times.set(key,cost);
    for(const [j,next,m] of adj[i])if(!best.has(j+'/'+next))queue.push([cost+m+(line<0||line===next?0:6),j,next])
  }

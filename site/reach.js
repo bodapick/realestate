@@ -250,9 +250,9 @@ function listHomes(){
  const list=reach.homes;
  reach.extra=otherHomes(list);
  return priceFilters()+nearbyOffers('scope')+commuteCheck()+unlocated()+otherList()+'<div class="rHeading"><b>'+reachKind()+' '+list.length+'개 단지</b>'+button('heat',reach.heat?'가격 핀':'가격 격자')+button(reach.shape.length?'unshape':'shape',reach.shape.length?'영역 해제':'영역 그리기')+'</div>'+
- '<p class="rSmall">'+asOf()+'까지 '+[3,6,12][reach.period-6]+'개월 · '+(reach.band<0?'거래 최다 면적대':bandName(reach.band))+' · 최근가 잠정 포함</p>'+
+ '<p class="rSmall">'+asOf()+'까지 '+[3,6,12][reach.period-6]+'개월 · '+(reach.band<0?'거래 최다 면적대':bandName(reach.band))+' · 최근가 최신 거래 포함</p>'+
  (!byBand?missingStats():!list.length&&!reach.extra.length?'<p class="rEmpty">해당 조건의 단지가 없습니다. 반경을 넓히거나 거래 조건을 조정하세요.</p>':'')+
- list.slice(0,reach.limit).map((h,i)=>'<div class="rListing"><button data-home="'+i+'"><span class="rNumber">'+(i+1)+'</span><span><b>'+esc(h.a[3])+'</b><small>'+distanceLabel(h.d)+' · '+h.b+'㎡대 · '+h.count+'건'+(h.a.manual?' · 직접 지정':'')+(h.trip?' · '+(isTimed(h.a)?'운행표 ':'철도 추정 ')+h.trip+'분':'')+'</small></span><strong>'+short(h.mid)+'<small>중앙값</small></strong></button><div><span>최근 '+short(h.last)+' · '+ymd(h.day).slice(2)+' '+(h.day>+meta.months.at(-1)*100+31?'잠정':'')+'</span>'+(commute?'<button class="tGo" data-home-trip="'+i+'">통근 경로</button>':'')+pinCompare(h.a,h.b)+'</div></div>').join('')+showMore(list.length)
+ list.slice(0,reach.limit).map((h,i)=>'<div class="rListing"><button data-home="'+i+'"><span class="rNumber">'+(i+1)+'</span><span><b>'+esc(h.a[3])+'</b><small>'+distanceLabel(h.d)+' · '+h.b+'㎡대 · '+h.count+'건'+(h.a.manual?' · 직접 지정':'')+(h.trip?' · '+(isTimed(h.a)?'운행표 ':'철도 추정 ')+h.trip+'분':'')+'</small></span><strong>'+short(h.mid)+'<small>중앙값</small></strong></button><div><span>최근 '+short(h.last)+' · '+ymd(h.day).slice(2)+' '+(h.day>+meta.months.at(-1)*100+31?monthMark(h.day):'')+'</span>'+(commute?'<button class="tGo" data-home-trip="'+i+'">통근 경로</button>':'')+pinCompare(h.a,h.b)+'</div></div>').join('')+showMore(list.length)
 }
 const showMore=n=>n>reach.limit?button('more','더 보기 · '+(n-reach.limit)+'개 남음'):'';
 

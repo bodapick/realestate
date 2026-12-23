@@ -28,14 +28,14 @@ function cityKey(a){const [prov,city]=meta.places[a[0]];return prov+' '+city.spl
 function feedNote(){
   const f=meta.feed;if(!f)return '';
   const missing=f.skipped.map(c=>meta.places[c].slice(0,2).join(' '));
-  return '<b>'+esc(f.asof)+' 잠정 집계</b><br>'+f.regions+'개 지역 추가 매매 '+num(f.count[0])+'건, 전세 '+num(f.count[1])+'건. '+(f.source==='국토부 API'?'국토부 API':'<a href="https://github.com/gerald0704/apt-data/tree/'+encodeURIComponent(f.source)+'/details" target="_blank" rel="noopener">국토부 공개자료 재집계</a>')+' · 단지 미연결 '+num(f.miss[0]+f.miss[1])+'건 제외. '+(missing.length?'보완 자료 없음 · '+esc(missing.join(', ')):'')+'<br>검색과 상세 내역에 잠정 거래를 포함합니다. 가격 순위는 잠정 포함 여부를 선택할 수 있습니다. 전망과 가치 평가는 '+asOf()+'까지 완료 월 기준입니다. <br>'
+  return '<b>'+esc(f.asof)+' 최신 집계</b><br>'+f.regions+'개 지역 추가 매매 '+num(f.count[0])+'건, 전세 '+num(f.count[1])+'건. '+(f.source==='국토부 API'?'국토부 API':'<a href="https://github.com/gerald0704/apt-data/tree/'+encodeURIComponent(f.source)+'/details" target="_blank" rel="noopener">국토부 공개자료 재집계</a>')+' · 단지 미연결 '+num(f.miss[0]+f.miss[1])+'건 제외. '+(missing.length?'보완 자료 없음 · '+esc(missing.join(', ')):'')+'<br>검색과 상세 내역에 집계 중인 거래를 포함합니다. 가격 순위는 최신 포함 여부를 선택할 수 있습니다. 전망과 가치 평가는 '+asOf()+'까지 완료 월 기준입니다. <br>'
 }
 function daysOld(value){
   const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
   return (Date.parse(today)-Date.parse(String(value).slice(0,10)))/86400000
 }
 function feedLine(a){
-  return '<button class="feedline" data-do="info">'+(feedOK(a)&&daysOld(meta.feed.asof)>2?'갱신 지연 · ':'')+icon('info',14)+(feedOK(a)?esc(meta.feed.asof.slice(0,10))+' 집계 · '+ym(meta.feed.months.at(-1))+' 잠정분 포함':asOf()+'까지 · 이후 자료 미수록')+' '+icon('next',13)+'</button>'
+  return '<button class="feedline" data-do="info">'+(feedOK(a)&&daysOld(meta.feed.asof)>2?'갱신 지연 · ':'')+icon('info',14)+(feedOK(a)?esc(meta.feed.asof.slice(0,10))+' 집계 · '+ym(meta.feed.months.at(-1))+' 거래 포함':asOf()+'까지 · 이후 자료 미수록')+' '+icon('next',13)+'</button>'
 }
 function labError(){labFailed=true;refreshLab()}
 function refreshLab(){
@@ -93,7 +93,7 @@ function evaluation(a,r){
   return {score,raw,weights,factors,den,payment,f,reference,price,volume}
 }
 function moreCompare(a,r){
-  if(!readyLab())return ['—','—','—','—'];
+  if(!readyResearch(a))return ['—','—','—','—'];
   const d=localFacts(a),q=peer(a,r?.[2]),e=evaluation(a,r);
   return [q?rate(q[4]/100):'—',pts(e?.score),pts(d.location),d.reg.unsold?num(d.reg.unsold[0])+'호':'—']
 }
@@ -159,7 +159,7 @@ function renderValue(){
   html+=rows.slice(first,first+40).map(({a,r,q,d,e,deal,value},i)=>{
     const distAt=k=>d.near?.[k]?measure(d.near[k][0]):'—';
     const cells=under?[q[6].length+'곳',money(q[1]*3.3*(q[2]==null?1:1+q[2]/20000)),money(q[0][1]*3.3),rate(-value)]:future?[rate(e.f.change),pts(d.location),short(r[7][1]),value.toFixed(1)+'점']:quick?[ymd(deal[2]).slice(2),short(deal[6]),short(deal[5]),rate(-value)]:supply?[esc(d.reg.city),num(d.reg.unsold[0])+'호',d.supply?num(d.supply)+'세대':'자료 없음',pts(value)]:[distAt(0),distAt(1),distAt(2),pts(value)];
-    return '<div class="placeLine"><button class="placeBtn" data-vrow="'+(first+i)+'"><span class="position '+(first+i<3?'best':'')+'">'+(first+i+1)+'</span><span class="aptCell"><b>'+esc(a[3])+'</b><small>'+esc(region(a))+' · '+bandName(r[2])+(future?' · '+num(r[7][0])+'건':under&&!q[5]?' · 참고':'')+'</small></span><span class="desktopOnly">'+cells[0]+'</span><span class="desktopOnly">'+cells[1]+'</span><span class="countCol">'+cells[2]+'</span><span class="hotValue">'+cells[3]+'<i style="width:'+Math.min(100,under||quick?value*3:value)+'%"></i></span></button>'+pinCompare(a,r[2])+'</div>'
+    return '<div class="placeLine"><button class="placeBtn" data-vrow="'+(first+i)+'"><span class="position '+(first+i<3?'best':'')+'">'+(first+i+1)+'</span><span class="aptCell"><b>'+esc(a[3])+'</b><small>'+esc(region(a))+' · '+sizeName(a,r[2])+(future?' · '+num(r[7][0])+'건':under&&!q[5]?' · 참고':'')+'</small></span><span class="desktopOnly">'+cells[0]+'</span><span class="desktopOnly">'+cells[1]+'</span><span class="countCol">'+cells[2]+'</span><span class="hotValue">'+cells[3]+'<i style="width:'+Math.min(100,under||quick?value*3:value)+'%"></i></span></button>'+pinCompare(a,r[2])+'</div>'
   }).join('');
   if(!total)html+='<p class="blank">자료가 충분한 단지가 없습니다. '+(under&&lab.strict?'엄선 조건을 해제하거나 ':'')+'지역·면적 조건을 넓혀 보세요.</p>';
   if(total>40)html+='<div class="pages"><button data-page="'+(league.page-1)+'" '+(!first?'disabled':'')+'>이전</button><span>'+league.page+' / '+Math.ceil(total/40)+'</span><button data-page="'+(league.page+1)+'" '+(first+40>=total?'disabled':'')+'>다음</button></div>';

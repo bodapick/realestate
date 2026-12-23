@@ -32,6 +32,7 @@ function startBrowse(q){
   drawMarkers()
 }
 function browseHash(){
+  if(state.tab==='match')return;
   if(!map.getZoom()||reach.active||reach.pick||layerMode||!explorerReady)return;
   const q=new URLSearchParams({map:[...framePos().map(n=>n.toFixed(5)),map.getZoom()].join(','),type:state.type?'rent':'sale'});
   for(const k of ['budget','area','age'])if(state[k])q.set(k,state[k]);
@@ -136,11 +137,11 @@ function drawBrowse(bounds,size,zoom){
   browse.pins.clear();
   if(!layerMode)paintPrices(list,size,zoom);
   const last=meta.feed?.months.at(-1);
-  $('#mapnote').textContent=kind()+' 최근가 · 1년 거래량 · '+(last?ym(last)+' 잠정':asOf()+'까지');
+  $('#mapnote').textContent=kind()+' 최근가 · 1년 거래량 · '+(last?ym(last)+' 집계 중':asOf()+'까지');
   browseHash()
 }
 function contractTag(day){
-  if(day>+meta.months.at(-1)*100+31)return '잠정';
+  if(day>+meta.months.at(-1)*100+31)return monthMark(day);
   if(day<+meta.months.at(-6)*100)return '6개월 경과';
   return ''
 }
@@ -152,12 +153,13 @@ function renderBrowse(reset=false){
   const note=state.area?'최근 거래의 면적으로 분류':state.size!=null?bandName(state.size):'전용 전체';
   const header='<div class="viewHead"><div class="row"><h1>지도 안 아파트 <span aria-live="polite">'+(waiting?'':num(list.length))+'</span></h1><button data-do="areaRank">'+heading+icon('next',15)+'</button></div>'+
     '<div class="sortMap">'+Object.entries(sorts).map(([k,l])=>'<button data-sort-map="'+k+'" aria-pressed="'+(browse.order===k)+'">'+l+'</button>').join('')+'</div></div>';
-  const line='<div class="viewLegend"><span>'+kind()+' 최근 실거래 · '+note+'</span><span>계약일 · 1년 거래량</span></div>';
+  const line='<div class="viewLegend">'+mapBasis()+'<span>'+kind()+' · '+note+' · 1년 거래량</span></div>'+
+    (browse.movement?'<p class="shiftHint">'+(shiftBusy[state.type]?'등락률 계산 중…':'최근 거래 면적대의 6개월 중앙값을 직전 6개월과 비교 · 각 3건 이상')+'</p>':'');
   const rows=list.slice(0,browse.limit).map(({a,r},i)=>{
-    const tag=contractTag(r[0]);
+    const tag=contractTag(r[0]),diff=pinChange(a,r),unit=unitInfo(a,r[1]).label;
     return '<button class="homeRow" data-view-apt="'+a.id+'"><span class="posNo">'+(i+1)+'</span>'+
-      '<span class="rowInfo"><b>'+esc(a[3])+'</b><small>'+esc(a[4])+' · '+r[1]+'㎡</small></span>'+
-      '<span class="rowPrice"><strong>'+money(r[2])+'</strong><small>'+(tag?'<em>'+tag+'</em> ':'')+ymd(r[0]).slice(2)+' · '+num(r[3])+'건</small></span></button>'
+      '<span class="rowInfo"><b>'+esc(a[3])+'</b><small>'+esc(a[4])+' · '+(unit?unit+' / ':'')+r[1]+'㎡</small></span>'+
+      '<span class="rowPrice"><strong>'+(diff?'<i class="shiftText '+(diff[0]==='+'?'up':'dn')+'">'+diff+'</i> ':'')+money(r[2])+'</strong><small>'+(tag?'<em>'+tag+'</em> ':'')+ymd(r[0]).slice(2)+' · '+num(r[3])+'건</small></span></button>'
   }).join('');
   const empty='<div class="viewEmpty">'+icon('map',28)+'<b>이 화면에 '+kind()+' 거래가 없어요</b><p>'+(filters?'조건을 풀거나 지도를 이동해 보세요.':'지도를 이동하거나 축소해 보세요.')+'</p><button data-do="'+(filters?'reset':'minus')+'">'+(filters?'조건 초기화':'지도 축소')+'</button></div>';
   const more=list.length>browse.limit?'<button class="more" data-do="moreHomes">단지 더 보기 '+icon('down',16)+'</button>':'';
@@ -169,7 +171,7 @@ function renderBrowse(reset=false){
 function paintPrices(list,size,zoom){
   // Prioritize the rows at the top. Keep controls and attribution clear.
   const used=[],small=narrowScreen.matches;
-  const width=small?72:80,height=small?47:51;
+  const width=small?78:87,height=(small?47:51)+(browse.movement?14:0);
   const origin=$('#map').getBoundingClientRect();
   const reserved=$$('#filters,#commerce,#mapTools,#mode,#mapnote').map(el=>el.getBoundingClientRect()).filter(r=>r.width&&r.height);
   const focus=browse.place;
@@ -186,8 +188,10 @@ function paintPrices(list,size,zoom){
     if(reserved.some(b=>origin.left+x+width/2>b.left-3&&origin.left+x-width/2<b.right+3&&origin.top+y>b.top-3&&origin.top+y-height<b.bottom+3))continue;
     if(used.some(v=>Math.abs(v.x-x)<width+5&&Math.abs(v.y-y)<height+5))continue;
     used.push(pt);
-    const html='<b>'+short(r[2])+'</b><small>'+(r[3]?area(r[1])+'㎡ · '+num(r[3])+'건':ymd(r[0]).slice(2,7)+' 계약')+'</small>';
-    const pin=L.divIcon({className:'priceTag'+(!r[3]?' inactivePrice':''),iconSize:[width,height-7],iconAnchor:[width/2,height],html});
+    const label=unitInfo(a,r[1]).label,diff=pinChange(a,r);
+    const html='<b>'+short(r[2])+'</b><small>'+(r[3]?(label||area(r[1])+'㎡')+' · '+num(r[3])+'건':ymd(r[0]).slice(2,7)+' 계약')+'</small>'+
+      (browse.movement?'<small class="movePct">'+(diff||'비교 부족')+'</small>':'');
+    const pin=L.divIcon({className:'priceTag'+(diff?(diff[0]==='+'?' rising':diff[0]==='-'?' falling':''):'')+(!r[3]?' inactivePrice':''),iconSize:[width,height-7],iconAnchor:[width/2,height],html});
     const marker=L.marker(pos,{icon:pin,riseOnHover:true}).on('click',()=>openFromMap(a)).addTo(marks);
     const el=marker.getElement();
     if(!el)continue;

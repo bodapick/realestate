@@ -18,12 +18,13 @@
 <link rel="stylesheet" href="listings.css">
 <link rel="stylesheet" href="projection.css">
 <link rel="stylesheet" href="market.css">
+<link rel="stylesheet" href="home.css">
 </head>
 <body>
 <header>
   <button class="logo" data-do="services" aria-label="보다 서비스 목록"><img src="assets/boda.svg" alt="" width="41" height="41">보다</button>
   <button class="service" data-do="services"><span id="svc">부동산</span><i data-i="down"></i></button>
-  <nav id="nav"><button data-do="map" class="active">아파트 지도</button><button data-do="rank">가격 순위</button><button data-do="market">전국 등락률</button><button data-do="future">전망 순위</button><button data-do="value">가치 분석</button><button data-do="toolkit">도구</button></nav>
+  <nav id="nav"><button data-do="map" class="active"><span>아파트&nbsp;</span>지도</button><button data-do="match">맞춤<span>&nbsp;찾기</span></button><button data-do="rank">가격<span>&nbsp;순위</span></button><button data-do="market"><span>전국&nbsp;</span>등락률</button><button data-do="future">전망<span>&nbsp;순위</span></button><button data-do="value">가치<span>&nbsp;분석</span></button><button data-do="toolkit">도구</button></nav>
   <div class="actions"><button data-do="versus" aria-label="단지 비교"><i data-i="chart"></i>비교<b id="compCount"></b></button><button data-do="saved" id="saved" aria-label="관심 단지"><i data-i="star"></i><span>관심 단지</span><b id="count"></b></button><button data-do="info" title="데이터 안내" aria-label="데이터 안내"><i data-i="info"></i></button></div>
 </header>
 <main id="estate" hidden>
@@ -84,6 +85,9 @@
 <script src="finder.js"></script>
 <script src="loading.js"></script>
 <script src="browse.js"></script>
+<script src="unit-data.js"></script>
+<script src="home.js"></script>
+<script src="home-finder.js"></script>
 <script src="data/catalog.js" onerror="document.getElementById('loading').textContent='자료를 열지 못했습니다. 연결을 확인한 뒤 새로고침해 주세요.'"></script>
 <script src="data/forces.js"></script>
 <script src="data/stats.js" onerror="statsError()"></script>

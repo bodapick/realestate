@@ -23,7 +23,9 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
     state.type=t;const result=all.map(a=>pinSummary(a));state.type=0;return JSON.stringify(result)
   }));
   const initial=await prices();
-  await click('#nav [data-do=rank]');await click('[data-do=retryAnalysis]');await p.waitForSelector('.placeBtn');
+  await click('#nav [data-do=rank]');await p.waitForSelector('.placeBtn');
+  assert.equal(count('rolling'),1);assert.equal(count('stats'),0);
+  await click('[data-do=rankLive]');await click('[data-do=retryAnalysis]');await p.waitForSelector('.placeBtn');
   assert.equal(count('stats'),2);
   const loaded=await prices();
   assert.ok(loaded[0]===initial[0]&&loaded[1]===initial[1],'sale/rent 84㎡ prices differ');

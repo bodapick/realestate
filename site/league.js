@@ -105,7 +105,7 @@ function renderRank(){
   const wantsLive=!future&&league.live&&meta.feed;
   const live=rollingPriceRanks();
   if(wantsLive&&!rolling&&!rollingFailed){
-    target.innerHTML='<p class="blank" role="status">잠정 거래를 포함한 순위를 불러오고 있습니다.</p>';return
+    target.innerHTML='<p class="blank" role="status">최신 거래를 포함한 순위를 불러오고 있습니다.</p>';return
   }
   if(!live&&!byBand){
     if(wantsLive&&!rollingFailed&&!failedFiles.has('stats'))needData(['stats']);
@@ -118,10 +118,10 @@ function renderRank(){
   const months=live?meta.months.concat(meta.feed.months):meta.months;
   const span=ym(months.at(-nMonths))+' – '+ym(months.at(-1));
   const caption=future?horizonDate(state.horizon)+'까지 '+periodsF[state.horizon]+' 전망':live?esc(live.asof.slice(5).replace('-','.'))+' 집계':'완료 월 기준';
-  const toggle=!future&&meta.feed?'<button class="rankLive" data-do="rankLive" aria-pressed="'+!!live+'">'+(live?'✓ ':'')+meta.feed.months.map(m=>Number(m.slice(-2))+'월').join('·')+' 잠정 포함</button>':'';
+  const toggle=!future&&meta.feed?'<button class="rankLive" data-do="rankLive" aria-pressed="'+!!live+'">'+(live?'✓ ':'')+meta.feed.months.map(m=>Number(m.slice(-2))+'월').join('·')+' 거래 포함</button>':'';
   let s='<div class="frame board"><div class="row dashhead"><div><h1>'+(future?'매매가격 전망 순위':'지역별 아파트 가격 순위')+'</h1><p class="rankPeriod">'+span+' 계약 · '+caption+toggle+'</p></div><div class="dashopts">'+(future?seg(periodsF.map((s,i)=>[i,s]),state.horizon,'horizon'):tradeSwitch()+(!fixed?seg([[6,'3개월'],[7,'6개월'],[8,'1년']],league.window,'window'):'<small>6개월 기준</small>'))+'</div></div>';
-  if(wantsLive&&!live)s+='<p class="rankWarning">잠정 자료를 확인할 수 없어 '+asOf()+'까지의 순위를 표시합니다. 잠정 포함을 눌러 다시 시도하세요.</p>';
-  if(live&&meta.feed.skipped.length)s+='<p class="rankWarning">잠정 자료가 없는 '+num(meta.feed.skipped.length)+'개 지역은 제외했습니다. 잠정 포함을 끄면 완료 월 순위를 볼 수 있습니다.</p>';
+  if(wantsLive&&!live)s+='<p class="rankWarning">최신 자료를 확인할 수 없어 '+asOf()+'까지의 순위를 표시합니다. 최근 월 포함을 눌러 다시 시도하세요.</p>';
+  if(live&&meta.feed.skipped.length)s+='<p class="rankWarning">최신 자료가 없는 '+num(meta.feed.skipped.length)+'개 지역은 제외했습니다. 최근 월 포함을 끄면 완료 월 순위를 볼 수 있습니다.</p>';
   s+=leagueFilters();
   const options=future?['gain','estimated']:['median','high','count','date','latest','unit','change','ratio','gap'];
   s+='<div class="sortLine">'+options.map(k=>'<button data-orderby="'+k+'" class="'+(k===sort?'on':'')+'">'+sortNames[k]+'</button>').join('')+'</div>';
@@ -150,8 +150,8 @@ function renderRank(){
     const numRank=first+i+1;
     const aux=future?(sort==='gain'?pretty(f.mid):rate(f.change)):(sort==='median'?money(v[3]):money(v[1]));
     const date=ymd(r[3]).slice(2),provisional=!!live&&r[3]>Number(meta.months.at(-1))*100+31;
-    const stamp='<span class="contractDay">'+(provisional?'<em>잠정</em>':'')+date+'</span>';
-    const size=r[2]>=0?bandName(r[2]):sort==='latest'||byDate?bandName(area(r[4])):'전체';
+    const stamp='<span class="contractDay">'+(provisional?'<em>'+monthMark(r[3])+'</em>':'')+date+'</span>';
+    const size=r[2]>=0?sizeName(a,r[2]):sort==='latest'||byDate?sizeName(a,area(r[4])):'전체';
     const mobile=future||byDate?'':'<span class="mobileAux">'+stamp+'</span>';
     const bar='<i style="width:'+Math.min(100,Math.abs(value)*100/scale).toFixed(1)+'%"></i>';
     const main=byDate?stamp:valueLabel(value,sort)+bar;
@@ -164,7 +164,7 @@ function renderRank(){
   if(!total)s+='<div class="blank">이 조건에 해당하는 단지가 없습니다.<button class="more" data-do="leagueReset">전체 조건으로 돌아가기</button></div>';
   if(total>40)s+='<div class="pages"><button data-page="'+(league.page-1)+'" '+(!first?'disabled':'')+'>'+icon('back',16)+' 이전</button><span>'+league.page+' / '+Math.ceil(total/40)+'</span><button data-page="'+(league.page+1)+'" '+(first+40>=total?'disabled':'')+'>다음 '+icon('next',16)+'</button></div>';
   const tie='같은 값은 거래량, 최근 계약일, 단지 순서로 정렬합니다.';
-  target.innerHTML=s+'</section><footer>'+tie+' '+(future?'선택한 기간의 예상 가격은 목표 월까지 6개월의 매매 중앙값을 뜻합니다.':'국토교통부 실거래 공개자료에서 해제 거래와 월세가 있는 계약을 제외했습니다.'+(live?' 잠정 거래는 추가 신고와 해제에 따라 바뀔 수 있습니다.':''))+' <button data-do="info">자료 안내</button></footer></div>';
+  target.innerHTML=s+'</section><footer>'+tie+' '+(future?'선택한 기간의 예상 가격은 목표 월까지 6개월의 매매 중앙값을 뜻합니다.':'국토교통부 실거래 공개자료에서 해제 거래와 월세가 있는 계약을 제외했습니다.'+(live?' 최신 거래는 추가 신고와 해제에 따라 바뀔 수 있습니다.':''))+' <button data-do="info">자료 안내</button></footer></div>';
 }
 function localBoard(future,a=chosen){
   league.province=meta.places[a[0]][0];league.code=a[0];league.dong='';league.page=1;
@@ -188,14 +188,14 @@ function compareToggle(id,b){
 }
 function showCompare(){
   const rows=compareSet.map(([id,band])=>{
-    const a=all[id],r=salesBand(id,band),v=getRow(id,band,1),f=scenario(r,state.horizon);
-    const view=[r?.[7]?money(r[7][1]):'—',v?.[7]?money(v[7][1]):'—',num(r?.[7]?.[0]||0)+'건',r?.[7]?money(r[7][3]):'—',!duo(r)?'—':ratioOf(r).toFixed(1)+'%',f?pretty(f.mid):'—',f?rate(f.change):'—',...moreCompare(a,r)];
+    const a=all[id],r=compareBand(id,band,0),v=compareBand(id,band,1),f=scenario(r,state.horizon);
+    const view=[r?.[7]?money(r[7][1]):'—',v?.[7]?money(v[7][1]):'—',num(r?.[7]?.[0]||0)+'건',r?.[7]?.[3]?money(r[7][3]):'—',!duo(r,compareBand)?'—':ratioOf(r,compareBand).toFixed(1)+'%',f?pretty(f.mid):'—',f?rate(f.change):'—',...moreCompare(a,r),...homeCompareExtras(a,band)];
     return {a,band,view}
   });
-  const labels=['매매 중앙값','전세 중앙값','매매 거래량','매매 3.3㎡당','전세가율',periodsF[state.horizon]+' 예상가','예상 변화','주변 대비 보정 차이','미래 가치','생활 접근성','미분양 주택'];
-  let s='<p class="hint">최대 4개 단지·면적을 비교합니다. '+asOf()+'까지 6개월 기준입니다.</p>';
+  const labels=['매매 중앙값','전세 중앙값','매매 거래량','매매 3.3㎡당','전세가율',periodsF[state.horizon]+' 예상가','예상 변화','주변 대비 보정 차이','미래 가치','생활 접근성','미분양 주택','가까운 역','가까운 초등학교','생활 상점','공원','병의원','상권 접근성','준공','맞춤 출근'];
+  let s='<p class="hint">최대 4개 단지·면적을 비교합니다. '+asOf()+'까지 6개월 기준입니다. 시설은 직선거리이며 학교 배정과 다를 수 있습니다.</p>';
   if(rows.length){
-    s+='<div class="scrollTable"><table><thead><tr><th>비교 기준</th>'+rows.map(({a,band})=>'<th><button data-open-comp="'+a.id+'" data-cband="'+band+'">'+esc(a[3])+'</button><small>'+esc(a[4])+' · '+bandName(band)+'</small></th>').join('')+'</tr></thead><tbody>';
+    s+='<div class="scrollTable"><table><thead><tr><th>비교 기준</th>'+rows.map(({a,band})=>'<th><button data-open-comp="'+a.id+'" data-cband="'+band+'">'+esc(a[3])+'</button><small>'+esc(a[4])+' · '+sizeName(a,band)+'</small></th>').join('')+'</tr></thead><tbody>';
     s+=labels.map((k,i)=>'<tr><td>'+k+'</td>'+rows.map(r=>'<td>'+r.view[i]+'</td>').join('')+'</tr>').join('');
     s+='<tr><td></td>'+rows.map(({a,band})=>'<td><button data-compare="'+a.id+'" data-cband="'+band+'">삭제</button></td>').join('')+'</tr></tbody></table></div><p class="hint">전체 면적과 표본 부족 항목에는 전세가율과 예상가가 표시되지 않습니다. 같은 크기의 면적대를 선택해 비교해 보세요.</p>'
   }else s+='<p class="blank">가격 순위에서 ＋를 누르거나<br>단지에서 비교를 눌러 추가하세요.</p>';

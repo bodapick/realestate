@@ -15,14 +15,14 @@ function tipAddress(a){
 function tradeTip(r){
   const basis=state.size==null?'전체':bandName(state.size);
   return {type:state.type,band:area(r[1]),label:kind(),price:r[2],unit:'전용 '+r[1]+'㎡',
-    note:ymd(r[0])+' 계약'+(contractTag(r[0])==='잠정'?' (잠정)':'')+' · 1년 '+basis+' '+num(r[3])+'건'};
+    note:ymd(r[0])+' 계약'+(freshTrade(r[0])?' ('+monthMark(r[0])+')':'')+' · 1년 '+basis+' '+num(r[3])+'건'};
 }
 function scopeTip(h){
   const period=[3,6,12][reach.period-6]+'개월',last=reach.basis==='last';
   if(h.b==null)return {type:reach.type,label:reachKind(),unit:distanceLabel(h.d),note:period+' 내 거래 미확인'};
   const count=period+' '+num(h.count)+'건';
   return {type:reach.type,band:h.b,label:reachKind(),price:last?h.last:h.mid,unit:bandName(h.b),
-    note:(last?ymd(h.day)+' 계약'+(contractTag(h.day)==='잠정'?' (잠정)':'')+' · '+count:period+' 중앙값 · '+num(h.count)+'건')+' · '+distanceLabel(h.d)};
+    note:(last?ymd(h.day)+' 계약'+(freshTrade(h.day)?' ('+monthMark(h.day)+')':'')+' · '+count:period+' 중앙값 · '+num(h.count)+'건')+' · '+distanceLabel(h.d)};
 }
 function aptTipMarkup(a,address,deal){
   const price=deal.price==null?'':money(deal.price)+'원';
@@ -30,7 +30,7 @@ function aptTipMarkup(a,address,deal){
     (a[6]?'<span>'+esc(a[6])+'년 준공</span>':'')+'</div>'+
     '<div class="aptAddress">'+esc(address)+'</div>'+
     '<div class="aptFacts'+(deal.type?' lease':'')+'"><div><div class="aptAmount"><span>'+esc(deal.label)+'</span>'+
-    '<b>'+esc(price)+'</b></div><div class="aptUnit">'+esc(deal.unit)+'</div></div>'+
+    '<b>'+esc(price)+'</b></div><div class="aptUnit">'+esc(deal.unit+(deal.band!=null&&deal.band>=0&&unitInfo(a,deal.band,true).label?' · '+unitInfo(a,deal.band,true).label:''))+'</div></div>'+
     (deal.band!=null?'<div class="aptTrend"></div>':'')+'</div>'+
     '<div class="aptNote">'+esc(deal.note)+'</div>';
 }

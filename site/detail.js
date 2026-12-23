@@ -68,8 +68,8 @@ function renderDetail(){
   if(state.panel==='estimate')requestOutlook();
   if(state.size!=null&&state.panel==='actual')requestBand(state.size);
   const sorted=[...groups.keys()].sort((a,b)=>a-b);
-  const sizes=sorted.map(k=>[k,k+'㎡대']);
-  const selectSize=sizes.length>3?'<label class="drop"><span>'+(state.size==null?'전용 전체':state.size+'㎡대')+'</span>'+icon('down')+'<select id="size" aria-label="전용면적대"><option value="">전체 면적</option>'+sizes.map(([k,l])=>'<option value="'+k+'" '+(k===state.size?'selected':'')+'>'+l+' ('+groups.get(k).length+'건)</option>').join('')+'</select></label>':'<div class="sizes">'+[['','전체'],...sizes].map(([k,l])=>'<button class="'+(k===(state.size??'')?'on':'')+'" data-size="'+k+'">'+l+'</button>').join('')+'</div>';
+  const sizes=sorted.map(k=>[k,sizeName(a,k)]);
+  const selectSize=sizes.length>3?'<label class="drop"><span>'+(state.size==null?'전용 전체':sizeName(a,state.size))+'</span>'+icon('down')+'<select id="size" aria-label="전용면적대"><option value="">전체 면적</option>'+sizes.map(([k,l])=>'<option value="'+k+'" '+(k===state.size?'selected':'')+'>'+l+' ('+groups.get(k).length+'건)</option>').join('')+'</select></label>':'<div class="sizes">'+[['','전체'],...sizes].map(([k,l])=>'<button class="'+(k===(state.size??'')?'on':'')+'" data-size="'+k+'">'+(k===''?l:l.split(' · ').map(v=>'<span>'+v+'</span>').join(''))+'</button>').join('')+'</div>';
   const chosenRows=state.size==null?rs:groups.get(state.size);
   const months=[...meta.months,...(feedOK(a)?meta.feed.months:[])].slice(-state.period);
   const subset=chosenRows.filter(r=>r[0]>=Number(months[0])*100);
@@ -79,11 +79,12 @@ function renderDetail(){
   const idx=findIndex>=0?findIndex:meta.idx.findIndex(r=>r[0]===meta.places[a[0]][0]&&r[2]===1);
   const rec=meta.idx[idx],change=rec?delta(rec,4):null;
   const url='https://map.naver.com/p/search/'+encodeURIComponent(addr(a)+' '+a[3]);
-  let html=scopeBack()+'<section class="summary"><div class="row start"><button class="square backList" aria-label="지도 목록으로" title="지도 목록으로" data-do="listBack">'+icon('back',21)+'</button><div class="title"><h1>'+esc(a[3])+'</h1><a class="addr" href="'+url+'" target="_blank" rel="noopener">'+esc(addr(a))+' '+icon('ext',13)+'</a></div><button class="square '+(fav?'filled':'')+'" data-do="star" title="관심 단지" aria-label="관심 단지" aria-pressed="'+fav+'">'+icon('star',21)+'</button><button class="square" data-do="share" aria-label="단지 링크 복사" title="단지 링크 복사">'+icon('share',20)+'</button></div>';
-  if(!feedOK(a)||daysOld(meta.feed.asof)>2)html+='<button data-do="info" class="ageNote">'+icon('info',14)+(feedOK(a)?'갱신 지연 · '+esc(meta.feed.asof.slice(0,10))+' 집계':'잠정분 미수록 · '+asOf()+'까지')+'</button>';
+  let html=(homeSearch?.back(a)||'')+scopeBack()+'<section class="summary"><div class="row start"><button class="square backList" aria-label="지도 목록으로" title="지도 목록으로" data-do="listBack">'+icon('back',21)+'</button><div class="title"><h1>'+esc(a[3])+'</h1><a class="addr" href="'+url+'" target="_blank" rel="noopener">'+esc(addr(a))+' '+icon('ext',13)+'</a></div><button class="square '+(fav?'filled':'')+'" data-do="star" title="관심 단지" aria-label="관심 단지" aria-pressed="'+fav+'">'+icon('star',21)+'</button><button class="square" data-do="share" aria-label="단지 링크 복사" title="단지 링크 복사">'+icon('share',20)+'</button></div>';
+  if(!feedOK(a)||daysOld(meta.feed.asof)>2)html+='<button data-do="info" class="ageNote">'+icon('info',14)+(feedOK(a)?'갱신 지연 · '+esc(meta.feed.asof.slice(0,10))+' 집계':'최근 월 미수록 · '+asOf()+'까지')+'</button>';
   const facts='<div class="facts">'+(a[6]?a[6]+'년 준공':'준공연도 미상')+'<i></i>'+(a[9]===1?(atlas?.detail[a[2]]?.[0]||a.card?.label||'단지 위치 추정'):a[9]===2?'읍면동 중심 · 단지 좌표 미확인':'시군구 중심 · 단지 좌표 미확인')+'</div>';
+  if(sizes.length)html+='<div class="row sizeLine"><button class="unitHelp" data-do="unitGuide">평형 '+icon('info',14)+'</button>'+selectSize+'</div>';
   if(state.panel==='actual')html+=pricePair(last)+quickInsight(a)+nearbyOffers('detail')+'<div class="simpleActions">'+button('quick',icon('pin',15)+'주변 시설')+button('travel','길찾기')+'<button data-do="deals">거래 내역 '+icon('down',14)+'</button></div>';
-  if(sizes.length)html+='<div class="row sizeLine"><span>전용면적</span>'+selectSize+'</div>';
+
   if(state.panel==='actual')html+=userPosition(a);
   else if(state.panel!=='estimate')html+='<p class="basisLine">'+(a[6]?a[6]+'년 준공 · ':'')+asOf()+' 매매 집계 기준</p>';
   html+='</section>'+panelBar();
@@ -108,8 +109,8 @@ function renderDetail(){
     html+='<details class="dealCheck"><summary>직전 거래·비슷한 층 비교</summary>'+compare+fairChange(last,prior,rs)+'</details>';
   }
   if(subset.length){
-    html+='<section class="deals"><div class="row"><h2>실거래 내역 <small>'+num(subset.length)+'건</small></h2><span class="asof">계약일 기준</span></div><table><thead><tr><th>계약일</th><th>전용 ㎡</th><th>층</th><th>'+kind()+'가</th></tr></thead><tbody>';
-    html+=subset.slice(0,state.limit).map(r=>'<tr><td>'+ymd(r[0]).slice(2)+(r[0]>+meta.months.at(-1)*100+31?'<small>잠정</small>':'')+(r[4]?'<small>'+(state.type?['','신규','갱신'][r[4]]:'직거래')+'</small>':'')+'</td><td>'+r[1]+'</td><td>'+r[3]+'</td><td>'+money(r[2])+'</td></tr>').join('');
+    html+='<section class="deals"><div class="row"><h2>실거래 내역 <small>'+num(subset.length)+'건</small></h2><span class="asof">계약일 기준</span></div><div class="dealFilter">'+(sizes.length>3?selectSize.replace('id="size"','id="tableSize"'):seg([['','전체'],...sizes],state.size??'','size'))+'</div><table><thead><tr><th>계약일</th><th>평형 / 전용</th><th>층</th><th>'+kind()+'가</th></tr></thead><tbody>';
+    html+=subset.slice(0,state.limit).map(r=>'<tr><td>'+ymd(r[0]).slice(2)+(freshTrade(r[0])?'<button class="fresh" data-do="freshNote">'+monthMark(r[0])+'</button>':'')+(r[4]?'<small>'+(state.type?['','신규','갱신'][r[4]]:'직거래')+'</small>':'')+'</td><td><b>'+unitInfo(a,r[1]).label+'</b><small class="dealNet">'+r[1]+'㎡</small></td><td>'+r[3]+'</td><td>'+money(r[2])+'</td></tr>').join('');
     html+='</tbody></table>'+(subset.length>state.limit?'<button class="more" data-do="more">거래 더 보기 '+icon('down',16)+'</button>':'')+'</section>';
   }
   if(!subset.length)html+='<section class="deals"><h2>실거래 내역</h2><p>이 기간에 '+kind()+' 거래가 없습니다.</p></section>';

@@ -84,11 +84,23 @@ function aptButton(a,sub,pre='',suffix=''){
   return '<button class="item" data-apt="'+a.id+'">'+pre+'<span class="itemtext"><b>'+esc(a[3])+'</b><small>'+esc(sub||addr(a))+'</small></span>'+(suffix|| (row?'<span class="tr"><b>'+money(row[2])+'</b><small>'+area(row[1])+'㎡대 · '+ymd(row[0]).slice(2)+'</small></span>':'<small>'+kind()+' 없음</small>'))+'</button>'
 }
 async function openCatalog(){
-  const catalog=await window.catalogRequest;
+  const raw=await window.catalogRequest;
   window.catalogRequest=null;
-  if(catalog){
+  if(raw){
     try{
-      const cols=catalog.columns;
+      const offset=4+new DataView(raw).getUint32(0,true);
+      const catalog=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,offset-4)));
+      const cols=catalog.columns,bytes=decoder(new Uint8Array(raw),offset);
+      for(const k of [6,7,8,10,11,12,13,14,15,16,17]){
+        const col=cols[k]=new Array(cols[0].length);
+        for(let i=0;i<col.length;i++){
+          if(k===7||k===8){col[i]=bytes.s();continue}
+          const n=bytes.u();
+          col[i]=!n?null:k===10||k===14?catalog.tradeDays[n-1]:k===11||k===15?(n-1)/10000:n-1
+        }
+      }
+      if(bytes.more())throw Error('Trailing bytes');
+      delete catalog.tradeDays;
       if(cols?.length!==18||!cols[0]?.length||cols.some(c=>c.length!==cols[0].length))throw Error('catalog');
       const [code,num,key,name,town,lot,year,dy,dx,quality,day,size,price,count,lease,area,rent,total]=cols;
       let y=0,x=0;
@@ -110,11 +122,15 @@ async function openCatalog(){
 async function initCatalog(encoded,preloaded){
   try{
     meta=preloaded||await unpack(encoded);all=meta.names;byKey=new Map();byDistrict=new Map();
-    all.forEach((a,id)=>{
-      a.id=id;byKey.set(a[2],a);
-      if(!byDistrict.has(a[0]))byDistrict.set(a[0],[]);
-      byDistrict.get(a[0]).push(a);
-    });
+    let district,code;
+    for(let id=0;id<all.length;id++){
+      const a=all[id];a.id=id;byKey.set(a[2],a);
+      if(code!==a[0]){
+        code=a[0];district=byDistrict.get(code);
+        if(!district)byDistrict.set(code,district=[])
+      }
+      district.push(a)
+    }
     integrateFeed();
     favorites=favorites.filter(x=>byKey.has(x));$('#count').textContent=favorites.length||'';
     $('#loading').hidden=true;$('#estate').hidden=false;
@@ -135,14 +151,16 @@ async function initCatalog(encoded,preloaded){
       if(viewTabs.some(([id])=>id===q.get('value')))lab.sort=q.get('value');
       setTab('value')
     }
+    if(q.has('match'))setTab('match');
     if(q.has('market'))setTab('market');
     if(q.has('rank')||q.has('future'))setTab(q.has('future')?'future':'rank');
-    statsReady();initExplorer(q);setTimeout(warmNames,120);
+    statsReady();initExplorer(q);if(state.tab==='map')setTimeout(warmNames,250);
     if(browse.active)browseHash();
     if(savedList().some(p=>p.alert))needData(['stats']);
   }catch(e){console.error(e);$('#loading').hidden=false;$('#loading').textContent='자료를 열 수 없습니다. 최신 Chrome, Edge, Safari로 다시 열어 주세요.'}
 }
 function setHash(){
+  if(state.tab==='match'){try{history.replaceState(null,'','#match=1')}catch{}return}
   if(browse.active)return browseHash();
   const q=new URLSearchParams({apt:chosen[2],type:state.type?'rent':'sale'});
   if(state.size!=null)q.set('area',state.size);
@@ -153,12 +171,14 @@ function setHash(){
   try{history.replaceState(null,'','#'+q)}catch{}
 }
 function setTab(tab){
+  if(state.tab==='match'&&tab!=='match')homeSearch?.leave();
   state.tab=tab;hideResults();closePop();
   if(tab==='value')needData(labFiles);
   if(tab==='rank'||tab==='future')needData(tab==='rank'&&meta.feed&&league.live?['rolling']:['stats']);
   $('#service')?.blur();$('#svc').textContent=tab==='dates'?'생활 도구':'부동산';
   $('#dates').hidden=tab!=='dates';$('#estate').hidden=tab==='dates';$('#nav').hidden=tab==='dates';
-  $('#workspace').hidden=tab!=='map';$('#dashboard').hidden=!['rank','market','future','value'].includes(tab);
+  $('#workspace').hidden=tab!=='map';$('#dashboard').hidden=!['rank','market','future','value','match'].includes(tab);
+  if(tab==='match')openHomes();
   $$('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.do===tab));
   if(tab==='map'){map.invalidateSize();drawFilters();drawMarkers();if(records)renderDetail()}
   if(tab==='market')renderMarket();
@@ -298,7 +318,7 @@ function drawMarkers(){
   const basis=state.size==null?(predict?'대표 면적':'전체 면적'):bandName(state.size);
   const busy=predict?!outlookData():state.size!=null&&!bandReady(state.size);
   const note=busy?(failedFiles.has(predict?'outlook':'stats')?'자료 오류 · 다시 시도해 주세요':'지도 가격을 불러오는 중…'):zoom<=11?basis+' 지역별 12개월 거래량':predict?basis+' · 6개월 중앙값 대비 전망':(vol?'':'최근 1건 · ')+basis+' 12개월 거래량';
-  $('#mapnote').innerHTML=esc(note)+'<span> · '+(predict||!meta.feed?asOf()+'까지':ym(meta.feed.months.at(-1))+' 잠정'+(meta.feed.skipped.length?' · 일부 지역 제외':''))+'</span>';
+  $('#mapnote').innerHTML=esc(note)+'<span> · '+(predict||!meta.feed?asOf()+'까지':ym(meta.feed.months.at(-1))+' 집계 중'+(meta.feed.skipped.length?' · 일부 지역 제외':''))+'</span>';
 }
 function hideResults(){$('#results').hidden=true;searchIndex=-1}
 function indexName(a){
@@ -307,7 +327,8 @@ function indexName(a){
   return a.text=[n,w,w.replace(/[시구동읍면군]/g,''),clean(a[4]+a[3]),clean(a[4].replace(/[동리]$/,'')+a[3]),n.replaceAll('아파트',''),clean(region(a)+a[4]+a[3])].join(' ')
 }
 function warmNames(i=0){
-  const end=Math.min(i+900,all.length);
+  if(state.tab!=='map')return;
+  const end=Math.min(i+650,all.length);
   for(;i<end;i++)indexName(all[i]);
   if(i<all.length)(window.requestIdleCallback||setTimeout)(()=>warmNames(i))
 }

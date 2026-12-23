@@ -16,7 +16,7 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   await wait('.bokStrip');
   const start=await text('.priceOut');
   await click('.marketPulse summary');
-  assert.match(await text('.marketPulse'),/잠정 거래/);
+  assert.match(await text('.marketPulse'),/집계 중인 거래/);
   await fit();await click('.marketPulse summary');
   assert.match(await text('.projectMatch'),/은마아파트/);
   assert.match(await text('.projectMatch'),/지번 미확인/);

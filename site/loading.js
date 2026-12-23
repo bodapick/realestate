@@ -88,11 +88,17 @@ async function withDialog(files,show){
     el.querySelector('button').onclick=()=>withDialog(files,show)
   }
 }
-for(const [key,files] of Object.entries({addCurrent:labFiles,layers:['context']})){
+for(const [key,files] of Object.entries({layers:['context']})){
   const show=commands[key];
   commands[key]=()=>withDialog(files,show)
 }
-commands.versus=()=>compareSet.length?withDialog(labFiles,showCompare):showCompare();
+commands.versus=()=>loadComparison();
+commands.addCurrent=()=>{
+  const row=chosen.card?.rank?.filter(r=>r[0]===state.type).sort((a,b)=>b[3][0]-a[3][0])[0];
+  const b=state.size??activeRow(chosen)?.[2]??row?.[1]??-1;
+  if(!compareSet.some(r=>r[0]===chosen.id&&r[1]===b)&&compareSet.length<4)compareToggle(chosen.id,b);
+  loadComparison()
+};
 function ensureSearch(){
   if(!staged||placesIndex.length)return Promise.resolve(true);
   return needData(['lookup'])

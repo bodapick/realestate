@@ -20,7 +20,7 @@ const root=fs.realpathSync(process.argv[2]||'dist'),origin='https://snapshot.inv
   const result=await p.evaluate(async raw=>{
    const src=await unpack(raw),cities={},expected=new Map();
    const match=(a,b,key)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error('Mismatch '+key)};
-   if(!meta.annual||meta.feed?.data||meta.feed?.expired)throw Error('Full feed on startup');
+   if(!meta.units?.[1]?.['41590-47']||!meta.annual||meta.feed?.data||meta.feed?.expired)throw Error('Full feed on startup');
    for(const [i,a] of src.names.entries()){
     const key=cityKey(a);
     cities[key]=(cities[key]||0)+(a[10]?.[3]||0);

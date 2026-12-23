@@ -76,7 +76,7 @@ function pinSummary(a){
 function housePin(a,vol,predict){
   const r=pinSummary(a),pick=predict?pickRow(a):null;
   const f=predict?scenario(pick,state.horizon):null;
-  const amount=predict?short(f.mid):vol?num(r[3])+'건':short(r[2]),caption=predict?bandName(pick[2]):vol?'12개월':bandName(area(r[1]));
+  const amount=predict?short(f.mid):vol?num(r[3])+'건':short(r[2]),caption=predict?bandName(pick[2]):vol?'12개월':unitInfo(a,r[1]).label||bandName(area(r[1]));
   const tag=predict?pct(f.change):vol?short(r[2]):'거래 '+num(r[3]);
   const hint=predict?{type:0,label:periodsF[state.horizon]+' 전망',price:f.mid,unit:caption+' · '+pct(f.change),note:'매매 예상 중앙값 · '+horizonDate(state.horizon)+' 기준'}:tradeTip(r);
   return {band:predict?pick[2]:state.size,cls:predict?(f.change>0?'pos':f.change<0?'neg':'stable'):'',hint,
@@ -95,7 +95,7 @@ function quickInsight(a){
   const p=byBand?prediction(r):card?.pred?.[sale?.[1]];
   const band=byBand?r?.[2]:sale?.[1],v=byBand?r?.[7]:sale?.[3];
   const title=periodsF[h]+' 매매 전망';
-  const body=p&&v?'<span>'+title+'<small>'+bandName(band)+' · 기준 '+short(v[1])+'</small></span><strong>'+pretty(v[1]*(1+p[h+2]/10000))+'</strong>'+rate(p[h+2]/100):
+  const body=p&&v?'<span>'+title+'<small>'+sizeName(a,band)+' · 기준 '+short(v[1])+'</small></span><strong>'+pretty(v[1]*(1+p[h+2]/10000))+'</strong>'+rate(p[h+2]/100):
     '<span>매매 전망 · 거래 표본 부족<small>기준 확인과 가정별 가격 계산</small></span>';
   const forecast='<button class="previewF" data-do="estimate">'+icon('chart',19)+body+icon('next',15)+'</button>';
   if(!state.type)return forecast;

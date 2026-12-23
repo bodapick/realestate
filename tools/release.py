@@ -119,8 +119,29 @@ def write_catalog(folder, catalog):
                 row.extend([day,size,price,count])
             else:row.extend([None]*4)
         for col,v in zip(columns,row,strict=True):col.append(v)
-    compact.update(columns=columns,annual=cities)
-    data=json.dumps(compact,ensure_ascii=False,separators=(',',':')).encode()
+    # Encode location deltas and contract numbers without decimal strings.
+    # Each stream is length-checked and compared with the source in tests/catalog.cjs.
+    binary=bytearray()
+    days=sorted({day for k in (10,14) for day in columns[k] if day},reverse=True)
+    day_index={d:i+1 for i,d in enumerate(days)}
+    for k in (6,7,8,10,11,12,13,14,15,16,17):
+        for v in columns[k]:
+            if v is None:n=0
+            elif k in (10,14):n=day_index[v]
+            elif k in (7,8):n=2*v if v>=0 else -2*v-1
+            elif k in (11,15):
+                n=round(v*10000)+1
+                if (n-1)/10000!=v:raise ValueError('Area precision')
+            else:n=v+1
+            if not isinstance(n,int) or n<0:raise ValueError('Invalid integer')
+            while n>=128:
+                binary.append((n&127)|128)
+                n>>=7
+            binary.append(n)
+        columns[k]=None
+    compact.update(columns=columns,annual=cities,tradeDays=days)
+    raw=json.dumps(compact,ensure_ascii=False,separators=(',',':')).encode()
+    data=len(raw).to_bytes(4,'little')+raw+binary
     (folder/'catalog.bin').write_bytes(gzip.compress(data,compresslevel=9,mtime=0))
     return bands
 
@@ -131,6 +152,16 @@ def local_summaries(src, out, versions):
     catalog, atlas, context, stats = (decode(folder / (k+'.js')) for k in ('catalog', 'atlas', 'context', 'stats'))
     context['scoreAudit'] = forces['scores']
     (folder / 'context.js').write_bytes(f"initContext('{packed(context)}');\n".encode())
+    # Compact, optional sale and deposit indices share one amenity/rail table.
+    from match_index import compile_matches
+    packs=compile_matches(catalog,stats,atlas,context,decode(folder/'peers.js'),decode(folder/'rolling.js'))
+    for key,values in packs.items():
+        (folder/(key+'.js')).write_bytes(f"receiveFit('{key}','{packed(values)}');\n".encode())
+    del packs
+    units=(src/'unit-data.js').read_text('utf8').strip().split('=',1)[1].rstrip(';')
+    catalog['units']=json.loads(units)
+    # file:// and blocked binary fetches use the script fallback.
+    (folder/'catalog.js').write_bytes(f"initCatalog('{packed(catalog)}');\n".encode())
     latest=write_catalog(folder,catalog)
     borders=(src/'assets/korea.js').read_text('utf8').strip()
     shapes=json.loads(borders.removeprefix('const borders=').removesuffix(';'))
@@ -252,6 +283,9 @@ def build(src, out):
     page = index.read_text('utf-8')
     shards.update(versions)
     shards['dates'] = dates
+    page=page.replace('<script src="unit-data.js"></script>','')
+    page=page.replace('<script src="home-finder.js"></script>','')
+    shutil.copyfile(src/'home-finder.js',out/'data/homeFinder.js')
     page=page.replace('<script src="assets/korea.js"></script>','')
     for key in ('lookup', 'series', 'forces', 'stats', 'rolling', 'atlas', 'peers', 'context', 'linked', 'noticePoints'):
         shards[key] = version('data/'+key+'.js')
@@ -263,7 +297,7 @@ def build(src, out):
     shards['catalog'] = version('data/catalog.js')
     page = re.sub(r'((?:src|href)=")([\w./-]+\.(?:css|js|svg))"',
                   lambda m: m[1]+m[2]+'?v='+version(m[2])+'"', page)
-    for key in ('footIndex','network','busLines'):
+    for key in ('footIndex','network','busLines','homeFinder','fitPlaces','fitSale','fitRent'):
         shards[key] = version('data/'+key+'.js')
     shards['history'] = version('data/history.js')
     shards['busCells'] = bus_cells(out)
@@ -274,7 +308,7 @@ def build(src, out):
     header += """<script>
     if(location.protocol.startsWith('http')){
       window.catalogRequest=fetch('data/catalog.bin?v='+window.bodaVersions.catalogBinary,{priority:'high'})
-        .then(r=>r.ok?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json():null).catch(()=>null);
+        .then(r=>r.ok?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():null).catch(()=>null);
     }
     {const v=window.bodaVersions,apt=new URLSearchParams(location.hash.slice(1)).get('apt')||'',code=apt.slice(0,5);
      if(/^[0-9]{5}$/.test(code)&&v[code]){

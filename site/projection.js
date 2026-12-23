@@ -146,7 +146,7 @@ function noProjection(a,rows){
   const subset=trades.filter(t=>area(t[1])===b),sample=subset.filter(t=>t[0]>=from);
   const recent=sample.filter(t=>t[0]>=mid).length;
   const detail=b==null?'완료 월까지 매매 기록이 없습니다.':bandName(b)+' 매매 '+sample.length+'건 · 앞 3개월 '+(sample.length-recent)+'건, 뒤 3개월 '+recent+'건';
-  return '<section class="insufficient"><h2>매매 전망을 보류했어요</h2><p>'+detail+'</p><p>같은 단지·전용면적대에서 6개월 동안 3건 이상, 앞뒤 3개월에 각각 거래가 필요합니다. 잠정 거래는 제외합니다.</p>'+
+  return '<section class="insufficient"><h2>매매 전망을 보류했어요</h2><p>'+detail+'</p><p>같은 단지·전용면적대에서 6개월 동안 3건 이상, 앞뒤 3개월에 각각 거래가 필요합니다. 집계 중인 거래는 제외합니다.</p>'+
     (rows.length?'<h3>전망이 있는 면적</h3><div class="altBands">'+rows.map(v=>'<button data-size="'+v[2]+'">'+bandName(v[2])+' · '+v[7][0]+'건</button>').join('')+'</div>':'')+
     jumpBtn('같은 지역의 전망 가능 단지 보기','localFuture')+jumpBtn('거래와 무관한 입지 근거 보기','grade')+'</section>'+
     marketPanel(a,b,sample.length?median(sample.map(t=>t[2])):null,null)+customPrices(sample.length?median(sample.map(t=>t[2])):null,sample.length?bandName(b)+' 6개월 매매 중앙값으로 시작합니다. 거래가 드문 면적이므로 참고만 하세요.':'매매가 또는 확인한 호가를 직접 입력하세요.')
@@ -168,7 +168,7 @@ function marketPulse(a,h){
     '<span>4주 지수<b>'+(fast>0?'상승':fast<0?'하락':'보합')+'</b></span></span></summary>'+
     '<p><strong>'+text+'</strong>'+ym(meta.months.at(-6))+'~'+ym(meta.months.at(-4))+' '+num(left)+'건 → '+ym(meta.months.at(-3))+'~'+asOf()+' '+num(right)+'건</p>'+
     '<p>두 기간에 각각 2건 이상 거래된 단지·면적 '+num(total)+'개 중 상승 '+num(up)+'개, 하락 '+num(down)+'개, 보합 '+num(total-up-down)+'개입니다. 10개 미만이면 우세 방향을 표시하지 않습니다.</p>'+
-    '<p>4주 지수는 '+esc(db.features[a[0]][2])+' 매매지수의 변화입니다. '+note+' 잠정 거래는 제외합니다.</p></details>'
+    '<p>4주 지수는 '+esc(db.features[a[0]][2])+' 매매지수의 변화입니다. '+note+' 집계 중인 거래는 제외합니다.</p></details>'
 }
 function forecastPanel(a){
   const db=outlookData();
@@ -189,7 +189,7 @@ function forecastPanel(a){
   if(h===2)risk.push('2년 전망은 과거 검증 시점이 3회뿐입니다.');
   if(uncertain)risk.push('과거 오차를 반영하면 상승과 하락이 모두 가능합니다.');
   const tabs=seg(periodsF.map((v,i)=>[i,v]),h,'map-h');
-  let html='<section class="projection"><div class="row"><h2>'+bandName(band)+' 매매 전망</h2><button class="explain" data-do="method">'+icon('info',15)+' 계산 기준</button></div>'+
+  let html='<section class="projection"><div class="row"><h2>'+sizeName(a,band)+' 매매 전망</h2><button class="explain" data-do="method">'+icon('info',15)+' 계산 기준</button></div>'+
     '<div class="horizonPick">'+tabs+'</div><div class="priceOut" aria-live="polite"><span>'+horizonDate(h)+'까지 6개월 예상 중앙값</span>'+
     '<div class="outTotal"><strong>약 '+money(f.mid)+'</strong>'+rate(f.change)+'</div>'+
     '<div class="baseOut"><span>기준 '+money(base)+'</span><b>'+deltaMoney(f.mid-base)+'</b></div>'+
