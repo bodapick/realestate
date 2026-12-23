@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -327,7 +328,13 @@ def bundle(out, page, ext, pattern, tag):
         text=(out/file).read_text('utf-8')
         if file=='assets/leaflet.css':text=text.replace('url(images/','url(assets/images/')
         parts.append(text)
-    (out / ('boda.bundle.'+ext)).write_bytes(sep.join(parts).encode())
+    data=sep.join(parts).encode()
+    # Keep classic-script globals shared with the on-demand modules.
+    binary=os.environ.get('BODA_ESBUILD')
+    if binary:
+        data=subprocess.check_output([binary,'--loader='+ext,'--minify','--charset=utf8',
+                                      '--legal-comments=inline','--target=es2022'],input=data)
+    (out / ('boda.bundle.'+ext)).write_bytes(data)
     page = re.sub(pattern, '', page, count=len(files)-1)
     return re.sub(pattern, tag, page)
 

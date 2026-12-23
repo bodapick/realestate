@@ -81,7 +81,13 @@ jobs:
           path: .public-inputs
           key: boda-stats-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Version site assets
-        run: python tools/release.py
+        run: |
+          if npm install --prefix "$RUNNER_TEMP/minify" --ignore-scripts --no-audit --no-fund --no-save --fetch-retries=1 @esbuild/linux-x64@0.25.12; then
+            export BODA_ESBUILD="$RUNNER_TEMP/minify/node_modules/@esbuild/linux-x64/bin/esbuild"
+          else
+            echo "::warning::Using original bundles because esbuild is unavailable"
+          fi
+          python tools/release.py
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

@@ -356,7 +356,13 @@ for i,a in enumerate(d['names']):
                                 change+=min(.007,max(-.007,.01*math.log((50+right)/(50+left))))
                                 if shift<=.25 and abs(growth)<.06:
                                     change+=min(.01,max(-.01,.01*math.log(base/(450*b))))*(1-abs(growth)/.06)
-                                growth+=change
+                                growth=min(.25,max(-.25,growth+change))
+                                high=min(1,max(0,(growth-.015)*20))
+                                direction=(signals[3]-signals[4])/(20+signals[5])
+                                growth+=.012*max(-.45,min(.45,direction))*(1-.7*high)
+                                growth+=min(.005,max(-.005,.10*(fast-pace)))
+                                growth+=.30*min(1,max(0,2*shift-.5))*min(.03,max(-.03,fast-sale))
+                                growth-=high*min(.01,max(-.01,.01*math.log(base/(450*b))))
                             elif b and shift is not None:
                                 price_m=base/b
                                 gap=max(-.04,min(.04,sale-lease_index))
@@ -368,7 +374,18 @@ for i,a in enumerate(d['names']):
                                 change=.03*max(-1,min(1,math.log(price_m/1000)))-.02*shift
                                 extra+=heat*max(-.03,min(.03,change))
                                 extra-=shift*.01*min(1,max(0,(price_m-650)/350))
-                                growth+=extra
+                                growth=max(-.25,min(.25,growth+extra))
+                                sparse=max(0,min(1,(45-signals[5])*.05))
+                                if gap>0:growth-=gap*.10*max(0,min(1,-100*sale))
+                                anchor=growth-min(.006,max(-.006,.1*drift))*max(0,1-abs(growth)/.03)
+                                if gap<0:growth-=gap*.25*sparse
+                                damp=max(.5*sparse,min(.6,50*(.005-region)))
+                                size=abs(growth)
+                                growth-=min(.006,max(-.006,.1*drift))*max(0,1-size/.03)
+                                growth*=1-damp*max(0,1-25*size)
+                                weight=max(0,min(1,lease_index*50))*max(0,min(1,1-signals[0]*100))
+                                growth=(1-weight)*growth+weight*anchor
+                                growth+=.023*min(1,max(0,(price_m-950)/550))*min(1,max(.4,.7+15*region))
                         raw=10000*math.expm1(min(.25,max(-.25,growth)))
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1

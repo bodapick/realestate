@@ -192,6 +192,28 @@ def check_demand(previous,price,band,region,sale,rent,shift):
     correction-=.01*shift*clamp((unit-650)/350)
     return max(-.25,min(.25,previous+correction))
 
+def steady_turn(previous,price,band,region,sale,rent,shift,signals,drift):
+    """Dampen fragile calls when few local pairs support a direction."""
+    if not band or rent is None or shift is None or shift>0:return previous
+    gate=lambda x:min(1,max(0,x))
+    sparse=gate((45-signals[5])/20)
+    gap=max(-.04,min(.04,sale-rent))
+    # Falling rents alone cannot establish sale strength. Conversely avoid
+    # penalizing a rebound on a few local pairs solely because leases led.
+    seed=previous-.10*max(0,gap)*gate(-sale/.01)
+    balanced=seed-.25*min(0,gap)*sparse
+    change=balanced-.1*gate(1-abs(balanced)/.03)*max(-.06,min(.06,drift))
+    caution=max(.6*gate((.005-region)/.012),.5*sparse)
+    change*=1-caution*gate(1-abs(balanced)/.04)
+    # Preserve the lease warning if deposits are climbing but the recent
+    # sale index still has not turned. Blend rather than switching abruptly.
+    warning=gate(rent/.02)*gate(1-signals[0]/.01)
+    anchor=seed-.1*gate(1-abs(seed)/.03)*max(-.06,min(.06,drift))
+    change+=warning*(anchor-change)
+    # Capped unit-price interaction, attenuated in slower markets.
+    change+=.023*gate((price/band-950)/550)*(.4+.6*gate((region+.02)/.04))
+    return max(-.25,min(.25,change))
+
 def tightening_demand(previous,price,band,sale,rent,shift,signals):
     """Use only signals present in both historical tightening cycles."""
     if not shift or shift<=0 or rent is None or not band:return previous
@@ -205,6 +227,19 @@ def tightening_demand(previous,price,band,sale,rent,shift,signals):
         tier=min(1,max(-1,math.log(price/band/450)))
         correction+=.01*tier*max(0,1-abs(previous)/.06)
     return min(.25,max(-.25,previous+correction))
+
+def tightening_turn(previous,price,band,sale,pace,shift,signals):
+    """Recent momentum and the share of rising complexes during rate hikes."""
+    if not band or not shift or shift<=0:return previous
+    fast,_,_,up,down,total=signals
+    breadth=min(.45,max(-.45,(up-down)/(total+20)))
+    strength=min(1,max(0,(previous-.015)/.05))
+    # Smaller weight on breadth if an upswing is already priced in.
+    turn=.012*breadth*(1-.7*strength)
+    turn+=.10*min(.05,max(-.05,fast-pace))
+    turn+=.30*min(1,(shift-.25)/.5 if shift>.25 else 0)*min(.03,max(-.03,fast-sale))
+    turn-=.01*strength*min(1,max(-1,math.log(price/band/450)))
+    return min(.25,max(-.25,previous+turn))
 
 def model(records,region,shift,pace,sale,signals,rent=None):
     scale=min(1,max(.15,abs(region)/.02))
@@ -221,12 +256,13 @@ def model(records,region,shift,pace,sale,signals,rent=None):
         # archives lack transaction types, so both versions use floors.
         if floors[1] is not None and not (shift and shift>0):
             control[1]=min(.25,max(-.25,updated[1]+floors[1]+tier_effect(price,b,region)))
-            updated[1]=check_demand(control[1],price,b,region,sale,rent,shift)
+            control[1]=check_demand(control[1],price,b,region,sale,rent,shift)
+            updated[1]=steady_turn(control[1],price,b,region,sale,rent,shift,signals,drift)
         else:
             updated[1]=min(.25,updated[1]+floors[0])
             if shift and shift>0 and rent is not None:
-                control[1]=updated[1]
-                updated[1]=tightening_demand(control[1],price,b,sale,rent,shift,signals)
+                control[1]=tightening_demand(updated[1],price,b,sale,rent,shift,signals)
+                updated[1]=tightening_turn(control[1],price,b,sale,pace,shift,signals)
         yield i,b,price,x,n,updated,control
 def evaluate(vals):
     model_errors=sorted(abs(e) for e,base in vals)
@@ -257,7 +293,7 @@ def surge_review(values):
     threshold=math.log(1.07)
     jumps=[v for v in values if v[0]>=threshold]
     # Use unrounded log changes in both arms, including the zero threshold.
-    return dict(errors=comparison(jumps)[:4],
+    return dict(errors=comparison(jumps)[:4],actual=sum(v[0]>0 for v in values),
                 rises=[sum(v[j]>0 for v in values) for j in (1,2)],
                 wrong=[sum(v[j]>0 and v[0]<=0 for v in values) for j in (1,2)],
                 flat=[sum(v[j]>=threshold and v[0]<=0 for v in values) for j in (1,2)],

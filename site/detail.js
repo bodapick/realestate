@@ -85,7 +85,7 @@ function renderDetail(){
   if(sizes.length)html+='<div class="row sizeLine"><button class="unitHelp" data-do="unitGuide">평형 '+icon('info',14)+'</button>'+selectSize+'</div>';
   if(state.panel==='actual'&&last){
     const unit=unitInfo(a,last[1]);
-    if(unit.known&&unit.matches.length===1)html+='<button class="unitHelp" data-do="unitGuide">최근 거래 · 전용 '+last[1]+'㎡ → 공급 '+unit.matches[0][1]+'㎡ · '+(unit.ledger?'대장 산출':'면적표')+icon('info',13)+'</button>'
+    if(unit.known&&unit.matches.length===1)html+='<button class="unitHelp supplyInfo" data-do="unitGuide"><span>전용 '+last[1]+'㎡</span><span>공급 '+supplyLabel(unit.matches[0])+'</span><span>'+supplySource(unit)+icon('info',13)+'</span></button>'
   }
   if(state.panel==='actual')html+=pricePair(last)+quickInsight(a)+nearbyOffers('detail')+'<div class="simpleActions">'+button('quick',icon('pin',15)+'주변 시설')+button('travel','길찾기')+'<button data-do="deals">거래 내역 '+icon('down',14)+'</button></div>';
 

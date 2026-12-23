@@ -133,9 +133,11 @@ function drawBrowse(bounds,size,zoom){
   const changed=browse.key!==key;
   if(changed&&browse.key)browse.limit=40;
   browse.key=key;browse.rows=list;browse.nearest=nearest;
-  renderBrowse(changed);
+  if(!firstView)renderBrowse(changed);
   browse.pins.clear();
   if(!layerMode)paintPrices(list,size,zoom);
+  // Read map bounds before replacing the list to avoid two forced layouts.
+  if(firstView)renderBrowse(changed);
   const last=meta.feed?.months.at(-1);
   $('#mapnote').textContent=kind()+' 최근가 · 1년 거래량 · '+(last?ym(last)+' 집계 중':asOf()+'까지');
   browseHash()
@@ -155,18 +157,19 @@ function renderBrowse(reset=false){
     '<div class="sortMap">'+Object.entries(sorts).map(([k,l])=>'<button data-sort-map="'+k+'" aria-pressed="'+(browse.order===k)+'">'+l+'</button>').join('')+'</div></div>';
   const line='<div class="viewLegend">'+mapBasis()+'<span>'+kind()+' · '+note+' · 1년 거래량</span></div>'+
     (browse.movement?'<p class="shiftHint">'+(shiftBusy[state.type]?'등락률 계산 중…':'최근 거래 면적대의 6개월 중앙값을 직전 6개월과 비교 · 각 3건 이상')+'</p>':'');
-  const rows=list.slice(0,browse.limit).map(({a,r},i)=>{
+  const limit=firstView?8:browse.limit;
+  const rows=list.slice(0,limit).map(({a,r},i)=>{
     const tag=contractTag(r[0]),diff=pinChange(a,r),unit=unitInfo(a,r[1]).label;
     return '<button class="homeRow" data-view-apt="'+a.id+'"><span class="posNo">'+(i+1)+'</span>'+
       '<span class="rowInfo"><b>'+esc(a[3])+'</b><small>'+esc(a[4])+' · '+(unit?unit+' / ':'')+r[1]+'㎡</small></span>'+
       '<span class="rowPrice"><strong>'+(diff?'<i class="shiftText '+(diff[0]==='+'?'up':'dn')+'">'+diff+'</i> ':'')+money(r[2])+'</strong><small>'+(tag?'<em>'+tag+'</em> ':'')+ymd(r[0]).slice(2)+' · '+num(r[3])+'건</small></span></button>'
   }).join('');
   const empty='<div class="viewEmpty">'+icon('map',28)+'<b>이 화면에 '+kind()+' 거래가 없어요</b><p>'+(filters?'조건을 풀거나 지도를 이동해 보세요.':'지도를 이동하거나 축소해 보세요.')+'</p><button data-do="'+(filters?'reset':'minus')+'">'+(filters?'조건 초기화':'지도 축소')+'</button></div>';
-  const more=list.length>browse.limit?'<button class="more" data-do="moreHomes">단지 더 보기 '+icon('down',16)+'</button>':'';
+  const more=firstView&&list.length>limit?'<p role="status" class="blank">나머지 단지 준비 중…</p>':list.length>limit?'<button class="more" data-do="moreHomes">단지 더 보기 '+icon('down',16)+'</button>':'';
   const info='<footer>국토교통부 실거래 · 단지 위치 추정 포함<br>표시 가격은 신고된 계약 금액입니다. <button data-do="info">자료 기준</button></footer>';
-  const previous=box.scrollTop;
+  const previous=reset?0:box.scrollTop;
   box.innerHTML=header+nearbyOffers('browse')+(waiting?(failedFiles.has('stats')?'<button class="more" data-do="reloadBand">면적 자료 다시 받기</button>':'<p role="status" class="blank">면적별 거래를 불러오는 중…</p>'):list.length?line+rows+more+info:empty);
-  box.scrollTop=reset?0:previous
+  if(!firstView)box.scrollTop=previous
 }
 function paintPrices(list,size,zoom){
   // Prioritize the rows at the top. Keep controls and attribution clear.

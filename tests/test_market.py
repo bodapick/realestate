@@ -48,6 +48,16 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(result['flat'],[1,0])
         self.assertEqual(result['hits'],[0,1])
 
+    def test_sparse_turn(self):
+        from insights import steady_turn, tightening_turn
+        def test(x,k,s,r):
+            return steady_turn(x,45000,100,.01,s,r,0,[0,50,60,1,2,k],0)
+        self.assertAlmostEqual(test(.001,60,-.01,-.02),0)
+        self.assertAlmostEqual(test(-.0025,20,-.003,.007),-.0025*.35)
+        self.assertAlmostEqual(test(-.0025,80,-.003,.007),-.0025)
+        self.assertEqual(test(.02,10,0,None),.02)
+        up=tightening_turn(0,45000,100,0,0,.5,[.01,50,60,10,0,10])
+        self.assertTrue(0<up<.01)
     def test_tightening_demand(self):
         from insights import tightening_demand as check
         steady=[.01,20,20,0,0,0]

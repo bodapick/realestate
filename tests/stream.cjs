@@ -34,13 +34,17 @@ const server=http.createServer((req,res)=>{
       const compare=()=>p.evaluate(()=>browse.rows.map(({a,r})=>[a.id,a[3],...r]));
       const early=await compare();
       assert.ok(early.length>1&&await p.evaluate(()=>!!firstView));
+      assert.equal(await p.locator('.homeRow').count(),Math.min(early.length,8));
       if(action==='apt')await p.locator('.homeRow').first().click();
       if(action==='match')await p.click('nav [data-do=match]');
       if(action==='search')await p.fill('#query','병점역아이파크캐슬');
       if(action==='filter')await p.selectOption('[data-filter=budget]','3');
       release();
       await p.waitForFunction(()=>!firstView&&all.length>40000);
-      if(action==='list')assert.deepEqual(await compare(),early);
+      if(action==='list'){
+        assert.deepEqual(await compare(),early);
+        assert.equal(await p.locator('.homeRow').count(),Math.min(early.length,40))
+      }
       if(action==='apt'){await p.waitForSelector('.deals');assert.equal(await p.locator('#detail h1').innerText(),early[0][1])}
       if(action==='match')await p.waitForSelector('#matchForm');
       if(action==='search')await p.waitForSelector('#results [data-apt]');

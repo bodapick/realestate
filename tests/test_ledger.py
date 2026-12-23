@@ -45,7 +45,16 @@ class Areas(unittest.TestCase):
             self.assertEqual(result,{'12345-99':[[59.56,73.56,5]]})
             with gzip.open(out,'at',encoding='utf8') as f:
                 f.write('5|'+self.addr+'|푸른|12345|00200|0003|0002|59.56|20|0|복도|12\n')
+            self.assertEqual(reg.compile_units(out,db),{'12345-99':[[59.56,71.56,10,73.56]]})
+            with gzip.open(out,'at',encoding='utf8') as f:
+                f.write('5|'+self.addr+'|푸른|12345|00200|0003|0002|59.56|20|0|복도|28\n')
             self.assertEqual(reg.compile_units(out,db),{})
+    def test_range(self):
+        units={'12345-99':[[59.56,71.56,10,73.56]]}
+        self.assertFalse(reg.trusted(units,{'12345-99':[[59.56,71.56]]}))
+        self.assertEqual(reg.trusted(units,{'12345-99':[[59.56,71.56],[59.56,73.56]]}),units)
+        self.assertEqual(reg.category('40','0','지하계단실'),0)
+        self.assertEqual(reg.category('40','0','지하계단실,지상복도'),-1)
     def test_notice_retry(self):
         op=Mock()
         op.open.side_effect=TimeoutError()

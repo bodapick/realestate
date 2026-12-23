@@ -26,8 +26,7 @@ function addStreetLayer(map) {
       const tile=L.DomUtil.create('canvas','leaflet-tile');
       const dpr=Math.min(2,window.devicePixelRatio||1);
       tile.width=tile.height=512*dpr;
-      const ctx=tile.getContext('2d');
-      ctx.scale(dpr,dpr);ctx.fillStyle='#f7f5ef';ctx.fillRect(0,0,512,512);
+      tile.style.backgroundColor='#f7f5ef';
       const z=Math.min(coord.z-1,14),sub=2**(coord.z-1-z);
       const x=Math.floor(coord.x/sub),y=Math.floor(coord.y/sub);
       catalog.then(async tmpl=>{
@@ -35,6 +34,9 @@ function addStreetLayer(map) {
         const url=tmpl.replace('{x}',x).replace('{y}',y).replace('{z}',z);
         const layers=await vector(url);
         if(!tile.isConnected)return;
+        // Allocate the canvas only for a visible tile with data.
+        const ctx=tile.getContext('2d');
+        ctx.scale(dpr,dpr);
         paint(ctx,layers,coord.z,sub,coord.x%sub,coord.y%sub);
         document.querySelector('#maperror').hidden=true;
         done(null,tile);

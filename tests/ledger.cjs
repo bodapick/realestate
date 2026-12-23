@@ -27,7 +27,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
         for(const row of rows){
           if(row[0]!==chosen.id)continue;
           const local=unitInfo(chosen,row[2]),search=unitInfo([null,null,chosen[2]],row[2],false,row.ledger);
-          if(local.label!==search.label||local.matches?.[0][1]!==search.matches?.[0][1])throw Error('Detail differs from '+k);
+          if(local.label!==search.label||local.matches?.[0][3]!==search.matches?.[0][3]||local.matches?.[0][1]!==search.matches?.[0][1])throw Error('Detail differs from '+k);
           if(local.ledger)matches++
         }
       }

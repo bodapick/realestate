@@ -63,6 +63,13 @@ function districtAudit(a,h){
       Object.entries(db.audit[a[0]].yearly).map(([m,[n,real,old,now]])=>'<tr><td>'+ym(m)+'<small>'+num(n)+'건</small></td>'+[old,now,real].map(x=>'<td>'+(x>0?'+':'')+x+'%</td>').join('')+'</tr>').join('')+
       '</tbody></table><p class="hint">각 기준 월에 전망과 실제 거래를 모두 확인한 단지·면적별 1년 등락률의 중앙값입니다. 위의 오차율은 건별로 계산합니다.</p>':'')+'</details>'
 }
+function missedCalls(surge){
+  if(surge?.actual==null)return '';
+  const {errors,hits,actual,rises,wrong}=surge;
+  const missed=(total,correct)=>correct.map(v=>num(total-v)+'건').join(' → ');
+  return '<h3>놓친 상승</h3><p>상승 '+num(actual)+'건 중 '+missed(actual,rises.map((n,j)=>n-wrong[j]))+
+    '<br>급등(7% 이상) '+num(errors[0])+'건 중 '+missed(errors[0],hits)+'</p>'
+}
 function monthlyReview(report){
   const rows=Object.entries(report.monthly),[count,prev,now,flat]=report.pooled;
   const better=rows.filter(([,v])=>v[2]<v[1]).length;
@@ -71,6 +78,7 @@ function monthlyReview(report){
   return '<details class="monthlyAudit"><summary>월별 1년 전망 · '+rows.length+'개월 중 '+better+'개월 개선'+
     '<small>전국 중앙 오차율 '+prev+'% → '+now+'% · 보합 '+flat+'%</small></summary>'+
     '<p>기준 월을 한 달씩 옮겨 같은 단지와 면적의 1년 뒤 거래를 비교했습니다. '+num(count)+'건에는 겹치는 기간과 반복 단지가 있습니다. 오차율이 작을수록 좋습니다.</p>'+
+    missedCalls(report.surge)+
     '<table><thead><tr><th>기준 월</th><th>기존</th><th>현재</th><th>보합</th></tr></thead><tbody>'+
     rows.map(([m,[,a,b,c]])=>'<tr><td>'+ym(m)+'</td><td>'+a+'%</td><td class="'+(b<a?'improved':b>a?'miss':'')+'">'+b+'%</td><td>'+c+'%</td></tr>').join('')+'</tbody></table>'+
     '<h3>1년간 7% 이상 오른 사례</h3><p>실제 급등 '+num(errors[0])+'건의 중앙 오차율은 '+errors[1]+'% → '+errors[2]+'%입니다. 비교를 위해 7%를 기준으로 정했습니다.</p>'+
@@ -186,6 +194,7 @@ function rateArchive(data,h){
     [['2017~19년',archive.early],['2021~23년',archive.recent]].map(([title,x])=>kv(title+' · '+num(x[0])+'건',x[1]+'% → '+x[2]+'%')).join('')+
     kv('분기 사이 '+(archive.monthCount??Object.keys(archive.monthlyCuts).length)+'개월',archive.monthly[1]+'% → '+archive.monthly[2]+'%')+
     (archive.surge?'<p class="hint">분기와 중간 월을 합쳐 상승을 예상했지만 오르지 않은 사례 '+archive.surge.wrong.map(v=>num(v)+'건').join(' → ')+'. 7% 이상 상승 적중 '+archive.surge.hits.map(v=>num(v)+'건').join(' → ')+', 급등을 예상했지만 미달한 사례 '+archive.surge.flags.map((v,j)=>num(v-archive.surge.hits[j])+'건').join(' → ')+'.</p>':'')+
+    missedCalls(archive.surge)+
     '<table><thead><tr><th>기준 월</th><th>금리 변화</th><th>전망</th><th>보합</th></tr></thead><tbody>'+
     dates.map(d=>{const x=archive.cuts[d];return '<tr><td>'+ym(d)+'</td><td>+'+x[0]+'%p</td><td>'+x[3]+'%</td><td>'+x[4]+'%</td></tr>'}).join('')+'</tbody></table>'+
     '<p class="hint">두 인상기의 과거 결과를 보고 보정했습니다. 단지와 기간이 겹쳐 독립된 검증이 아니며 금리의 인과 효과를 뜻하지 않습니다.</p>'+

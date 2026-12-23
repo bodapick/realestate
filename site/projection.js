@@ -74,20 +74,32 @@ function priceMix(sample,base,shift,region=0){
     .25*Math.min(.04,Math.max(-.04,Math.log(median(broker.map(t=>t[2]))/base))):0;
   return {floors:0,tier,mix,total:tier+mix}
 }
-function demandCheck(previous,base,band,input){
-  const [,,shift,,sale,signals,rent]=input;
+function demandCheck(previous,base,band,input,drift=0){
+  const [,region,shift,pace,sale,signals,rent]=input;
   if(!band||rent==null||shift==null)return previous;
   const unit=base/band,bound=(x,a)=>Math.max(-a,Math.min(a,x)),scale=x=>Math.max(0,Math.min(1,x));
   if(shift>0){
     const [fast,left,right]=signals,volume=bound(Math.log((right+50)/(left+50)),.7);
     const correction=.30*bound(fast-sale,.05)+.10*bound(sale-rent,.04)+.01*volume;
     const tier=shift<=.25 ? .01*bound(Math.log(unit/450),1)*scale(1-Math.abs(previous)/.06):0;
-    return bound(previous+correction+tier,.25)
+    const initial=bound(previous+correction+tier,.25),strong=scale((initial-.015)/.05);
+    const [,,,up,down,total]=signals,breadth=bound((up-down)/(total+20),.45);
+    const turn=.012*breadth*(1-.7*strong)+.10*bound(fast-pace,.05)
+      +.30*scale((shift-.25)/.5)*bound(fast-sale,.03)-.01*strong*bound(Math.log(unit/450),1);
+    return bound(initial+turn,.25)
   }
   const gap=bound(sale-rent,.04),premium=.01*scale(Math.log(unit/450));
   const conflict=.5*premium*scale(-sale/.01)*scale((800-unit)/300);
   const trend=scale((previous-.02)/.05)*bound(.03*bound(Math.log(unit/1000),1)-.02*shift,.03);
-  return bound(previous+gap*(gap<0 ? .25 : .10)-conflict+trend-.01*shift*scale((unit-650)/350),.25)
+  const initial=bound(previous+gap*(gap<0 ? .25 : .10)-conflict+trend-.01*shift*scale((unit-650)/350),.25);
+  const sparse=scale((45-signals[5])/20);
+  const seed=initial-.10*Math.max(0,gap)*scale(-sale/.01);
+  const balanced=seed-.25*Math.min(0,gap)*sparse;
+  const caution=Math.max(.6*scale((.005-region)/.012),.5*sparse);
+  const adjusted=(balanced-.1*scale(1-Math.abs(balanced)/.03)*bound(drift,.06))*(1-caution*scale(1-Math.abs(balanced)/.04));
+  const warning=scale(rent/.02)*scale(1-signals[0]/.01);
+  const anchor=seed-.1*scale(1-Math.abs(seed)/.03)*bound(drift,.06);
+  return bound(adjusted+warning*(anchor-adjusted)+.023*scale((unit-950)/550)*(.4+.6*scale((region+.02)/.04)),.25)
 }
 function sampleMonths(trades){
   const start=+meta.months[0],monthIndex=m=>12*(Math.floor(m/100)-Math.floor(start/100))+m%100-start%100;
@@ -123,7 +135,7 @@ function replayBase(blocks,end,input,h){
   if(h===1){
     const sample=blocks.rows.slice(end-6,end).flat(),mix=priceMix(sample,base,input[2],region);
     logChange=Math.min(.25,Math.max(-.25,logChange+mix.total));
-    if(input[2]>0||mix.tier!=null)logChange=demandCheck(logChange,base,area(sample[0][1]),input)
+    if(input[2]>0||mix.tier!=null)logChange=demandCheck(logChange,base,area(sample[0][1]),input,drift)
   }
   return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
 }
@@ -205,6 +217,7 @@ function marketPulse(a,h){
     right<left&&up<down?'거래가 줄고 내린 곳이 더 많아요':right<left&&up>down?'거래는 줄었지만 오른 곳이 더 많아요':
     right>left&&up<down?'거래는 늘었지만 내린 곳이 더 많아요':'직전 3개월과 비교한 결과예요';
   const note=input[2]>0&&h!==1?'금리 인상기에는 금리와 단지 가격 변화를 반영합니다. 이 기간의 거래량은 참고용입니다.':
+    h===1&&input[2]>0?'금리 인상기에는 최근 4주 가격 흐름과 오른 단지·내린 단지의 분포도 반영합니다.':
     h===1?'최근 거래량과 가격 변화가 같은 방향으로 움직이는지 1년 전망에 반영합니다.':'거래량은 1년 전망에 반영합니다.';
   return '<details class="marketPulse"><summary><span>'+title+' · 최근 3개월 '+icon('down',14)+'</span>'+
     '<span class="pulseGrid"><span>매매량<b>'+volume+'</b></span><span>매매가<b>'+price+'</b></span>'+

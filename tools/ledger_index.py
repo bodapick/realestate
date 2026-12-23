@@ -13,13 +13,13 @@ from unit_index import unit_key
 BASE=Path(__file__).parent/'baseline'/'ledger.json.gz'
 # Positive list only. A mixed use or an unclassified main-building common
 # component invalidates the unit, unless it clearly belongs outside supply.
-MAIN=re.compile(r'(?:주거공용(?:면적|부분)?|공용면적|공용부분|공유부분|공동|주거|공용|공유|부분|면적|아파트|주동|주택|각층|지상|내부|외부|세대|층별|실내|공동주택|공통|기타|등|및|전용|벽체|내벽|외벽|벽|공벽|계단실|계단|전실|계단참|엘리베이터|엘레베이터|승강기|승강로|승강장|엘리베이타|엘레베이타|엘리베이트|ev|elevator|elev|홀|hall|호올|복도|통로|현관|출입구|로비|방풍실|실|코아|코어|비상용|피난|비상|승용|장애인용|공동현관|공용현관|일층|1층|1f|ps|pd|ad|eps|tps|설비공간|파이프샤프트|공용부|공용벽)+')
-ACCESS=re.compile('계단|복도|승강|엘[리레]베이|ev|elev|홀|hall|현관|주거공용|로비|코어|코아')
-EXCLUDE=re.compile('mdf|가스정압|수위실|주차|주민|지하|경비|관리|발전|기계|전기|펌프|체육|운동|근린|상가|저수|창고|기전|놀이터|안내|어린이|보육|경로|노인|독서|주민|쓰레기|분리|재활용|커뮤니티|복리|시설|휘트니스|공중|대피소|대피호|방재|문고|도서|자전거|골프|공동구|복지|오물|센타|센터|종교|독립|정화조|보안|화장실|옥탑|우편물|공용부대|기타공용')
+MAIN=re.compile(r'(?:주거공용(?:면적|부분)?|공용면적|공용부분|공유부분|공동|주거|공용|공유|부분|면적|아파트|주동|주택|각층|지상|내부|외부|세대|층별|실내|공동주택|공통|기타|등|및|전용|벽체|내벽|외벽|벽|공벽|계단실|계단|전실|계단참|엘리베이터|엘레베이터|승강기|승강로|승강장|엘리베이타|엘레베이타|엘리베이트|에레베타|엘리베타|에레베이터|코아부공용|ev|elevator|elev|홀|hall|호올|복도|통로|현관|출입구|로비|방풍실|실|코아|코어|비상용|피난|비상|승용|장애인용|공동현관|공용현관|일층|1층|1f|ps|pd|ad|eps|tps|설비공간|파이프샤프트|공용부|공용벽)+')
+ACCESS=re.compile('계단|복도|승강|[엘에][리레]베|ev|elev|홀|hall|현관|주거공용|로비|코어|코아')
+EXCLUDE=re.compile('mdf|통신실|엠디에프실|가스정압|수위실|주차|주민|지하|경비|관리|발전|기계|전기|펌프|체육|운동|근린|상가|저수|창고|기전|놀이터|안내|어린이|보육|경로|노인|독서|주민|쓰레기|분리|재활용|커뮤니티|복리|시설|휘트니스|공중|대피소|대피호|방재|문고|도서|자전거|골프|공동구|복지|오물|센타|센터|종교|독립|정화조|보안|화장실|옥탑|우편물|공용부대|기타공용')
 @lru_cache(maxsize=60000)
 def category(floor,side,label):
     key=clean(label)
-    if floor=='10':return 0
+    if floor=='10' or key in ('지하계단실','지하층계단실','지하계단'):return 0
     access=ACCESS.search(key)
     if EXCLUDE.search(key):
         return -1 if access and side=='0' else 0
@@ -78,24 +78,34 @@ def compile_units(path,db):
     out=defaultdict(list)
     for (uid,size),values in count.items():
         total=sum(values.values())
-        valid=[(g,num) for g,num in values.items() if g and num>=5]
-        # Require a consistent area across independent units. Do not pick a
-        # winner among two different layouts or silently ignore many unknowns.
-        if len(valid)!=1 or valid[0][1]<.95*total or any(
-            g and g!=valid[0][0] and count>=2 for g,count in values.items()):
-            flags['ambiguous or sparse']+=1
+        observed=sorted(g for g in values if g)
+        good=total-values[None]
+        if good<5 or good<.95*total:
+            flags['sparse']+=1
             continue
-        gross,n=valid[0]
-        out[uid].append([size/10000,gross/10000,n])
+        low,high=observed[0],observed[-1]
+        if low==high:
+            out[uid].append([size/10000,low/10000,good])
+            continue
+        # Keep both endpoints, never their average. Each end must recur
+        # (allow 0.1 m² for rounding) and distant outliers veto the range.
+        if (10*(high-low)<=size and
+            all(sum(values[g] for g in observed if abs(g-end)<=1000)>=5 for end in (low,high))):
+            out[uid].append([size/10000,low/10000,good,high/10000])
+            flags['ranges']+=1
+        else:
+            flags['inconsistent']+=1
     print('Ledger',len(count),'candidates',len(out),'buildings',sum(map(len,out.values())),flags,flush=True)
     return {k:sorted(v) for k,v in out.items()}
 
 def audit(units,plans):
     errors=[]
     for uid,items in units.items():
-        for net,gross,n in items:
+        for net,gross,n,*high in items:
             refs=[g for area,g in plans.get(uid,[]) if unit_key(net)==unit_key(area)]
-            if refs:errors.append((min(abs(g-gross) for g in refs),uid,net,gross,refs,n))
+            if refs:
+                worst=max((min(abs(g-x) for g in refs),x) for x in [gross,*high])
+                errors.append((worst[0],uid,net,worst[1],refs,n))
     print('Overlapping plans',len(errors),'within 0.1 / 1 sqm, same pyeong',
           sum(e<=.1 for e,*_ in errors),sum(e<=1 for e,*_ in errors),
           sum(any(round(g*.3025)==round(r*.3025) for r in refs) for _,_,_,g,refs,_ in errors))
@@ -109,7 +119,9 @@ def validate(period,units,plans):
     for uid,rows in units.items():
         if not rows or len({unit_key(r[0]) for r in rows})!=len(rows):
             raise ValueError('Ambiguous ledger')
-        for net,gross,n in rows:
+        for net,gross,n,*high in rows:
+            if high and (len(high)!=1 or not gross<high[0]<=min(gross+.1*net+.00001,1.721*net)):
+                raise ValueError('Invalid supply range')
             if not (10<=net<=300 and 1.079*net<=gross<=1.721*net and n>=5):
                 raise ValueError('Invalid area')
     sample=audit(units,plans)
@@ -133,16 +145,16 @@ def trusted(units,plans):
     # A large discrepancy can indicate a different convention or lot, even
     # for other net areas at the same complex. Keep only the plan there.
     suspect={uid for uid,rows in units.items() if uid in plans
-             for net,gross,n in rows
+             for net,gross,n,*high in rows
              if (refs:=[g for area,g in plans[uid] if unit_key(net)==unit_key(area)])
-             and min(abs(g-gross) for g in refs)>1}
+             and any(min(abs(g-x) for g in refs)>1 for x in [gross,*high])}
     print('Registry complexes withheld for disagreement',len(suspect))
     return {k:v for k,v in units.items() if k not in suspect}
 
 def attach(packs,names,units):
     # Parallel columns stay out of the first viewport and ranking rows.
-    lookup={(uid,unit_key(net)):unit_key(gross)
-            for uid,items in units.items() for net,gross,n in items}
+    lookup={(uid,unit_key(net)):([unit_key(gross),unit_key(high[0])] if high else unit_key(gross))
+            for uid,items in units.items() for net,gross,n,*high in items}
     for k in ('fitSale','fitRent'):
         packs[k]['gross']=[lookup.get((names[r[0]][2],unit_key(r[2])),0) for r in packs[k]['rows']]
 
