@@ -41,7 +41,24 @@
 .priceTag small{font-size:11px;font-weight:520;color:white;letter-spacing:-.03em}
 .priceTag.inactivePrice{--flag:#60718b}
 .priceTag:is(:focus,:hover,.paired){--flag:#16264d;box-shadow:0 0 0 2px #fff,0 0 0 5px #7ee9d2,0 4px 9px #101a4a7a;z-index:5000!important}
-.browsing #map .leaflet-tooltip{font-size:13px;border-radius:9px;color:#233451;padding:7px 12px}
+#map .leaflet-tooltip.aptTip{width:302px;max-width:calc(100vw - 16px);margin:0;border:1px solid #dce1ec;background:white;color:#162541;border-radius:14px;box-shadow:0 5px 20px #142a5030,0 1px 3px #142a5014;padding:13px 15px 12px;font:500 13px/1.42 "Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.025em;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;pointer-events:none}
+#map .aptTip:before{left:var(--pointer-x,50%)}
+#map .aptTip.leaflet-tooltip-top:before{border-top-color:white}
+#map .aptTip.leaflet-tooltip-bottom:before{border-bottom-color:white}
+.aptHeading{display:flex;align-items:baseline;justify-content:space-between;gap:9px}
+.aptHeading strong{font-size:16px;font-weight:800;line-height:1.35}
+.aptHeading span{white-space:nowrap;font-size:11.5px;color:#58677f}
+.aptAddress{margin-top:3px;color:#3e506c}
+.aptFacts{--price-color:#4b44d4;--tint:#efefff;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:9px;border-top:1px solid #e6ebf2}
+.aptFacts.lease{--price-color:#00796f;--tint:#e1f6f1}
+.aptAmount{display:flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--price-color)}
+.aptAmount span{padding:2px 6px;background:var(--tint);border-radius:5px;font-weight:700;font-size:12px}
+.aptAmount b{font-size:17px;font-weight:800}
+.aptUnit{margin-top:2px;color:#3e506c;font-size:12.5px}
+.aptTrend{width:88px;height:44px;flex:none;text-align:center;color:var(--price-color);font-size:10.5px;white-space:nowrap}
+.aptTrend svg{display:block;width:84px;height:28px;margin:0 auto 1px}
+.aptTrend span{color:#53627a}
+.aptNote{margin-top:5px;color:#53627a;font-size:12px}
 #detail .summary .backList{border:none;min-width:28px;width:28px;justify-content:flex-start}
 #detail .pricePair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;padding:0;border:none}
 .pricePair button{border:1px solid #e1e6ef;padding:11px 12px;border-radius:13px;display:block;white-space:normal;text-align:left;line-height:1.5;align-self:stretch}

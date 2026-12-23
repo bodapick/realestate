@@ -136,9 +136,6 @@ async function initCatalog(encoded,preloaded){
     if(q.has('rank')||q.has('future'))setTab(q.has('future')?'future':'rank');
     statsReady();initExplorer(q);setTimeout(warmNames,120);
     if(browse.active)browseHash();
-    map.on('dragend',()=>{
-      if(!browse.active&&!reach.active&&!reach.pick&&!layerMode&&!shops.active)showBrowse()
-    });
     if(savedList().some(p=>p.alert))needData(['stats']);
   }catch(e){console.error(e);$('#loading').hidden=false;$('#loading').textContent='자료를 열 수 없습니다. 최신 Chrome, Edge, Safari로 다시 열어 주세요.'}
 }
@@ -155,7 +152,7 @@ function setHash(){
 function setTab(tab){
   state.tab=tab;hideResults();closePop();
   if(tab==='value')needData(labFiles);
-  if(tab==='rank'||tab==='future')needData(['stats']);
+  if(tab==='rank'||tab==='future')needData(tab==='rank'&&meta.feed&&league.live?['rolling']:['stats']);
   $('#service')?.blur();$('#svc').textContent=tab==='dates'?'생활 도구':'부동산';
   $('#dates').hidden=tab!=='dates';$('#estate').hidden=tab==='dates';$('#nav').hidden=tab==='dates';
   $('#workspace').hidden=tab!=='map';$('#dashboard').hidden=!['rank','market','future','value'].includes(tab);
@@ -226,7 +223,7 @@ function drawMarkers(){
   const zoom=map.getZoom(),bounds=map.getBounds(),size=map.getSize(),used=[];
   if(browse.active&&zoom>11)return drawBrowse(bounds,size,zoom);
   const vol=state.metric==='vol',predict=state.metric==='forecast';
-  const dot=(p,html,cls,tip,act,house=false)=>{
+  const dot=(p,html,cls,tip,act,house=null)=>{
     const point=map.latLngToContainerPoint(p);
     const w=house?78:104,h=house?81:52;
     if(point.x<w/2||point.x>size.x-w/2||point.y<(cls.includes('selected')?65:size.y<260?82:118)||point.y>size.y-14)return false;
@@ -237,8 +234,11 @@ function drawMarkers(){
     used.push(point);
     const pin=L.divIcon({className:(house?'house ':'pin ')+cls,iconSize:[w,h],iconAnchor:[w/2,house?64:57],html});
     const marker=L.marker(p,{icon:pin,keyboard:true,riseOnHover:true,zIndexOffset:cls.includes('selected')?2000:0}).on('click',act).addTo(marks);
-    marker.getElement()?.setAttribute('aria-label',tip);
-    marker.bindTooltip(esc(tip),{direction:'top',offset:[0,-68],opacity:1});
+    if(house)bindAptTip(marker,house,tip,cls.includes('selected')?91:65,17);
+    else{
+      marker.getElement()?.setAttribute('aria-label',tip);
+      marker.bindTooltip(esc(tip),{direction:'top',offset:[0,-68],opacity:1});
+    }
     return true
   };
   if(zoom<=11&&!shops.active){
@@ -269,12 +269,13 @@ function drawMarkers(){
     for(const a of candidates){
       const pin=housePin(a,vol,predict);
       const act=()=>selectApt(a,false,true,pin.band,predict?'estimate':'actual');
-      const placed=dot([a[7],a[8]],pin.html,(chosen===a?'selected ':'')+pin.cls,pin.hint,act,true);
+      const placed=dot([a[7],a[8]],pin.html,(chosen===a?'selected ':'')+pin.cls,pin.hint,act,a);
       if(!placed&&a!==chosen&&zoom>=14){
         const point=map.latLngToContainerPoint([a[7],a[8]]);
         if(used.some(v=>Math.abs(v.x-point.x)<42&&Math.abs(v.y-point.y)<41))continue;
         const mini=L.divIcon({className:'minihome',iconSize:[21,21],iconAnchor:[10,11],html:miniHouse});
-        L.marker([a[7],a[8]],{icon:mini,keyboard:false,zIndexOffset:-1500}).bindTooltip(esc(pin.hint)).on('click',act).addTo(marks);
+        const dotMarker=L.marker([a[7],a[8]],{icon:mini,keyboard:false,zIndexOffset:-1500}).on('click',act).addTo(marks);
+        bindAptTip(dotMarker,a,pin.hint,11,10);
       }
     }
     if(zoom<=14&&!predict&&!layerMode&&!shops.active){

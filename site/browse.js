@@ -186,23 +186,23 @@ function paintPrices(list,size,zoom){
     if(reserved.some(b=>origin.left+x+width/2>b.left-3&&origin.left+x-width/2<b.right+3&&origin.top+y>b.top-3&&origin.top+y-height<b.bottom+3))continue;
     if(used.some(v=>Math.abs(v.x-x)<width+5&&Math.abs(v.y-y)<height+5))continue;
     used.push(pt);
-    const title=a[3]+' · '+kind()+' '+money(r[2])+'원 · '+r[1]+'㎡ · '+ymd(r[0])+' · 1년 '+num(r[3])+'건';
     const html='<b>'+short(r[2])+'</b><small>'+(r[3]?area(r[1])+'㎡ · '+num(r[3])+'건':ymd(r[0]).slice(2,7)+' 계약')+'</small>';
     const pin=L.divIcon({className:'priceTag'+(!r[3]?' inactivePrice':''),iconSize:[width,height-7],iconAnchor:[width/2,height],html});
     const marker=L.marker(pos,{icon:pin,riseOnHover:true}).on('click',()=>openFromMap(a)).addTo(marks);
     const el=marker.getElement();
     if(!el)continue;
-    el.setAttribute('aria-label',title);el.dataset.priceId=a.id;
-    marker.bindTooltip(esc(title),{direction:'top',offset:[0,-height],opacity:1});
+    el.dataset.priceId=a.id;
+    bindAptTip(marker,a,tradeTip(r),height);
     browse.pins.set(a.id,el)
   }
   // Canvas points preserve access to less active complexes without thousands of DOM nodes.
-  if(zoom>=15)for(const {a} of list){
+  if(zoom>=15)for(const {a,r} of list){
     if(browse.pins.has(a.id))continue;
     const pt=map.latLngToContainerPoint([a[7],a[8]]);
     if(used.some(v=>Math.abs(v.x-pt.x)<width/2+5&&pt.y>v.y-height-6&&pt.y<v.y+5))continue;
-    L.circleMarker([a[7],a[8]],{radius:3.5,weight:1.5,color:'#fff',fillColor:state.type?'#008576':'#524bd8',fillOpacity:.75,bubblingMouseEvents:false})
-      .on('click',()=>openFromMap(a)).bindTooltip(esc(a[3])).addTo(marks)
+    const point=L.circleMarker([a[7],a[8]],{radius:3.5,weight:1.5,color:'#fff',fillColor:state.type?'#008576':'#524bd8',fillOpacity:.75,bubblingMouseEvents:false})
+      .on('click',()=>openFromMap(a)).addTo(marks);
+    bindAptTip(point,a,tradeTip(r),5,5)
   }
 }
 function openFromMap(a){

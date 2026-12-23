@@ -76,6 +76,13 @@ dialog:has(.method){width:min(550px,95vw)}
 .method summary+p{margin-top:9px}
 .board{max-width:1180px}
 .board .dashhead h1{letter-spacing:-.055em}
+.board .rankPeriod{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px}
+.rankLive{padding:4px 9px;border-radius:7px;font-size:12px;font-weight:700;border:1px solid #cbd5e4;background:white;color:#495973}
+.rankLive[aria-pressed=true]{background:#eeecff;border-color:#cec9ff;color:#4438bd}
+.rankWarning{margin:0 0 12px;color:#88420b;font-size:13px}
+.contractDay{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:3px 5px;font-variant-numeric:tabular-nums}
+.contractDay em{font:600 10px/1.5 "Malgun Gothic",sans-serif;color:#8b4606;background:#fff0d3;padding:0 4px;border-radius:4px}
+.aptCell .mobileAux{color:#596a85;margin-top:3px}
 .board .dashhead .seg button,.board .dashhead .seg{font-size:14px}
 .facets,.sortLine,.regionHead,.regionHead>div,.alertF,.pages{display:flex;align-items:center}
 .facets{gap:11px;background:white;padding:16px 20px;border:1px solid #e3e6f0;border-radius:16px;align-items:flex-end}
@@ -174,6 +181,8 @@ nav button{font-size:13.5px}
 .board .dashhead{gap:9px;margin:0 3px 12px}
 .board .dashhead .seg button{font-size:12px;padding:6px 10px}
 .board .dashhead p{margin-top:5px;font-size:11px}
+.board .rankLive{font-size:11px;padding:3px 6px}
+.hotValue .contractDay{font-size:11px}
 .alertF{display:block;font-size:11.5px;padding:10px 13px;line-height:1.7}
 .alertF>svg{display:none}
 .alertF button{margin-left:5px;font-size:11.5px}

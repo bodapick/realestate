@@ -5,7 +5,7 @@ from collections import defaultdict
 from statistics import median
 folder=Path(__file__).resolve().parents[1]/'site'/'data'
 def unpack(name):
-    assert re.fullmatch('network|footIndex|noticePoints|catalog|forces|stats|peers|stores|atlas|stops|history|linked|shops/[0-9]+-[0-9]+|context|[0-9]{5}',name)
+    assert re.fullmatch('network|footIndex|noticePoints|catalog|forces|stats|rolling|peers|stores|atlas|stops|history|linked|shops/[0-9]+-[0-9]+|context|[0-9]{5}',name)
     payload=(folder/(name+'.js')).read_text(encoding='utf-8').split("'")[-2]
     return json.loads(gzip.decompress(base64.b64decode(payload,validate=True)))
 d=unpack('catalog')
@@ -194,6 +194,31 @@ for horizon,series in stats['eval'].items():
     assert 0<=over<=observed<=top and observed>0
 ranked={(r[0],r[1],r[2]):r for r in stats['rank']}
 assert len(ranked)==len(stats['rank'])
+rolling=unpack('rolling')
+assert rolling['end']==d['months'][-1] and rolling['asof']==(feed and feed['asof'])
+current={tuple(r[:3]):r for r in rolling['rank']}
+assert len(current)==len(rolling['rank'])
+if feed:
+    timeline=d['months']+feed['months']
+    starts=[int(timeline[-n]) for n in (3,6,12)]
+def check_current(i,t,trades):
+    groups=defaultdict(list)
+    for row in trades:
+        if row[0]//100<starts[-1]:break
+        groups[-1].append(row)
+        groups[math.floor(row[1])].append(row)
+    for band,group in groups.items():
+        result=current.pop((i,t,band))
+        assert result[3:6]==group[0][:3]
+        for slot,month in enumerate(starts,6):
+            window=[r for r in group if r[0]//100>=month]
+            if not window:
+                assert result[slot] is None
+                continue
+            prices=[r[2] for r in window]
+            old=[r[2] for r in group if r[0]//100<month]
+            diff=round(10000*(median(prices)/median(old)-1)) if slot==7 and band>=0 and min(len(old),len(prices))>=3 else None
+            assert result[slot]==[len(prices),median(prices),max(prices),round(median(r[2]*3.3/r[1] for r in window)),diff]
 assert len(d['places'])>=250
 assert len(d['names'])==len(set(a[2] for a in d['names']))
 assert [r[1] for r in d['idx'][:3]]==['전국','수도권','지방']
@@ -215,6 +240,7 @@ for i,a in enumerate(d['names']):
         if feed and a[0] not in feed['skipped']:
             expiry=feed['expired'].get(str(i),[{},{}])[t]
             newer=feed['data'].get(str(i),[[],[]])[t]
+            check_current(i,t,newer+items)
             total=sum(x[0]//100>=int(d['months'][-12+len(feed['months'])]) for x in items)+len(newer)
             assert total==(a[10+t][3] if a[10+t] else 0)+len(newer)-sum(expiry.values())
         if t:rents+=len(items)
@@ -299,7 +325,8 @@ for i,a in enumerate(d['names']):
                         raw=10000*math.expm1(min(.25,max(-.25,growth)))
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1
-assert not ranked and tested==stats['count']
+assert not ranked and not current and tested==stats['count']
+print('Verified rolling price ranks',len(rolling['rank']),rolling['asof'])
 print('OK',len(stats['rank']),'rank series',tested,'scenario bands')
 assert [sales,rents]==[d['totals']['molit'],d['totals']['rent']]
 print('OK',d['built'],len(d['names']),'complexes',sales,'sales',rents,'leases',d['dates'][-1],len(d['idx']),'index series')

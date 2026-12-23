@@ -25,7 +25,7 @@ function cityKey(a){const [prov,city]=meta.places[a[0]];return prov+' '+city.spl
 function feedNote(){
   const f=meta.feed;if(!f)return '';
   const missing=f.skipped.map(c=>meta.places[c].slice(0,2).join(' '));
-  return '<b>'+esc(f.asof)+' 잠정 집계</b><br>'+f.regions+'개 지역 추가 매매 '+num(f.count[0])+'건, 전세 '+num(f.count[1])+'건. '+(f.source==='국토부 API'?'국토부 API':'<a href="https://github.com/gerald0704/apt-data/tree/'+encodeURIComponent(f.source)+'/details" target="_blank" rel="noopener">국토부 공개자료 재집계</a>')+' · 단지 미연결 '+num(f.miss[0]+f.miss[1])+'건 제외. '+(missing.length?'보완 자료 없음 · '+esc(missing.join(', ')):'')+'<br>검색 최근가와 실거래 내역은 잠정분을 포함합니다. 순위·전망·가치 평가는 '+asOf()+'까지 완료 월 기준입니다. <br>'
+  return '<b>'+esc(f.asof)+' 잠정 집계</b><br>'+f.regions+'개 지역 추가 매매 '+num(f.count[0])+'건, 전세 '+num(f.count[1])+'건. '+(f.source==='국토부 API'?'국토부 API':'<a href="https://github.com/gerald0704/apt-data/tree/'+encodeURIComponent(f.source)+'/details" target="_blank" rel="noopener">국토부 공개자료 재집계</a>')+' · 단지 미연결 '+num(f.miss[0]+f.miss[1])+'건 제외. '+(missing.length?'보완 자료 없음 · '+esc(missing.join(', ')):'')+'<br>검색과 상세 내역에 잠정 거래를 포함합니다. 가격 순위는 잠정 포함 여부를 선택할 수 있습니다. 전망과 가치 평가는 '+asOf()+'까지 완료 월 기준입니다. <br>'
 }
 function daysOld(value){
   const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);

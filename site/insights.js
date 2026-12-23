@@ -78,8 +78,8 @@ function housePin(a,vol,predict){
   const f=predict?scenario(pick,state.horizon):null;
   const amount=predict?short(f.mid):vol?num(r[3])+'건':short(r[2]),caption=predict?bandName(pick[2]):vol?'12개월':bandName(area(r[1]));
   const tag=predict?pct(f.change):vol?short(r[2]):'거래 '+num(r[3]);
-  const title=a[3]+' · '+(predict?caption+' '+periodsF[state.horizon]+' 예상 '+pretty(f.mid)+' ('+pct(f.change)+')':kind()+' '+r[1]+'㎡ '+money(r[2])+'원 · '+ymd(r[0])+' / 12개월 '+r[3]+'건');
-  return {band:predict?pick[2]:state.size,cls:predict?(f.change>0?'pos':f.change<0?'neg':'stable'):'',hint:title,
+  const hint=predict?{type:0,label:periodsF[state.horizon]+' 전망',price:f.mid,unit:caption+' · '+pct(f.change),note:'매매 예상 중앙값 · '+horizonDate(state.horizon)+' 기준'}:tradeTip(r);
+  return {band:predict?pick[2]:state.size,cls:predict?(f.change>0?'pos':f.change<0?'neg':'stable'):'',hint,
     html:(a===chosen?'<em>'+esc(a[3])+'</em>':'')+roof+'<div class="houseData"><small>'+caption+'</small><b>'+amount+'</b><span>'+tag+'</span></div>'}
 }
 function panelBar(){

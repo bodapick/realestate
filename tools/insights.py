@@ -6,6 +6,7 @@ from pathlib import Path
 from collections import defaultdict
 from statistics import median
 from auxiliary import weekly_rows
+from rank_rows import rank_rows
 
 HOME=Path(__file__).resolve().parents[1]/'site'/'data'
 H=(6,12,24)
@@ -222,22 +223,7 @@ def run(file,macro=None):
                 future[i,band]=items
                 if band==84:dates84[i]=[r[0] for r in sale if int(r[1])==84]
             for t,items in enumerate([sale,rent]):
-                by=defaultdict(list)
-                for day,area,p,*_ in items:
-                    if day//100<int(months[-12]):break
-                    by[-1].append((day,area,p))
-                    by[int(area)].append((day,area,p))
-                for band,group in by.items():
-                    values=[]
-                    for lookback in [3,6,12]:
-                        first=int(months[-lookback])
-                        now=[r for r in group if r[0]//100>=first]
-                        if not now:values.append(None);continue
-                        prev=[r[2] for r in group if r[0]//100<first] if lookback==6 else []
-                        mid=median(r[2] for r in now)
-                        diff=round(10000*(mid/median(prev)-1)) if len(prev)>=3 and len(now)>=3 and band>=0 else None
-                        values.append([len(now),mid,max(r[2] for r in now),round(median(r[2]*3.3/r[1] for r in now)),diff])
-                    rank.append([i,t,band,group[0][0],group[0][1],group[0][2],*values])
+                rank.extend(rank_rows(i,t,items,months))
         local={h:defaultdict(list) for h in H}
         attempts={h:0 for h in H}
         history=[]

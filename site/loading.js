@@ -10,7 +10,7 @@ async function initLookup(b){
   syncExplorer()
 }
 if(staged){
-  for(const name of [...labFiles,'lookup','linked','noticePoints','outlook','series']){
+  for(const name of [...labFiles,'rolling','lookup','linked','noticePoints','outlook','series']){
     const key='init'+name[0].toUpperCase()+name.slice(1),init=window[key];
     // Dynamic script onload only signals that decoding started.
     window[key]=encoded=>{
@@ -27,11 +27,12 @@ function fetchData(name){
   const task=loadPack(name).then(async()=>{
     if(!unpacking.has(name))throw Error('Missing snapshot '+name);
     await unpacking.get(name);
-    const ok={lookup,stats:byBand,atlas,peers:peerDB,context:contextDB,linked:linked.home.date,noticePoints,outlook:outlookData(),series:weeklyShapes};
+    const ok={lookup,stats:byBand,rolling,atlas,peers:peerDB,context:contextDB,linked:linked.home.date,noticePoints,outlook:outlookData(),series:weeklyShapes};
     if(!ok[name])throw Error('Invalid snapshot '+name);
     received.add(name)
   }).catch(e=>{
     failedFiles.add(name);packs.delete(name);requestsInFlight.delete(name);
+    if(name==='rolling')rollingError();
     console.warn('자료를 불러오지 못했습니다.',name);
     throw e
   }).finally(()=>unpacking.delete(name));

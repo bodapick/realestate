@@ -253,7 +253,7 @@ def build(src, out):
     shards.update(versions)
     shards['dates'] = dates
     page=page.replace('<script src="assets/korea.js"></script>','')
-    for key in ('lookup', 'series', 'forces', 'stats', 'atlas', 'peers', 'context', 'linked', 'noticePoints'):
+    for key in ('lookup', 'series', 'forces', 'stats', 'rolling', 'atlas', 'peers', 'context', 'linked', 'noticePoints'):
         shards[key] = version('data/'+key+'.js')
         page = re.sub(r'<script src="data/'+key+r'\.js"[^>]*></script>', '', page)
     page = bundle(out, page, 'js', r'<script src="([\w-]+\.js)"></script>', '<script src="boda.bundle.js"></script>')

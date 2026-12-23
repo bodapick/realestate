@@ -309,14 +309,17 @@ function paintScope(){
  if(!reach.active||!map||!reach.group||!reach.p)return;
  const group=reach.group;group.clearLayers();
  const color='#007f75',used=['apply','plans'].includes(reach.tab)?[]:[map.latLngToContainerPoint(reach.p.pos)];
- function label(pos,text,act,c=0){
+ function label(pos,text,act,c=0,home=null){
   if(!pos||!map.getBounds().contains(pos))return;
   const pt=map.latLngToContainerPoint(pos);
   if(used.some(q=>Math.abs(q.x-pt.x)<70&&Math.abs(q.y-pt.y)<35)){
-   L.circleMarker(pos,{radius:4,color:'white',weight:1,fillColor:'#6755c7',fillOpacity:.88}).addTo(group).on('click',act);return
+   const dot=L.circleMarker(pos,{radius:4,color:'white',weight:1,fillColor:'#6755c7',fillOpacity:.88}).addTo(group).on('click',act);
+   if(home)bindAptTip(dot,home.a,scopeTip(home),5,5);
+   return
   }
   used.push(pt);
-  L.marker(pos,{icon:L.divIcon({className:'rMark c'+c,html:text,iconSize:[72,31],iconAnchor:[36,37]})}).addTo(group).on('click',act)
+  const pin=L.marker(pos,{icon:L.divIcon({className:'rMark c'+c,html:text,iconSize:[72,31],iconAnchor:[36,37]})}).addTo(group).on('click',act);
+  if(home)bindAptTip(pin,home.a,scopeTip(home),37)
  }
  if(reach.tab==='apply'||reach.tab==='plans'){
    const bounds=map.getBounds();let displayed=0;
@@ -336,8 +339,8 @@ function paintScope(){
  }else if(reach.tab==='homes'){
     if(reach.heat)paintGrid(group);
     else {
-      (reach.homes||[]).forEach((h,i)=>label(h.pos,'<small>'+(i+1)+'</small>'+short(reach.basis==='last'?h.last:h.mid),()=>openHome(i),2));
-      (reach.extra||[]).forEach(h=>label(h.pos,'거래 없음',()=>selectApt(h.a),3))
+      (reach.homes||[]).forEach((h,i)=>label(h.pos,'<small>'+(i+1)+'</small>'+short(reach.basis==='last'?h.last:h.mid),()=>openHome(i),2,h));
+      (reach.extra||[]).forEach(h=>label(h.pos,'거래 없음',()=>selectApt(h.a),3,h))
     }
  }
  if(reach.poiPath&&['homes','services'].includes(reach.tab))walkLine(group,reach.poiPath);

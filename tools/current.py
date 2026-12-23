@@ -2,6 +2,8 @@
 import sys,json,gzip,zipfile,base64,csv,io,datetime,re,os
 from pathlib import Path
 from collections import defaultdict,Counter
+from itertools import chain
+from rank_rows import rank_rows
 DATA=Path(__file__).resolve().parents[1]/'site'/'data'
 def read(n):
     return json.loads(gzip.decompress(base64.b64decode((DATA/(n+'.js')).read_text('utf8').split("'")[-2])))
@@ -10,6 +12,23 @@ def write(n,fn,d):
     (DATA/(n+'.js')).write_text(fn+"('"+enc+"');\n",encoding='utf8')
 def clean(t):
     return re.sub(r'[^가-힣a-z0-9]','',str(t).lower())
+
+def write_rolling(d):
+    # Keep partial months out of the forecast, valuation and comparison inputs.
+    feed=d.get('feed')
+    rows=[]
+    if feed:
+        window=d['months']+feed['months']
+        bycode=defaultdict(list)
+        for i,a in enumerate(d['names']):
+            if a[0] not in feed['skipped']:bycode[a[0]].append((i,a[1]))
+        for code,ids in bycode.items():
+            block=read(code)
+            for i,j in ids:
+                fresh=feed['data'].get(str(i),[[],[]])
+                for t,closed in enumerate(block[j]):
+                    rows.extend(rank_rows(i,t,chain(fresh[t],closed),window))
+    write('rolling','initRolling',dict(asof=feed and feed['asof'],end=d['months'][-1],rank=rows))
 def official_rows(code,month,archive=None):
     from molit import pull
     for t,k in enumerate(['molit','rent']):
@@ -101,4 +120,6 @@ def run(file):
     print('Provisional',now,months,origin,len(regions),count,'unmatched',miss)
     print('Check',extra.get(direct.get('41590-2063')))
     write('catalog','initCatalog',d)
-if __name__=='__main__':run(sys.argv[1])
+if __name__=='__main__':
+    run(sys.argv[1])
+    write_rolling(read('catalog'))
