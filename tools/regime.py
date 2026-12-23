@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from openpyxl import load_workbook
 from auxiliary import TITLES,pack
 from current import read
-from insights import H,model,read_indexes,trend,region_signal,activity
+from insights import H,model,read_indexes,trend,region_signal,activity,surge_review
 from market_inputs import BASE,rate_at
 
 OUT=BASE.with_name('regime.json')
@@ -41,6 +41,7 @@ def build(archive,book):
     events=[number(m) for m in ['202211','202303','202406']]
     samples={m:[] for m in events}
     audit={h:defaultdict(list) for h in H}
+    annual=[]
     with zipfile.ZipFile(archive) as z:
         root=z.namelist()[0]
         codes=set()
@@ -69,13 +70,15 @@ def build(archive,book):
                 change=idx(*catalog['places'][code][:2],label(cut))
                 region=region_signal(peer,change)
                 signals=activity(signal,volumes,cut,change[5])
-                for i,b,base,x,n,pred,old in model(signal,region,shifts[cut],change[4],change[0],signals):
+                for i,b,base,x,n,pred,old in model(signal,region,shifts[cut],change[4],change[0],signals,change[1]):
                     for h,before,after in zip(H,old,pred):
                         obs=[p for day,p,_ in data[i,b] if cut+h-6<day<=cut+h]
                         if len(obs)<3:continue
                         truth=math.log(median(obs)/base)
                         audit[h][cut].append(tuple(100*abs(math.expm1(t-truth)) for t in (before,after,0)))
-                        if shifts[cut]>0:codes.add(code)
+                        if shifts[cut]>0:
+                            codes.add(code)
+                            if h==12:annual.append((truth,before,after))
     result={'revision':root.strip('/'),'book':hashlib.sha256(Path(book).read_bytes()).hexdigest(),
             'areas':len(codes),'policy':{label(m):[len(v),round(median(v),2)] for m,v in samples.items()},'rising':{}}
     for h,values in audit.items():
@@ -89,6 +92,7 @@ def build(archive,book):
                              'monthlyCuts':{label(m):[shifts[m],*aggregate(v)] for m,v in between.items()},
                              'all':aggregate([x for v in values.values() for x in v])}
         print(h,result['rising'][h]['sum'],result['rising'][h]['all'],len(rising))
+    result['rising'][12]['surge']=surge_review(annual)
     print('areas',len(codes),'events',result['policy'])
     OUT.write_text(json.dumps(result,ensure_ascii=False,indent=1)+'\n','utf8')
 

@@ -58,7 +58,7 @@ homeSearch=(()=>{
       <div class="mfFields">${field('minSize','최소 크기',f.unit==='py'?'평':'㎡',500)}
       ${select('unit','면적 기준',[['py','공급 평형'],['m','전용 ㎡대']])}
       ${select('age','준공 연수',[[0,'전체'],...[5,10,15,20,25,30].map(n=>[n,n+'년 내'])])}</div>
-      ${f.unit==='py'?tick('known','공급면적 확인된 거래만 · 추정 제외'):''}
+      ${f.unit==='py'?tick('known','공고·면적표와 대장 산출 평형만 보기'):''}
       <div class="mfFields"><label class="mfWork"><span>출근할 역</span><input id="mfWork" name="work" autocomplete="off" type="search" maxlength="40" placeholder="예) 강남역" value="${esc(f.work)}"><div id="mfStops"></div></label>
       ${select('max','편도 시간', [20,30,40,45,50,60,75,90,120].map(x=>[x,x+'분 이내']))}</div>
       <div class="mfFields">${select('school','초등학교',speedOpts)}${select('station','철도역',speedOpts)}${select('shop','생활 상점',speedOpts)}</div>
@@ -101,7 +101,7 @@ homeSearch=(()=>{
     <p>최근 6개월 동일 전용면적대의 실거래를 비교합니다. ‘모두’는 최근 계약 한 건과 중앙값이 둘 다 예산 안에 있어야 합니다. 한 단지는 조건을 통과한 면적 중 점수가 높은 하나만 표시합니다. 거래량이 같고 점수도 같으면 저렴한 쪽을 먼저 보여요.</p>
     <p>예산 여유, 거래량, 생활 접근성, 교통, 통학, 매매의 경우 주변 대비 가격과 1년 미래 가치까지 비교합니다. 사용자가 고른 우선 조건은 2배로 반영합니다. 확인되지 않은 점수는 가산하지 않고, 필수 조건이 미확인인 단지는 제외합니다. 표본이 적은 경우 급변할 수 있습니다.</p>
     <p>기본 배점은 생활 25, 교통 20, 통학 15, 거래량 10입니다. 예산을 정하면 여유 20, 매매는 미래 가치 15와 주변 대비 가격 10을 추가한 뒤 100점으로 환산합니다. 점수는 조건을 통과한 후보끼리 정렬하는 데 씁니다.</p><p>지역 검증은 1년 전망을 최소 3개 시점, 200건 이상 확인한 시군구에서 중앙 절대오차율이 현재 가격 유지 가정보다 낮은 경우입니다. 과거 검증 기준이며 특정 단지의 성과는 다릅니다.</p><p>전망·주변 비교는 ${asOf()}까지 완료 월 기준입니다. 저평가 엄선은 비교 표본 기준을 통과하고 주변 대비 보정 가격이 낮은 단지입니다. 1년 상승 전망은 계산상 0% 초과이며 실제 수익을 보장하지 않습니다.</p>
-    <p>‘약’은 청약홈의 전용 5㎡ 구간별 공급 비율 중앙값으로 추정한 평형입니다. 전용 ㎡대는 소수점 아래를 버립니다. 평형은 최근 거래에 해당하는 값이며 같은 면적대의 다른 거래는 평형이 다를 수 있습니다.</p><p>${unitDate()}</p>
+    <p>대장 산출은 건축물대장에 기재된 전용면적과 주거 공용면적을 더한 값으로 실제와 다를 수 있습니다. 공고와 단지 면적표를 우선합니다. ‘약’은 청약홈의 전용 5㎡ 구간별 공급 비율 중앙값으로 추정한 평형입니다. 전용 ㎡대는 소수점 아래를 버립니다. 평형은 최근 거래에 해당하는 값이며 같은 면적대의 다른 거래는 평형이 다를 수 있습니다.</p><p>${unitDate()}</p>
     <p>도보는 단지 위치부터 시설까지 직선거리 × 1.25를 분당 72m로 계산합니다. 역까지 도보 후 철도 거리(분당 530m), 정차 45초, 환승 6분을 합산하며 대기와 직장까지의 추가 이동은 제외합니다. 버스는 포함하지 않습니다. 개별 경로 확인은 보행망과 평일 운행표를 사용합니다.</p></details>`
   }
   async function load(){
@@ -159,7 +159,7 @@ homeSearch=(()=>{
       if(!f.type&&f.verified&&!reliable(a))continue;
       const p=data.places[i],school=footMin(p?.[4]),station=footMin(p?.[2]),shop=footMin(p?.[5]);
       if(!limit(school,f.school)||!limit(station,f.station)||!limit(shop,f.shop))continue;
-      const unit=unitInfo(a,size);
+      const unit=unitInfo(a,size,false,r.ledger);
       if(f.unit==='py'&&(f.known&&!unit.known||+f.minSize>0&&(!unit.low||unit.low<+f.minSize)))continue;
       const trip=travelEstimate(a,p);
       if(f.dest>=0&&!limit(trip,f.max))continue;
@@ -184,7 +184,7 @@ homeSearch=(()=>{
     return [f.type?'전세':'매매',f.town||meta.places[f.code]?.[1]||f.province||'전국',+f.cap>0&&f.cap+'억 이하',
       +f.minSize>0&&f.minSize+(f.unit==='py'?'평':'㎡')+' 이상',f.age>0&&f.age+'년 내',f.dest>=0&&railName(f.dest)+' '+f.max+'분',
       f.station>0&&'역 '+f.station+'분',f.school>0&&'초등 '+f.school+'분',f.shop>0&&'상점 '+f.shop+'분',
-      f.known&&f.unit==='py'&&'확인 평형',!f.type&&f.cheap&&'저평가',!f.type&&f.growth&&'상승 전망',!f.type&&f.verified&&'지역 검증'].filter(Boolean).join(' · ')
+      f.known&&f.unit==='py'&&'비율 추정 제외',!f.type&&f.cheap&&'저평가',!f.type&&f.growth&&'상승 전망',!f.type&&f.verified&&'지역 검증'].filter(Boolean).join(' · ')
   }
   let options=[];
   function alternatives(){
@@ -213,7 +213,7 @@ homeSearch=(()=>{
     if(f.cheap&&!f.type)add({cheap:false},'저평가 제한 없이');
     if(f.verified&&!f.type)add({verified:false},'지역 검증 제한 없이');
     if(f.growth&&!f.type)add({growth:false},'전망 제한 없이');
-    if(f.known&&f.unit==='py')add({known:false},'추정 평형도 포함');
+    if(f.known&&f.unit==='py')add({known:false},'비율 추정 평형도 포함');
     return options.map(({label,count},i)=>btn('suggest'+i,label+'<b>'+num(count)+'곳 ›</b>','mfAlt')).join('')
   }
   function routeView(h,i){
@@ -251,7 +251,7 @@ homeSearch=(()=>{
       <button data-fit="see${i}" class="mfPrice"><span>${f.type?'전세':'매매'} ${f.basis==='latest'?'최근가':'중앙값'}<b>${money(h.price)}</b></span>
         <span>${unit.label?n+' · ':''}전용 ${r[2]}㎡<strong>맞춤 ${score}점</strong></span></button>
       <p>최근 ${ymd(r[5]).slice(2)} · ${money(r[6])} · 6개월 ${num(r[3])}건${f.basis==='latest'?' · 중앙값 '+money(r[4]):''}</p>
-      ${unit.known?'<p>최근 거래 주택형 · 공급 '+unit.matches.map(([,size])=>size+'㎡').join(' / ')+'</p>':''}
+      ${unit.known?'<p>최근 거래 주택형 · 공급 '+unit.matches.map(([,size])=>size+'㎡').join(' / ')+(unit.ledger?' · 대장 산출':' · 공고·면적표')+'</p>':''}
       <div class="mfTags">${positive.map(x=>'<span>'+esc(x)+'</span>').join('')}</div>
       ${warnings.length?'<p class="mfWarn">'+warnings.join(' · ')+'</p>':''}
       ${offersFor(a,r[1],cap)}

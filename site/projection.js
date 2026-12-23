@@ -74,6 +74,21 @@ function priceMix(sample,base,shift,region=0){
     .25*Math.min(.04,Math.max(-.04,Math.log(median(broker.map(t=>t[2]))/base))):0;
   return {floors:0,tier,mix,total:tier+mix}
 }
+function demandCheck(previous,base,band,input){
+  const [,,shift,,sale,signals,rent]=input;
+  if(!band||rent==null||shift==null)return previous;
+  const unit=base/band,bound=(x,a)=>Math.max(-a,Math.min(a,x)),scale=x=>Math.max(0,Math.min(1,x));
+  if(shift>0){
+    const [fast,left,right]=signals,volume=bound(Math.log((right+50)/(left+50)),.7);
+    const correction=.30*bound(fast-sale,.05)+.10*bound(sale-rent,.04)+.01*volume;
+    const tier=shift<=.25 ? .01*bound(Math.log(unit/450),1)*scale(1-Math.abs(previous)/.06):0;
+    return bound(previous+correction+tier,.25)
+  }
+  const gap=bound(sale-rent,.04),premium=.01*scale(Math.log(unit/450));
+  const conflict=.5*premium*scale(-sale/.01)*scale((800-unit)/300);
+  const trend=scale((previous-.02)/.05)*bound(.03*bound(Math.log(unit/1000),1)-.02*shift,.03);
+  return bound(previous+gap*(gap<0 ? .25 : .10)-conflict+trend-.01*shift*scale((unit-650)/350),.25)
+}
 function sampleMonths(trades){
   const start=+meta.months[0],monthIndex=m=>12*(Math.floor(m/100)-Math.floor(start/100))+m%100-start%100;
   const blocks=meta.months.map(()=>[]);
@@ -105,7 +120,11 @@ function replayBase(blocks,end,input,h){
   const recent=Math.log(median(right)/base),latest=blocks[end-1];
   let logChange=adjustTrend(steadyChange(priorGain,h,input,recent,offset),h,input,recent,offset,drift,
     latest.length?Math.log(median(latest)/base):0);
-  if(h===1)logChange=Math.min(.25,Math.max(-.25,logChange+priceMix(blocks.rows.slice(end-6,end).flat(),base,input[2],region).total));
+  if(h===1){
+    const sample=blocks.rows.slice(end-6,end).flat(),mix=priceMix(sample,base,input[2],region);
+    logChange=Math.min(.25,Math.max(-.25,logChange+mix.total));
+    if(input[2]>0||mix.tier!=null)logChange=demandCheck(logChange,base,area(sample[0][1]),input)
+  }
   return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
 }
 function historicalChecks(a,trades,h){
@@ -185,8 +204,8 @@ function marketPulse(a,h){
   const text=!sufficient?'가격을 비교할 거래가 적어요':right>left&&up>down?'거래가 늘고 오른 곳이 더 많아요':
     right<left&&up<down?'거래가 줄고 내린 곳이 더 많아요':right<left&&up>down?'거래는 줄었지만 오른 곳이 더 많아요':
     right>left&&up<down?'거래는 늘었지만 내린 곳이 더 많아요':'직전 3개월과 비교한 결과예요';
-  const note=input[2]>0?'금리 인상기 전망은 금리와 단지 가격 변화를 중심으로 조정합니다. 거래량은 참고용입니다.':
-    h===1?'최근 거래량과 가격 변화가 같은 방향으로 움직이는지 1년 전망에 반영합니다.':'거래량과 상승 범위는 금리가 오르지 않은 시기의 1년 전망에 반영합니다.';
+  const note=input[2]>0&&h!==1?'금리 인상기에는 금리와 단지 가격 변화를 반영합니다. 이 기간의 거래량은 참고용입니다.':
+    h===1?'최근 거래량과 가격 변화가 같은 방향으로 움직이는지 1년 전망에 반영합니다.':'거래량은 1년 전망에 반영합니다.';
   return '<details class="marketPulse"><summary><span>'+title+' · 최근 3개월 '+icon('down',14)+'</span>'+
     '<span class="pulseGrid"><span>매매량<b>'+volume+'</b></span><span>매매가<b>'+price+'</b></span>'+
     '<span>4주 지수<b>'+(fast>0?'상승':fast<0?'하락':'보합')+'</b></span></span></summary>'+
@@ -207,6 +226,13 @@ function forecastPanel(a){
   const sample=trades.filter(t=>t[0]>=+meta.months.at(-6)*100&&t[0]<=+meta.months.at(-1)*100+31);
   const n=sample.filter(t=>t[0]>=+meta.months.at(-3)*100).length;
   const risk=[];
+  const input=db.audit[a[0]].history.at(-1);
+  if(h===1&&f.change>=7){
+    const rising=input[2]>0,check=rising?economyFor(a)?.regime.rising[12].surge:db.eval[12].surge;
+    if(check?.flags[1])risk.push((rising?'과거 금리 인상기':'최근 전국 검증')+' 급등 전망 중 '+(100*check.hits[1]/check.flags[1]).toFixed(1)+'%가 실제로 7% 이상 올랐습니다. 이 단지의 상승 확률과는 다릅니다.')
+  }else if(h===1&&f.change>0&&input[4]<0&&input[6]>0){
+    risk.push('최근 26주간 지역 전세지수는 올랐지만 매매지수는 내렸습니다.')
+  }
   if(!local)risk.push('지역 검증 표본이 부족해 전국 오차를 사용했습니다.');
   if(p[1]===1)risk.push('한쪽 3개월 구간의 거래가 1건뿐입니다.');
   if(local&&error[1]>=error[2])risk.push('이 지역에서는 가격이 그대로라고 봤을 때 오차가 같거나 더 작았습니다.');
@@ -242,12 +268,12 @@ function forecastPanel(a){
     kv('지역 거래 흐름 · 3개월',feature[4]==null?'매매지수 대체':rate(feature[4]/100))+
     '<p class="hint">한국부동산원 지수 '+esc(feature[3])+' 기준 · 지역 비교 조합 '+num(feature[5])+'개. 직거래와 저층도 포함합니다. 개별 호수의 향과 상태는 반영하지 않습니다.</p>'+
     (mix?.tier!=null?kv('㎡당 가격대 보정',pct(100*Math.expm1(mix.tier)))+
-      '<p class="hint">전용면적대 기준 ㎡당 450만원을 중심으로 1년 전망에 최대 약 ±1%를 반영합니다. 가격대에 따른 하향 보정은 지역 흐름이 하락할 때만 적용합니다.</p>':'')+
+      '<p class="hint">전용면적대 기준 ㎡당 450만원을 중심으로 1년 전망에 최대 약 ±1%를 반영합니다. 지역 매매가가 약할 때는 가격대에 따른 상승폭을 줄일 수 있습니다.</p>':'')+
     (mix?.mix?kv('중개거래 가격 차이 보정',pct(100*Math.expm1(mix.mix))):'')+
     (mix?.floors?'<p class="hint">1~2층이 거래의 3분의 1 이상이라 4층 이상 거래와의 가격 차이를 일부 반영했습니다. 실제 거래 금액은 그대로입니다.</p>':'')+
     (rent?.[0]>=3?kv('같은 면적 전세가율 · 6개월',(100*rent[1]/base).toFixed(1)+'%'):'')+
     (g?.total!=null?kv('생활 입지',pts(g.total)):'')+
-    '<p class="hint">전세가율·입지·공급·개발 계획은 참고용입니다. '+(regionShift[2]>0?'금리 상승기에는 지역의 상승세를 보수적으로 보고 최근 단지 가격 변화를 반영합니다.':'1년 전망에 거래량과 4주·8주·13주 매매 흐름을 함께 반영합니다.')+'</p>'+
+    '<p class="hint">전세가율·입지·공급·개발 계획은 참고용입니다. '+(h!==1?'거래량과 매매·전세 지수 차이에 따른 추가 조정은 1년 전망에만 적용합니다.':regionShift[2]>0?'금리 상승기에는 최근 4주 매매 흐름이 26주에 비해 얼마나 빨라졌는지, 매매·전세 지수 차이와 거래량 변화를 반영합니다.':'1년 전망은 매매·전세 지수의 차이와 가격대, 금리 변화를 함께 반영합니다. 전세가 매매보다 빠르게 오르면 매매 전망을 낮춥니다.')+'</p>'+
     jumpBtn('입지·수요·공급과 미래 가치 분석','research')+'</section>';
   return html+comparableOutlook(a,band,h)+customPrices(base,'같은 면적대의 6개월 매매 중앙값으로 시작합니다.')+
     '<footer>소수점 이하는 반올림합니다. 개별 주택의 매도가와 투자 수익을 보장하지 않습니다. <button data-do="method">전체 검증 결과</button></footer>'

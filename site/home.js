@@ -1,13 +1,20 @@
 'use strict';
 // Apartment plans group by net area on both the detail and the ranking page.
-function unitInfo(a,size,whole=false){
+function unitInfo(a,size,whole=false,gross=0){
   const [rates,plans]=meta.units||(typeof unitPlans!=='undefined'?[unitRatios,unitPlans]:[{},{}]);
   const list=plans[a[2]]||[],b=area(size);
-  const matches=list.filter(r=>whole?area(r[0])===b:Math.round(r[0]*1e4)===Math.round(size*1e4));
+  const exact=n=>Math.round(n*1e4);
+  const observed=whole&&a===chosen&&records?.[state.type]?
+    new Set(records[state.type].filter(r=>area(r[1])===b).map(r=>exact(r[1]))):null;
+  const same=r=>observed?observed.has(exact(r[0])):whole?area(r[0])===b:exact(r[0])===exact(size);
+  const plansHere=list.filter(same);
+  const registry=gross?[[size,gross]]:(a.card?.ledger||[]).filter(same);
+  const extra=registry.filter(r=>!plansHere.some(p=>exact(r[0])===exact(p[0])));
+  const matches=extra.length?plansHere.concat(extra):plansHere;
   const values=matches.map(r=>Math.round(r[1]*.3025));
   if(values.length){
     const low=Math.min(...values),high=Math.max(...values);
-    return {low,high,known:true,label:(low===high?low:low+'~'+high)+'평',matches}
+    return {low,high,known:true,label:(low===high?low:low+'~'+high)+'평',matches,ledger:!!extra.length}
   }
   const scale=rates[Math.floor(b/5)];
   if(!scale)return {label:'',low:null,known:false};
@@ -21,18 +28,19 @@ function sizeName(a,b){
 }
 function unitDate(){
   const sources=meta.units?.[2]||(typeof unitSources!=='undefined'&&unitSources);
-  if(!sources?.APT)return '';
+  const registry=sources?.ledger?.[1]?'건축물대장 '+ym(sources.ledger[1]):'';
+  if(!sources?.APT)return registry;
   const rows=[['APT','일반'],['Remndr','무순위'],['PblPvtRent','공공지원 민간임대']].filter(([k])=>sources[k]?.[1]);
-  return '공급면적 자료의 최근 공고일 · '+rows.map(([k,title])=>title+' '+esc(sources[k][1])).join(' · ')
+  return '공고일·대장 기준월 · '+rows.map(([k,title])=>title+' '+esc(sources[k][1])).concat(registry||[]).join(' · ')
 }
 function unitGuide(){
   const rows=[...new Set(records[state.type].map(row=>row[1]))].sort((a,b)=>a-b);
   pop('평형과 전용면적','<p class="hint">평형은 주거 공용면적을 포함한 공급면적 기준입니다. 전용면적은 집 안에서 사용하는 면적입니다. 같은 전용면적도 공급면적은 다를 수 있어요.</p>'+
     '<table><thead><tr><th>전용</th><th>공급</th><th>평형</th></tr></thead><tbody>'+rows.map(n=>{
       const u=unitInfo(chosen,n);
-      return '<tr><td>'+n+'㎡</td><td>'+(u.known?u.matches.map(m=>m[1]+'㎡').join(' / '):'미확인')+'</td><td>'+(u.label||'—')+'</td></tr>'
-    }).join('')+'</tbody></table><p class="hint">‘약’은 청약홈 주택형 자료에서 비슷한 전용면적(5㎡ 구간)의 공급·전용면적 비율 중앙값으로 추정한 값입니다. 실제와 다를 수 있습니다. 미확인 면적은 계약 전 평면도와 주택형을 확인하세요.</p>'+
-    '<p class="hint">같은 전용면적에 공급면적이 여러 개면 모두 표시합니다. 공고와 단지의 주소·이름·준공 시기를 대조하며 이름이 달라진 경우 실거래 전용면적도 확인합니다.</p><p class="hint">자료 · 한국부동산원 청약홈 주택형별 분양정보, 병점역아이파크캐슬·진안골마을주공10단지 단지별 면적표. ㎡ × 0.3025 후 반올림.</p><p class="hint">'+unitDate()+'</p>')
+      return '<tr><td>'+n+'㎡</td><td>'+(u.known?u.matches.map(m=>m[1]+'㎡').join(' / ')+'<small class="dealNet">'+(u.ledger?'대장 산출':'공고·면적표')+'</small>':'미확인')+'</td><td>'+(u.label||'—')+'</td></tr>'
+    }).join('')+'</tbody></table><p class="hint">대장 산출은 같은 단지·전용면적의 5세대 이상에서 전용면적과 계단·복도 등 주거 공용면적을 합산한 값입니다. 주차장·관리실은 제외했습니다. 대장 기재 방식에 따라 실제 공급면적과 다를 수 있어 공고·면적표를 우선합니다.</p><p class="hint">‘약’은 청약홈 주택형 자료에서 비슷한 전용면적(5㎡ 구간)의 공급·전용면적 비율 중앙값으로 추정한 값입니다. 실제와 다를 수 있습니다. 미확인 면적은 계약 전 평면도와 주택형을 확인하세요.</p>'+
+    '<p class="hint">같은 전용면적에 공급면적이 여러 개면 모두 표시합니다. 공고와 단지의 주소·이름·준공 시기를 대조하며 이름이 달라진 경우 실거래 전용면적도 확인합니다.</p><p class="hint">자료 · 국토교통부 건축HUB 전유공용면적, 한국부동산원 청약홈 주택형별 분양정보, 병점역아이파크캐슬·진안골마을주공10단지 단지별 면적표. ㎡ × 0.3025 후 반올림.</p><p class="hint">'+unitDate()+'</p>')
 }
 const freshTrade=d=>d>+meta.months.at(-1)*100+31;
 function monthMark(d){
@@ -47,6 +55,11 @@ const fitCache={},fitLoads=new Map();
 function receiveFit(k,encoded){
   fitCache[k]=unpack(encoded).then(data=>{
     if(data.end!==meta.months.at(-1)||(data.asof||null)!==(meta.feed?.asof||null))throw Error('Snapshot changed');
+    if(data.gross){
+      if(data.gross.length!==data.rows.length)throw Error('Mismatched supply areas');
+      data.gross.forEach((g,i)=>{if(g)data.rows[i].ledger=g/1e4});
+      delete data.gross
+    }
     return data
   });
   fitCache[k].catch(()=>{})

@@ -35,6 +35,13 @@ jobs:
           path: .public-inputs
           key: boda-stats-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: boda-stats-v1-
+      - name: Restore verified floor areas
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .ledger-cache/registry.gz
+          key: boda-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: boda-ledger-v1-
       - name: Keep notice results local to this build
         run: echo "BODA_NOTICE_DIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Update public data and check the SEMAS quarterly release
@@ -65,6 +72,7 @@ jobs:
         run: |
           env -u BODA_NOTICE_DIR python tests/test_sync_public.py
           python tests/test_plans.py
+          python tests/test_ledger.py
       - name: Validate
         run: python tools/verify.py
       - uses: actions/cache/save@v4

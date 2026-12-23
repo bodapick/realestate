@@ -50,6 +50,8 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   await click('.proof [data-do=method]');await click('.monthlyAudit summary');
   assert.equal(await p.locator('.monthlyAudit table:first-of-type tbody tr').count(),19);
   assert.match(await text('.monthlyAudit .surge'),/예상했으나 미달/);
+  assert.match(await text('.monthlyAudit .surge'),/급등 예상 중 적중/);
+  assert.match(await text('.monthlyAudit'),/상승을 예상했지만 오르지 않은 경우/);
   await fit();await click('.monthlyAudit summary');await click('.compareAudit summary');
   assert.ok(await p.locator('.compareAudit tbody tr').count()>1);await fit();await click('#pophead button');
   await click('.outLinks [data-do=research]');await click('.scoreProof summary');await fit();assert.match(await text('.driverCheck'),/상환/);

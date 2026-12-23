@@ -77,7 +77,9 @@ function monthlyReview(report){
     '<table class="surge"><thead><tr><th>결과</th><th>기존</th><th>현재</th></tr></thead><tbody>'+
     '<tr><td>급등 예상</td>'+flags.map(v=>'<td>'+num(v)+'건</td>').join('')+'</tr>'+
     '<tr><td>실제 급등 중 적중</td>'+hits.map(v=>'<td>'+performance(v,errors[0])+'</td>').join('')+'</tr>'+
+    '<tr><td>급등 예상 중 적중</td>'+hits.map((v,j)=>'<td>'+performance(v,flags[j])+'</td>').join('')+'</tr>'+
     '<tr><td>예상했으나 미달</td>'+flags.map((v,j)=>'<td>'+num(v-hits[j])+'건</td>').join('')+'</tr></tbody></table>'+
+    (report.surge.wrong?'<h3>상승을 예상했지만 오르지 않은 경우</h3><p>기존 '+performance(report.surge.wrong[0],report.surge.rises[0])+' → 현재 '+performance(report.surge.wrong[1],report.surge.rises[1])+'입니다. 상승 예상 중 보합·하락한 비율입니다.</p><p>실제 상승을 맞힌 건수는 '+report.surge.rises.map((n,j)=>num(n-report.surge.wrong[j])+'건').join(' → ')+'입니다. 7% 이상 상승을 예상했는데 보합·하락한 경우는 '+num(report.surge.flat[0])+'건 → '+num(report.surge.flat[1])+'건입니다.</p>':'')+
     '<p>예상가와 실제 가격은 각각 6개월 매매 중앙값을 기준으로 합니다. 과거 자료로 조정한 식이어서 향후 정확도와 다를 수 있습니다.</p></details>'
 }
 function changeReport(db){
@@ -183,6 +185,7 @@ function rateArchive(data,h){
     kv('기존 식 → 새 전망',r[1]+'% → '+r[2]+'%')+kv('보합 가정',r[3]+'%')+
     [['2017~19년',archive.early],['2021~23년',archive.recent]].map(([title,x])=>kv(title+' · '+num(x[0])+'건',x[1]+'% → '+x[2]+'%')).join('')+
     kv('분기 사이 '+(archive.monthCount??Object.keys(archive.monthlyCuts).length)+'개월',archive.monthly[1]+'% → '+archive.monthly[2]+'%')+
+    (archive.surge?'<p class="hint">분기와 중간 월을 합쳐 상승을 예상했지만 오르지 않은 사례 '+archive.surge.wrong.map(v=>num(v)+'건').join(' → ')+'. 7% 이상 상승 적중 '+archive.surge.hits.map(v=>num(v)+'건').join(' → ')+', 급등을 예상했지만 미달한 사례 '+archive.surge.flags.map((v,j)=>num(v-archive.surge.hits[j])+'건').join(' → ')+'.</p>':'')+
     '<table><thead><tr><th>기준 월</th><th>금리 변화</th><th>전망</th><th>보합</th></tr></thead><tbody>'+
     dates.map(d=>{const x=archive.cuts[d];return '<tr><td>'+ym(d)+'</td><td>+'+x[0]+'%p</td><td>'+x[3]+'%</td><td>'+x[4]+'%</td></tr>'}).join('')+'</tbody></table>'+
     '<p class="hint">두 인상기의 과거 결과를 보고 보정했습니다. 단지와 기간이 겹쳐 독립된 검증이 아니며 금리의 인과 효과를 뜻하지 않습니다.</p>'+

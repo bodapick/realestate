@@ -83,6 +83,10 @@ function renderDetail(){
   if(!feedOK(a)||daysOld(meta.feed.asof)>2)html+='<button data-do="info" class="ageNote">'+icon('info',14)+(feedOK(a)?'갱신 지연 · '+esc(meta.feed.asof.slice(0,10))+' 집계':'최근 월 미수록 · '+asOf()+'까지')+'</button>';
   const facts='<div class="facts">'+(a[6]?a[6]+'년 준공':'준공연도 미상')+'<i></i>'+(a[9]===1?(atlas?.detail[a[2]]?.[0]||a.card?.label||'단지 위치 추정'):a[9]===2?'읍면동 중심 · 단지 좌표 미확인':'시군구 중심 · 단지 좌표 미확인')+'</div>';
   if(sizes.length)html+='<div class="row sizeLine"><button class="unitHelp" data-do="unitGuide">평형 '+icon('info',14)+'</button>'+selectSize+'</div>';
+  if(state.panel==='actual'&&last){
+    const unit=unitInfo(a,last[1]);
+    if(unit.known&&unit.matches.length===1)html+='<button class="unitHelp" data-do="unitGuide">최근 거래 · 전용 '+last[1]+'㎡ → 공급 '+unit.matches[0][1]+'㎡ · '+(unit.ledger?'대장 산출':'면적표')+icon('info',13)+'</button>'
+  }
   if(state.panel==='actual')html+=pricePair(last)+quickInsight(a)+nearbyOffers('detail')+'<div class="simpleActions">'+button('quick',icon('pin',15)+'주변 시설')+button('travel','길찾기')+'<button data-do="deals">거래 내역 '+icon('down',14)+'</button></div>';
 
   if(state.panel==='actual')html+=userPosition(a);

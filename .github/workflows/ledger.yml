@@ -1,0 +1,36 @@
+name: Boda national floor areas
+on:
+  schedule:
+    - cron: "15 18 * * 2"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: boda-ledger
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Restore verified floor areas
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .ledger-cache/registry.gz
+          key: boda-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: boda-ledger-v1-
+      - name: Check monthly publication
+        id: ledger
+        run: python tools/refresh_ledger.py
+      - uses: actions/cache/save@v4
+        if: steps.ledger.outputs.updated == '1'
+        with:
+          path: .ledger-cache/registry.gz
+          key: boda-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}

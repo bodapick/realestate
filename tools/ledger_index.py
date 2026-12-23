@@ -1,0 +1,155 @@
+"""Join apartment floor areas to unique ordinary lots. Preserve multiple plans.
+The public registry records wall, hall, elevator, parking and amenity areas
+separately. The sum of all shared areas would be the wrong quantity.
+"""
+import gzip,json,re,sys
+from pathlib import Path
+from collections import defaultdict,Counter
+from functools import lru_cache
+from decimal import Decimal
+from current import read,clean
+from unit_index import unit_key
+
+BASE=Path(__file__).parent/'baseline'/'ledger.json.gz'
+# Positive list only. A mixed use or an unclassified main-building common
+# component invalidates the unit, unless it clearly belongs outside supply.
+MAIN=re.compile(r'(?:주거공용(?:면적|부분)?|공용면적|공용부분|공유부분|공동|주거|공용|공유|부분|면적|아파트|주동|주택|각층|지상|내부|외부|세대|층별|실내|공동주택|공통|기타|등|및|전용|벽체|내벽|외벽|벽|공벽|계단실|계단|전실|계단참|엘리베이터|엘레베이터|승강기|승강로|승강장|엘리베이타|엘레베이타|엘리베이트|ev|elevator|elev|홀|hall|호올|복도|통로|현관|출입구|로비|방풍실|실|코아|코어|비상용|피난|비상|승용|장애인용|공동현관|공용현관|일층|1층|1f|ps|pd|ad|eps|tps|설비공간|파이프샤프트|공용부|공용벽)+')
+ACCESS=re.compile('계단|복도|승강|엘[리레]베이|ev|elev|홀|hall|현관|주거공용|로비|코어|코아')
+EXCLUDE=re.compile('mdf|가스정압|수위실|주차|주민|지하|경비|관리|발전|기계|전기|펌프|체육|운동|근린|상가|저수|창고|기전|놀이터|안내|어린이|보육|경로|노인|독서|주민|쓰레기|분리|재활용|커뮤니티|복리|시설|휘트니스|공중|대피소|대피호|방재|문고|도서|자전거|골프|공동구|복지|오물|센타|센터|종교|독립|정화조|보안|화장실|옥탑|우편물|공용부대|기타공용')
+@lru_cache(maxsize=60000)
+def category(floor,side,label):
+    key=clean(label)
+    if floor=='10':return 0
+    access=ACCESS.search(key)
+    if EXCLUDE.search(key):
+        return -1 if access and side=='0' else 0
+    if side!='0':return -1 if access else 0
+    if floor not in ('','20','40') or not key or not MAIN.fullmatch(key):return -1
+    return 2 if access else 1
+
+def derive(net,parts):
+    common=0
+    access=False
+    if len(parts)%4:return
+    for j in range(0,len(parts),4):
+        floor,side,label,size=parts[j:j+4]
+        kind=category(floor,side,label)
+        if kind<0:return
+        if kind:
+            area=int(Decimal(size)*10000)
+            if area<=0:return
+            common+=area
+            access|=kind==2
+    if access and .08*net<=common<=.72*net:
+        return net+common
+
+def addresses(db):
+    lots=defaultdict(list)
+    for a in db['names']:
+        if not a[4] or not re.fullmatch(r'\d+(?:-\d+)?',str(a[5])):continue
+        for code in {a[0],a[2].split('-')[0]}:
+            lots[code,a[4].split()[-1],str(a[5])].append(a)
+    return lots
+
+def match(lots,address,name,code,main,sub):
+    if not main.isdigit() or not sub.isdigit() or not int(main):return
+    lot=str(int(main))+('-'+str(int(sub)) if int(sub) else '')
+    parts=address.split()
+    if len(parts)<3 or parts[-1].removesuffix('번지')!=lot:return
+    candidates=[a for a in lots.get((code,parts[-2],lot),()) if address.endswith(' '+a[4]+' '+parts[-1])]
+    if len(candidates)>1:
+        candidates=[a for a in candidates if clean(a[3])==clean(name)]
+    if len(candidates)==1:return candidates[0][2]
+
+def compile_units(path,db):
+    lots=addresses(db)
+    resolve=lru_cache(maxsize=250000)(lambda *a:match(lots,*a))
+    count=defaultdict(Counter)
+    flags=Counter()
+    with gzip.open(path,'rt',encoding='utf8') as rows:
+        for line in rows:
+            n,address,name,code,dong,main,sub,area,*parts=line.rstrip('\n').split('|')
+            size=unit_key(area)
+            if not 100000<=size<=3000000:continue
+            uid=resolve(address,name,code,main,sub)
+            if not uid:continue
+            gross=derive(size,parts)
+            count[uid,size][gross]+=int(n)
+    out=defaultdict(list)
+    for (uid,size),values in count.items():
+        total=sum(values.values())
+        valid=[(g,num) for g,num in values.items() if g and num>=5]
+        # Require a consistent area across independent units. Do not pick a
+        # winner among two different layouts or silently ignore many unknowns.
+        if len(valid)!=1 or valid[0][1]<.95*total or any(
+            g and g!=valid[0][0] and count>=2 for g,count in values.items()):
+            flags['ambiguous or sparse']+=1
+            continue
+        gross,n=valid[0]
+        out[uid].append([size/10000,gross/10000,n])
+    print('Ledger',len(count),'candidates',len(out),'buildings',sum(map(len,out.values())),flags,flush=True)
+    return {k:sorted(v) for k,v in out.items()}
+
+def audit(units,plans):
+    errors=[]
+    for uid,items in units.items():
+        for net,gross,n in items:
+            refs=[g for area,g in plans.get(uid,[]) if unit_key(net)==unit_key(area)]
+            if refs:errors.append((min(abs(g-gross) for g in refs),uid,net,gross,refs,n))
+    print('Overlapping plans',len(errors),'within 0.1 / 1 sqm, same pyeong',
+          sum(e<=.1 for e,*_ in errors),sum(e<=1 for e,*_ in errors),
+          sum(any(round(g*.3025)==round(r*.3025) for r in refs) for _,_,_,g,refs,_ in errors))
+    return sorted(errors,reverse=True)
+
+CACHE=Path('.ledger-cache/registry.gz')
+
+def validate(period,units,plans):
+    if not re.fullmatch(r'20[0-9]{2}(?:0[1-9]|1[0-2])',period) or len(units)<5000:
+        raise ValueError('Incomplete ledger')
+    for uid,rows in units.items():
+        if not rows or len({unit_key(r[0]) for r in rows})!=len(rows):
+            raise ValueError('Ambiguous ledger')
+        for net,gross,n in rows:
+            if not (10<=net<=300 and 1.079*net<=gross<=1.721*net and n>=5):
+                raise ValueError('Invalid area')
+    sample=audit(units,plans)
+    if len(sample)<500 or sum(e<=1 for e,*_ in sample)<.90*len(sample):
+        raise ValueError('Reference check failed')
+    return period,units
+
+def load_ledger(plans):
+    period,units=validate(*json.loads(gzip.decompress(BASE.read_bytes())),plans)
+    if CACHE.exists():
+        try:
+            newer,rows=json.loads(gzip.decompress(CACHE.read_bytes()))
+            if newer>period and len(rows)>=len(units)*.9:
+                period,units=validate(newer,rows,plans)
+        except (ValueError,TypeError,AttributeError,IndexError,KeyError,EOFError,OSError) as e:
+            print('Rejected ledger cache',type(e).__name__)
+    print('Registry snapshot',period,len(units),'complexes',sum(map(len,units.values())),'areas')
+    return period,units
+
+def trusted(units,plans):
+    # A large discrepancy can indicate a different convention or lot, even
+    # for other net areas at the same complex. Keep only the plan there.
+    suspect={uid for uid,rows in units.items() if uid in plans
+             for net,gross,n in rows
+             if (refs:=[g for area,g in plans[uid] if unit_key(net)==unit_key(area)])
+             and min(abs(g-gross) for g in refs)>1}
+    print('Registry complexes withheld for disagreement',len(suspect))
+    return {k:v for k,v in units.items() if k not in suspect}
+
+def attach(packs,names,units):
+    # Parallel columns stay out of the first viewport and ranking rows.
+    lookup={(uid,unit_key(net)):unit_key(gross)
+            for uid,items in units.items() for net,gross,n in items}
+    for k in ('fitSale','fitRent'):
+        packs[k]['gross']=[lookup.get((names[r[0]][2],unit_key(r[2])),0) for r in packs[k]['rows']]
+
+if __name__=='__main__':
+    path,period,target=sys.argv[1:]
+    data=compile_units(path,read('catalog'))
+    ref=json.loads(Path('site/unit-data.js').read_text('utf8').split('=',1)[1].strip().rstrip(';'))[1]
+    errors=audit(data,ref)
+    print('Largest differences',errors[:5])
+    Path(target).write_bytes(gzip.compress(json.dumps([period,data],separators=(',',':')).encode(),mtime=0))

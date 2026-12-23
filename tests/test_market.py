@@ -36,6 +36,27 @@ class EconomyTests(unittest.TestCase):
         sample[2]=(4,48000,12,0)
         self.assertAlmostEqual(price_mix(sample,45000)[1],.25*__import__('math').log(46500/45000))
 
+    def test_spread_and_surge(self):
+        from insights import check_demand,surge_review
+        self.assertEqual(check_demand(.04,45000,84,0,0,None,0),.04)
+        self.assertEqual(check_demand(.04,45000,84,0,0,.1,.25),.04)
+        self.assertLess(check_demand(.02,45000,84,0,-.01,.01,0),.02)
+        self.assertLess(check_demand(.1,45000,84,0,.01,.01,0),.1)
+        self.assertEqual(check_demand(.249,200000,84,0,.05,.01,-.5),.25)
+        result=surge_review([(0,.09,-.02),(.15,.01,.12),(.04,-.01,.10)])
+        self.assertEqual(result['wrong'],[1,0])
+        self.assertEqual(result['flat'],[1,0])
+        self.assertEqual(result['hits'],[0,1])
+
+    def test_tightening_demand(self):
+        from insights import tightening_demand as check
+        steady=[.01,20,20,0,0,0]
+        self.assertEqual(check(.03,45000,100,.01,.01,.75,steady),.03)
+        self.assertEqual(check(.03,45000,100,.01,None,.75,steady),.03)
+        self.assertLess(check(.03,45000,100,.01,.02,.75,[-.04,60,20]),.02)
+        self.assertGreater(check(.03,45000,100,.01,0,.75,[.05,20,60]),.04)
+        self.assertEqual(check(.24,45000,100,.01,0,.75,[.1,20,200]),.25)
+
     def test_volume_window(self):
         past=[(1,100),(3,110),(4,120),(6,130)]
         trades=past+[(7,900),(9,50)]

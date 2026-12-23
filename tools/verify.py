@@ -168,7 +168,9 @@ for horizon,series in stats['eval'].items():
         assert len(monthly)==19 and set(series['cuts'])<=monthly.keys()
         assert sum(row[0] for row in monthly.values())==series['pooled'][0]==n+series['extra'][0]
         spike=series['surge']
-        assert all(0<=x<=min(y,spike['errors'][0]) for x,y in zip(spike['hits'],spike['flags']))
+        for check in (spike,earlier['surge']):
+            assert all(0<=x<=min(y,check['errors'][0]) for x,y in zip(check['hits'],check['flags']))
+            assert all(0<=z<=x<=y for x,y,z in zip(check['wrong'],check['rises'],check['flat']))
     assert sum(row[1] for row in earlier['cuts'].values())==earlier['sum'][0]
     assert len(earlier['cuts'])==12 and earlier['early'][0]+earlier['recent'][0]==earlier['sum'][0] and all(v[0]>0 for v in earlier['cuts'].values())
     assert all(0<=v<100 for v in earlier['sum'][1:])
@@ -287,7 +289,7 @@ for i,a in enumerate(d['names']):
                     recent=median(v[2] for v in g[:count3])
                     prior=median(v[2] for v in g[count3:count6])
                     assert abs((recent/prior-1)*10000-pred[0])<=.500001
-                    _,region,shift,pace,sale,signals=stats['audit'][a[0]]['history'][-1]
+                    _,region,shift,pace,sale,signals,lease_index=stats['audit'][a[0]]['history'][-1]
                     signal=max(-.12,min(.12,2*math.log(recent/prior)))
                     adjust=.35*pred[1]/(pred[1]+5)*(signal-region)
                     for j,(weight,local) in enumerate(((.95,.95),(1.35,.8),(1.7,.55))):
@@ -346,7 +348,27 @@ for i,a in enumerate(d['names']):
                                 if not floor_change and 2<=len(broker)<count6:
                                     ratio=median(v[2] for v in broker)/base
                                     growth+=min(.01,max(-.01,.25*math.log(ratio)))
-                            growth+=floor_change
+                            growth=max(-.25,min(.25,growth+floor_change))
+                            if b and shift and shift>0:
+                                fast,left,right=signals[:3]
+                                change=min(.015,max(-.015,.3*(fast-sale)))
+                                change+=min(.004,max(-.004,(sale-lease_index)/10))
+                                change+=min(.007,max(-.007,.01*math.log((50+right)/(50+left))))
+                                if shift<=.25 and abs(growth)<.06:
+                                    change+=min(.01,max(-.01,.01*math.log(base/(450*b))))*(1-abs(growth)/.06)
+                                growth+=change
+                            elif b and shift is not None:
+                                price_m=base/b
+                                gap=max(-.04,min(.04,sale-lease_index))
+                                extra=gap*(.10 if gap>=0 else .25)
+                                if price_m>450 and sale<0:
+                                    cut=min(1,-100*sale)*min(1,max(0,(800-price_m)/300))
+                                    extra-=.005*min(1,math.log(price_m/450))*cut
+                                heat=min(1,max(0,(growth-.02)*20))
+                                change=.03*max(-1,min(1,math.log(price_m/1000)))-.02*shift
+                                extra+=heat*max(-.03,min(.03,change))
+                                extra-=shift*.01*min(1,max(0,(price_m-650)/350))
+                                growth+=extra
                         raw=10000*math.expm1(min(.25,max(-.25,growth)))
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1

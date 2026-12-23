@@ -207,11 +207,16 @@ def local_summaries(src, out, versions):
     # Compact, optional sale and deposit indices share one amenity/rail table.
     from match_index import compile_matches
     packs=compile_matches(catalog,stats,atlas,context,decode(folder/'peers.js'),decode(folder/'rolling.js'))
+    from ledger_index import load_ledger,attach,trusted
+    units=(src/'unit-data.js').read_text('utf8').strip().split('=',1)[1].rstrip(';')
+    catalog['units']=json.loads(units)
+    period,ledger=load_ledger(catalog['units'][1])
+    ledger=trusted(ledger,catalog['units'][1])
+    catalog['units'][2]['ledger']=[len(ledger),period]
+    attach(packs,catalog['names'],ledger)
     for key,values in packs.items():
         (folder/(key+'.js')).write_bytes(f"receiveFit('{key}','{packed(values)}');\n".encode())
     del packs
-    units=(src/'unit-data.js').read_text('utf8').strip().split('=',1)[1].rstrip(';')
-    catalog['units']=json.loads(units)
     # file:// and blocked binary fetches use the script fallback.
     (folder/'catalog.js').write_bytes(f"initCatalog('{packed(catalog)}');\n".encode())
     latest=write_catalog(folder,catalog)
@@ -275,6 +280,7 @@ def local_summaries(src, out, versions):
             'peers': peers['peers'].get(str(i)),
             'rank': ranks[i], 'pred': stats['pred'].get(str(i)),
         }
+        if key in ledger:districts[code][i]['ledger']=ledger[key]
     economy = {k:v for k,v in forces.items() if k not in ('rows','links','other','milestones')}
     # The detail panel compares pooled off-quarter errors. Keep the full
     # per-month audit in the source, without repeating it in every district.

@@ -19,6 +19,11 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
     return [floorMix(sample,100),floorMix([...sample,[0,0,123,11]],100)]
   });
   assert.equal(correction[0],.35*Math.log(1.05));assert.equal(correction[1],0);
+  assert.equal(await p.evaluate(()=>{
+    const pressure=demandCheck(.03,45000,100,['202611',0,.75,0,.01,[-.04,60,20],.02]);
+    const relief=demandCheck(.03,45000,100,['202611',0,.75,0,.01,[.05,20,60],0]);
+    return pressure<.02&&relief>.04
+  }),true);
   await click('.previewF');await wait('.priceOut');await fit();await shot('summary');
   assert.equal(hits('outlook'),1);
   assert.equal(await p.locator('.outTargets button').count(),3);

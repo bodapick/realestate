@@ -175,7 +175,38 @@ def refine(v,j,region,shift,signal,recent=0,offset=0,drift=0,last=0):
         v+=tilt+.15*max(-.05,min(.05,last))+weak*(.35*anchor-.55*v)
     return min(.25,max(-.25,v))
 
-def model(records,region,shift,pace,sale,signals):
+def check_demand(previous,price,band,region,sale,rent,shift):
+    """One-year correction from observations available at the forecast origin."""
+    if not band or rent is None or shift is None or shift>0:return previous
+    unit=price/band
+    clamp=lambda x:max(0,min(1,x))
+    # A rising deposit index by itself is weak evidence of buying demand.
+    spread=max(-.04,min(.04,sale-rent))
+    correction=spread*(.25 if spread<0 else .10)
+    premium=max(0,tier_effect(price,band,region))
+    correction-=.5*premium*clamp(-sale/.01)*clamp((800-unit)/300)
+    # A lower policy rate does not imply a jump. Only modulate an existing
+    # upswing, smoothly, and cap its extra effect at three log points.
+    impulse=.03*max(-1,min(1,math.log(unit/1000)))-.02*shift
+    correction+=clamp((previous-.02)/.05)*max(-.03,min(.03,impulse))
+    correction-=.01*shift*clamp((unit-650)/350)
+    return max(-.25,min(.25,previous+correction))
+
+def tightening_demand(previous,price,band,sale,rent,shift,signals):
+    """Use only signals present in both historical tightening cycles."""
+    if not shift or shift<=0 or rent is None or not band:return previous
+    fast,left,right=signals[:3]
+    acceleration=min(.05,max(-.05,fast-sale))
+    spread=min(.04,max(-.04,sale-rent))
+    volume=min(.7,max(-.7,math.log((right+50)/(left+50))))
+    correction=.30*acceleration+.10*spread+.01*volume
+    if shift<=.25:
+        # No price-level premium for strong trends or larger rate changes.
+        tier=min(1,max(-1,math.log(price/band/450)))
+        correction+=.01*tier*max(0,1-abs(previous)/.06)
+    return min(.25,max(-.25,previous+correction))
+
+def model(records,region,shift,pace,sale,signals,rent=None):
     scale=min(1,max(.15,abs(region)/.02))
     signal=pulse(signals,pace,region)
     for i,b,price,x,n,recent,offset,drift,last,floors in records:
@@ -186,14 +217,16 @@ def model(records,region,shift,pace,sale,signals):
         previous=calibrate(legacy,region,recent,offset,drift)
         control=[stabilize(v,j,region,shift,pace,sale,recent,offset) for j,v in enumerate(previous)]
         updated=[refine(v,j,region,shift,signal,recent,offset,drift,last) for j,v in enumerate(control)]
-        # Current feeds compare the one-year forecast with the immediately
-        # preceding floor-only release. Older rate-cycle archives don't carry
-        # transaction modes and keep their original comparator.
+        # Replay the preceding model on identical trades. Tightening
+        # archives lack transaction types, so both versions use floors.
         if floors[1] is not None and not (shift and shift>0):
-            control[1]=min(.25,updated[1]+floors[0])
-            updated[1]=min(.25,max(-.25,updated[1]+floors[1]+tier_effect(price,b,region)))
+            control[1]=min(.25,max(-.25,updated[1]+floors[1]+tier_effect(price,b,region)))
+            updated[1]=check_demand(control[1],price,b,region,sale,rent,shift)
         else:
             updated[1]=min(.25,updated[1]+floors[0])
+            if shift and shift>0 and rent is not None:
+                control[1]=updated[1]
+                updated[1]=tightening_demand(control[1],price,b,sale,rent,shift,signals)
         yield i,b,price,x,n,updated,control
 def evaluate(vals):
     model_errors=sorted(abs(e) for e,base in vals)
@@ -223,7 +256,11 @@ def surge_review(values):
     # Retrospective diagnostic only. Never feed the realized subset back into a forecast.
     threshold=math.log(1.07)
     jumps=[v for v in values if v[0]>=threshold]
+    # Use unrounded log changes in both arms, including the zero threshold.
     return dict(errors=comparison(jumps)[:4],
+                rises=[sum(v[j]>0 for v in values) for j in (1,2)],
+                wrong=[sum(v[j]>0 and v[0]<=0 for v in values) for j in (1,2)],
+                flat=[sum(v[j]>=threshold and v[0]<=0 for v in values) for j in (1,2)],
                 hits=[sum(v[j]>=threshold for v in jumps) for j in (1,2)],
                 flags=[sum(v[j]>=threshold for v in values) for j in (1,2)])
 def run(file,macro=None):
@@ -271,7 +308,7 @@ def run(file,macro=None):
             change=indexes(prov,city,months[cut-1])
             signals,peer,n=trend(groups,cut)
             region=region_signal(peer,change)
-            inputs=region,rate_change(months[cut-1]),change[4],change[0],activity(signals,volumes,cut,change[5])
+            inputs=region,rate_change(months[cut-1]),change[4],change[0],activity(signals,volumes,cut,change[5]),change[1]
             # Check the locked formula at the intermediate monthly origins.
             # They overlap the main sample and are not a prospective test.
             if cut%3:

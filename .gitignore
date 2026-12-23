@@ -5,6 +5,7 @@ __pycache__/
 .DS_Store
 *.log
 .public-inputs/
+.ledger-cache/
 dist/
 *.zip
 BODA.html
