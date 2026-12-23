@@ -35,7 +35,7 @@ function setPointFor(a,p){
 }
 function restorePositions(){
  const pins=readPins();
- for(const a of all)if(validPos(pins[a[2]]))setPointFor(a,pins[a[2]]);
+ for(const [key,pos] of Object.entries(pins)){const a=byKey.get(key);if(a)setPointFor(a,pos)}
  if(chosen?.manual)center()
 }
 function setLocalPosition(pos){

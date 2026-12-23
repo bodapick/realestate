@@ -14,6 +14,24 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   const fit=async()=>assert.deepEqual(await p.evaluate(()=>['body','#dashboard','#detail','.mfFrame','#mfSide','.mfCard','#matchForm'].filter(k=>{
      const el=document.querySelector(k);return el?.clientWidth&&el.scrollWidth>el.clientWidth+2
   })),[]);
+  const checkOffers=async(type,cap)=>{
+    const links=p.locator('.mfCard').first().locator('.mfOffers a');
+    assert.equal(await links.count(),2);
+    const info=await p.locator('.mfCard .mfPrice').first().innerText();
+    const size=Math.floor(+info.match(/전용 ([0-9.]+)㎡/)[1]);
+    for(const i of [0,1]){
+      const a=links.nth(i);
+      const u=new URL(await a.getAttribute('href'));
+      assert.equal(u.origin+u.pathname,'https://fin.land.naver.com/map/redirect');
+      assert.equal(u.searchParams.get('tradeTypes'),type?'B1':'A1');
+      assert.equal(u.searchParams.get(type?'warrantyPrice':'dealPrice'),i||!cap?null:'0-'+cap);
+      assert.equal(u.searchParams.get(type?'dealPrice':'warrantyPrice'),null);
+      assert.equal(u.searchParams.get('space'),i?null:size+'-'+(size+1));
+      assert.equal(await a.getAttribute('rel'),'noopener noreferrer');
+      assert.equal(await a.getAttribute('target'),'_blank')
+    }
+    assert.ok(!requests.some(x=>x.includes('naver.com/')))
+  };
   const apply=async()=>{await click('#matchForm [type=submit]');await wait('.mfResultBar')};
   await p.goto(process.argv[2]+'#apt=41590-47&type=sale',{waitUntil:'domcontentloaded'});
   await wait('.deals tbody');await snap('unit');
@@ -31,6 +49,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   if(await p.locator('.mfEmpty').count()){await click('[data-fit=relaxBudget]');await wait('.mfCard')}
   await wait('.mfCard');
   assert.match(await text('.mfResultBar'),/강남역/);
+  await checkOffers(0,await p.locator('[name=cap]').inputValue()*100000000);
   await click('.mfCard summary');await fit();await snap('reason');
   if(!process.argv[2].startsWith('https')){
     await click('[data-fit=check0]');
@@ -45,8 +64,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   await click('.mfBack');await wait('.mfName');assert.equal(await text('.mfName'),name);
   await click('#saved');await wait('.watchPair');assert.match(await text('.watchPair'),/매매/);await click('[data-do=close]');
   await click('[data-fit=edit]');await click('[data-fit=reset]');await click('[data-set=type][data-val="1"]');
-  await pick('province','경기');await pick('code',41595);await apply();
+  await pick('province','경기');await pick('code',41595);await p.fill('[name=cap]','6');await apply();
   await wait('.mfCard');assert.match(await text('.mfCard'),/전세/);
+  await checkOffers(1,600000000);await snap('rent');
   await click('[data-fit=edit]');await p.fill('[name=cap]','0.001');await apply();await wait('.mfEmpty');
   await click('[data-fit=relaxBudget]');await wait('.mfCard');
   await click('[data-fit=edit]');await click('[data-fit=restore]');await wait('.mfResultBar');

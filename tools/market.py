@@ -75,8 +75,8 @@ def representative(d,stats,atlas,ctx,districts):
             if location is None:continue
             loc[i]=location
             bands=defaultdict(list)
-            for day,area,price,*_ in rows[a[1]][0]:
-                bands[int(area)].append((months[day//100],price))
+            for day,area,price,floor,*_ in rows[a[1]][0]:
+                bands[int(area)].append((months[day//100],price,floor))
             for b,obs in bands.items():
                 if len(obs)<3:continue
                 series[i,b]=obs
@@ -95,7 +95,7 @@ def representative(d,stats,atlas,ctx,districts):
                     if when<=cut-6:break
                     if when<=cut:first.setdefault((i,int(area)),ix)
             for i,b,base,_,_,logs,control in model(trend(groups,cut)[0],*inputs):
-                count=sum(cut-6<m<=cut for m,_ in series[i,b])
+                count=sum(cut-6<m<=cut for m,_,_ in series[i,b])
                 if i not in picks or (count,-first[i,b])>(picks[i][0],-first[i,picks[i][1]]):
                     picks[i]=(count,b,base,logs,control)
             for j,h in enumerate(H):
@@ -103,7 +103,7 @@ def representative(d,stats,atlas,ctx,districts):
                 batch=[]
                 for i,(count,b,base,logs,control) in picks.items():
                     v=scores(base,bp(logs[j])/100,bp(control[j])/100,inputs,h,loc[i],local,count)
-                    follow=[p for m,p in series[i,b] if cut+h-6<m<=cut+h]
+                    follow=[p for m,p,_ in series[i,b] if cut+h-6<m<=cut+h]
                     actual=100*(median(follow)/base-1) if len(follow)>=3 else None
                     batch.append(((v[6],v[0],v[2]),count,i,actual))
                 collect(local_results[h],batch)
@@ -140,7 +140,7 @@ def compare(d,stats,atlas,ctx,districts,freeze):
         local=context(ctx['places'][code],annual[city[code]],jobs)
         groups=[];loc={};series={}
         for i,a in homes:
-            trades=[(months[day//100],p) for day,area,p,*_ in rows[a[1]][0] if int(area)==84]
+            trades=[(months[day//100],p,f) for day,area,p,f,*_ in rows[a[1]][0] if int(area)==84]
             if a[2] in past.get('keys',{}):actuals[a[2]]=trades
             if len(trades)<3 or len(local)<2:continue
             location=grade(a,atlas,ctx['nearby'].get(str(i)))
@@ -153,14 +153,14 @@ def compare(d,stats,atlas,ctx,districts,freeze):
             board={h:[] for h in H}
             for i,b,base,x,n,logs,old in model(trend(groups,cut)[0],*inputs):
                 trades=series[i]
-                count=sum(cut-6<m<=cut for m,p in trades)
+                count=sum(cut-6<m<=cut for m,p,_ in trades)
                 values=[scores(base,bp(v)/100,bp(o)/100,inputs,h,loc[i],local,count) for h,v,o in zip(H,logs,old)]
                 if cut==36:
                     if freeze:saved[code].append([d['names'][i][2],base,count,[v[:3] for v in values]])
                     continue
                 for h,score in zip(H,values):
                     if cut+h>36:continue
-                    obs=[p for m,p in trades if cut+h-6<m<=cut+h]
+                    obs=[p for m,p,_ in trades if cut+h-6<m<=cut+h]
                     board[h].append((score,count,i,100*(median(obs)/base-1) if len(obs)>=3 else None))
             for h in H:
                 collect(back[h],board[h])
@@ -179,7 +179,7 @@ def compare(d,stats,atlas,ctx,districts,freeze):
         for group in past['rows'].values():
             entries=[]
             for i,(key,base,count,values) in enumerate(group):
-                obs=[p for m,p in actuals.get(key,[]) if months[target]-6<m<=months[target]]
+                obs=[p for m,p,_ in actuals.get(key,[]) if months[target]-6<m<=months[target]]
                 entries.append((values[idx],count,i,100*(median(obs)/base-1) if len(obs)>=3 else None))
             collect(buckets,entries)
         verified[h]=[summary(v) for v in buckets]

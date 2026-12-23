@@ -53,16 +53,16 @@ def build(archive,book):
             for i,groups in enumerate(series):
                 for g in groups:
                     if g['t']!='매매':continue
-                    for day,_,price,rent,*_ in g['r']:
+                    for day,floor,price,rent,*_ in g['r']:
                         if '2016-12'<=day<'2025-12' and price and not rent:
                             mo=number(day.replace('-',''))
-                            data[i,int(g['a'])].append((mo,price))
+                            data[i,int(g['a'])].append((mo,price,floor))
                             volumes[mo]+=1
             groups=[(i,b,v) for (i,b),v in data.items() if len(v)>=3]
             for _,_,v in groups:
                 for m in events:
-                    left=[p for day,p in v if m-3<=day<m]
-                    right=[p for day,p in v if m<day<=m+3]
+                    left=[p for day,p,_ in v if m-3<=day<m]
+                    right=[p for day,p,_ in v if m<day<=m+3]
                     if min(len(left),len(right))>=3:samples[m].append(100*(median(right)/median(left)-1))
             for cut in cuts:
                 signal,peer,_=trend(groups,cut)
@@ -71,7 +71,7 @@ def build(archive,book):
                 signals=activity(signal,volumes,cut,change[5])
                 for i,b,base,x,n,pred,old in model(signal,region,shifts[cut],change[4],change[0],signals):
                     for h,before,after in zip(H,old,pred):
-                        obs=[p for day,p in data[i,b] if cut+h-6<day<=cut+h]
+                        obs=[p for day,p,_ in data[i,b] if cut+h-6<day<=cut+h]
                         if len(obs)<3:continue
                         truth=math.log(median(obs)/base)
                         audit[h][cut].append(tuple(100*abs(math.expm1(t-truth)) for t in (before,after,0)))

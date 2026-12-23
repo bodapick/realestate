@@ -77,7 +77,7 @@ function bindAptTip(marker,a,deal,above,below=0){
     const label=[a[3],address,deal.label,deal.price==null?'':money(deal.price)+'원',deal.unit,deal.note].filter(Boolean);
     el.setAttribute('aria-label',label.join(' · '));
   }
-  if(!aptHover.matches)return;
+  if(firstView||!aptHover.matches)return;
   let timer;
   marker.bindTooltip(()=>aptTipMarkup(a,address,deal),{className:'aptTip',direction:'top',opacity:1});
   marker.on('tooltipopen',({tooltip})=>{

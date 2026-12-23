@@ -35,6 +35,7 @@ async function pageLoad(origin,failBinary=false){
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await page.waitForSelector('.homeRow');
+    await page.waitForFunction(()=>all.length>40000);
     assert.deepEqual(errors,[]);
     assert.match(await page.locator('#browse h1').textContent(),/지도 안 아파트/);
     assert.ok(files.has(failBinary?'/data/catalog.js':'/data/catalog.bin'));

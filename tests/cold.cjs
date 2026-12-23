@@ -15,7 +15,7 @@ const server=http.createServer((req,res)=>{
     cache.set(real,ext==='.bin'?data:zlib.gzipSync(data))
   }
   const body=cache.get(real);
-  res.writeHead(200,{'Content-Type':types[ext],'Content-Length':body.length,'Content-Encoding':ext==='.bin'?'identity':'gzip'});
+  res.writeHead(200,{'Content-Security-Policy':"connect-src 'self'; img-src 'self' data: blob:; font-src 'self'",'Content-Type':types[ext],'Content-Length':body.length,'Content-Encoding':ext==='.bin'?'identity':'gzip'});
   res.end(body)
 });
 async function trial(browser,host,i){
@@ -23,18 +23,30 @@ async function trial(browser,host,i){
   try{
     const errors=[];
     p.on('pageerror',e=>errors.push(e.message));
-    await p.route('**/*',r=>r.request().url().startsWith(host)?r.continue():r.abort());
+    // Browser request interception buffers responses. Keep streaming intact
+    // and block external maps at the loopback server's CSP boundary instead.
+    await p.addInitScript(()=>{
+      const mark=()=>{
+        if(document.querySelector('#browse .homeRow')&&document.querySelector('.leaflet-marker-icon')){
+          window.firstPins??=Math.round(performance.now());
+          if(typeof all!=='undefined'&&all?.length>40000){window.wholeMarket=Math.round(performance.now());return}
+        }
+        requestAnimationFrame(mark)
+      };
+      requestAnimationFrame(mark)
+    });
     const session=await p.context().newCDPSession(p);
     await session.send('Network.enable');
     await session.send('Network.emulateNetworkConditions',{offline:false,latency:80,downloadThroughput:1250000,uploadThroughput:625000});
     await session.send('Emulation.setCPUThrottlingRate',{rate:3});
     await p.goto(host+i+'/',{waitUntil:'commit'});
-    await p.waitForFunction(()=>document.querySelector('#browse .homeRow')&&document.querySelector('.leaflet-marker-icon'));
+    await p.waitForFunction(()=>!!window.wholeMarket);
     const m=await p.evaluate(host=>{
       const entries=performance.getEntriesByType('resource').filter(e=>e.name.startsWith(host));
-      return {ms:Math.round(performance.now()),bytes:entries.reduce((s,e)=>s+e.encodedBodySize,0),count:entries.length,
+      return {ms:window.wholeMarket,first:window.firstPins,bytes:entries.reduce((s,e)=>s+e.encodedBodySize,0),count:entries.length,
         catalog:entries.find(e=>e.name.includes('/catalog.bin'))?.encodedBodySize,homes:all.length,rows:browse.rows.length}
     },host);
+    assert.ok(m.first<=m.ms);
     assert.ok(m.catalog&&m.homes>40000&&m.rows>0);
     assert.deepEqual(errors,[]);
     return m
@@ -52,6 +64,6 @@ async function trial(browser,host,i){
       const m=await trial(browser,host,i);
       runs[i].push(m);console.log(i,JSON.stringify(m))
     }
-    for(const [i,rows] of runs.entries())console.log(i,'median',rows.map(x=>x.ms).sort((a,b)=>a-b)[2])
+    for(const [i,rows] of runs.entries())console.log(i,'median',rows.map(x=>x.ms).sort((a,b)=>a-b)[2],'first',rows.map(x=>x.first).sort((a,b)=>a-b)[2])
   }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1})

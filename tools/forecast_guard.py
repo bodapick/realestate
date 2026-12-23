@@ -16,8 +16,8 @@ def replay():
     for k,units in homes.items():
         data=read(k);series=defaultdict(list)
         for i,j in units:
-            for day,area,p,*_ in data[j][0]:
-                series[i,int(area)].append((months[str(day//100)],p))
+            for day,area,p,f,*_ in data[j][0]:
+                series[i,int(area)].append((months[str(day//100)],p,f))
         groups=[(i,b,seq) for (i,b),seq in series.items() if len(seq)>=3]
         history={}
         for month,*inputs in s['audit'][k]['history']:
@@ -29,7 +29,7 @@ def replay():
             signals,_,_=trend(groups,cut)
             history[cut]=[]
             for i,b,base,x,n,logs,_ in model(signals,*inputs):
-                obs=[p for m,p in series[i,b] if cut+6<m<=cut+12]
+                obs=[p for m,p,_ in series[i,b] if cut+6<m<=cut+12]
                 if len(obs)<3:continue
                 actual=log(median(obs)/base)
                 err=lambda q:100*abs(expm1(q-actual))

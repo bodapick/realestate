@@ -19,6 +19,12 @@ function sizeName(a,b){
   const {label}=unitInfo(a,b,true);
   return (label?label+' · ':'')+bandName(b)
 }
+function unitDate(){
+  const sources=meta.units?.[2]||(typeof unitSources!=='undefined'&&unitSources);
+  if(!sources?.APT)return '';
+  const rows=[['APT','일반'],['Remndr','무순위'],['OPT','임의공급']].filter(([k])=>sources[k]?.[1]);
+  return '공급면적 자료의 최근 공고일 · '+rows.map(([k,title])=>title+' '+esc(sources[k][1])).join(' · ')
+}
 function unitGuide(){
   const rows=[...new Set(records[state.type].map(row=>row[1]))].sort((a,b)=>a-b);
   pop('평형과 전용면적','<p class="hint">평형은 주거 공용면적을 포함한 공급면적 기준입니다. 전용면적은 집 안에서 사용하는 면적입니다. 같은 전용면적도 공급면적은 다를 수 있어요.</p>'+
@@ -26,7 +32,7 @@ function unitGuide(){
       const u=unitInfo(chosen,n);
       return '<tr><td>'+n+'㎡</td><td>'+(u.known?u.matches.map(m=>m[1]+'㎡').join(' / '):'미확인')+'</td><td>'+(u.label||'—')+'</td></tr>'
     }).join('')+'</tbody></table><p class="hint">‘약’은 청약홈 주택형 자료에서 비슷한 전용면적(5㎡ 구간)의 공급·전용면적 비율 중앙값으로 추정한 값입니다. 실제와 다를 수 있습니다. 미확인 면적은 계약 전 평면도와 주택형을 확인하세요.</p>'+
-    '<p class="hint">자료 · 한국부동산원 청약홈 주택형별 분양정보, 병점역아이파크캐슬·진안골마을주공10단지 단지별 면적표. ㎡ × 0.3025 후 반올림.</p>')
+    '<p class="hint">자료 · 한국부동산원 청약홈 주택형별 분양정보, 병점역아이파크캐슬·진안골마을주공10단지 단지별 면적표. ㎡ × 0.3025 후 반올림.</p><p class="hint">'+unitDate()+'</p>')
 }
 const freshTrade=d=>d>+meta.months.at(-1)*100+31;
 function monthMark(d){

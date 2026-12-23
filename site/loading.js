@@ -100,6 +100,7 @@ commands.addCurrent=()=>{
   loadComparison()
 };
 function ensureSearch(){
+  if(firstView)return Promise.resolve(false);
   if(!staged||placesIndex.length)return Promise.resolve(true);
   return needData(['lookup'])
 }

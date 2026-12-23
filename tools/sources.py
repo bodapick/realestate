@@ -3,6 +3,7 @@ import os, json, datetime as dt, urllib.request,urllib.parse,urllib.error,re,tim
 from pathlib import Path
 from current import read,write
 from supply_rescue import restore,iso
+import unit_index
 from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
 KST=dt.timezone(dt.timedelta(hours=9))
@@ -58,7 +59,22 @@ def pages(kind,tail):
             return None
         time.sleep(.12)
     return None
-def homes(cache):
+def refresh_plans():
+    # Snapshot deployments have already verified transaction data. Only check
+    # supply schedules here. The nightly full build reuses the notices below.
+    global deadline
+    deadline=time.monotonic()+155
+    batches={}
+    if os.environ.get('MOLIT_KEY'):
+        try:
+            for group in unit_index.GROUPS:
+                rows=pages(group,'Detail')
+                plans=pages(group,'Mdl') if rows else None
+                if rows and plans:batches[group]=(rows,plans)
+        except Exception as ex:print('::warning::Plan import',type(ex).__name__)
+    unit_index.sync(batches)
+
+def homes(cache,batches):
     prior=cache.get('rows',{})
     def process(group):
         old={k:v for k,v in prior.items() if v.get('group','APT')==group}
@@ -107,6 +123,7 @@ def homes(cache):
             stats['archive']=cache.get('coverage',{}).get(group,{}).get('archive')
             result={**old,**result}
         print('ApplyHome',group,stats,flush=True)
+        if units and not stats.get("partial") and group in unit_index.GROUPS:batches[group]=(rows,units)
         return result,stats
     out={};coverage={}
     with ThreadPoolExecutor(3) as pool:
@@ -140,7 +157,8 @@ def run():
         if len(cached.get('home',{}).get('rows',{}))>=len(old['home']['rows']):old['home']=cached['home']
     result={'bus':old.get('bus',{'rows':{}})}
     global deadline
-    for key,fn in [('home',homes),('tago',tago)]:
+    batches={}
+    for key,fn in [('home',lambda cache:homes(cache,batches)),('tago',tago)]:
         deadline=time.monotonic()+(220 if key=='home' else (660 if os.environ.get('REFRESH')=='true' else 165) if key=='tago' else 85)
         data=None
         if os.environ.get('MOLIT_KEY'):
@@ -148,10 +166,13 @@ def run():
             except Exception as ex:print('::warning::'+key+' import '+type(ex).__name__)
         if not data:print('::warning::'+key+' unavailable, retaining dated cache if present')
         result[key]=data or old.get(key,{'rows':{}})
+    unit_index.sync(batches)
     serialized=json.dumps(result,ensure_ascii=False)
     secret=urllib.parse.unquote(os.environ.get('MOLIT_KEY','').strip())
     if secret and secret in serialized:raise ValueError('Unexpected API content')
     p.write_text(serialized,encoding='utf8')
     write('linked','initLinked',result)
-if __name__=='__main__':run()
+if __name__=='__main__':
+    if '--plans' in sys.argv:refresh_plans()
+    else:run()
 

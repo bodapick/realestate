@@ -210,6 +210,7 @@ function paintPrices(list,size,zoom){
   }
 }
 function openFromMap(a){
+  if(firstView)return waitForCatalog(()=>openFromMap(all[a.id]));
   if(a&&browse.active)selectApt(a,false,true,state.size)
 }
 function atMapCenter(tab){
@@ -247,7 +248,7 @@ document.addEventListener('click',e=>{
 for(const event of ['pointerover','pointerout','focusin','focusout']){
   $('#workspace').addEventListener(event,e=>{
     const row=e.target.closest('[data-view-apt],[data-price-id]');
-    if(!row||!browse.active||row.contains(e.relatedTarget))return;
+    if(firstView||!row||!browse.active||row.contains(e.relatedTarget))return;
     const id=+(row.dataset.viewApt??row.dataset.priceId);
     const link=row.dataset.viewApt!=null?browse.pins.get(id):$('#browse [data-view-apt="'+id+'"]');
     const over=event==='pointerover'||event==='focusin';

@@ -63,12 +63,20 @@ def read_indexes(file,d):
         raise ValueError('Missing historical indices')
     return changes
 
+def floor_mix(sample,base):
+    """Partially correct an unusually low-floor-heavy sample. Never alter reported prices."""
+    if not sample or any(len(row)<3 or not row[2] or row[2]<1 for row in sample):return 0
+    if sum(row[2]<=2 for row in sample)*3<len(sample) or max(row[2] for row in sample)<6:return 0
+    mid=median(row[1] for row in sample if row[2]>=4)
+    return .35*max(0,min(.05,math.log(mid/base)))
+
 def trend(groups,cut):
     signals=[]
     market=[]
     for a,band,trades in groups:
         left=[];right=[]
-        for m,p in trades:
+        for trade in trades:
+            m,p=trade[:2]
             if cut-6<m<=cut:
                 (left if m<=cut-3 else right).append(p)
         n=min(len(left),len(right))
@@ -78,11 +86,12 @@ def trend(groups,cut):
             base=median(left+right)
             prices=left+right
             offset=sum(max(-.07,min(.07,math.log(p/base))) for p in prices)/len(prices)
-            prior=[p for m,p in trades if cut-12<m<=cut-6] if cut>=12 else []
+            prior=[t[1] for t in trades if cut-12<t[0]<=cut-6] if cut>=12 else []
             drift=math.log(base/median(prior)) if len(prior)>=3 else 0
-            last=[p for m,p in trades if m==cut]
+            last=[t[1] for t in trades if t[0]==cut]
             signals.append((a,band,base,x,n,math.log(median(right)/base),offset,drift,
-                            math.log(median(last)/base) if last else 0))
+                            math.log(median(last)/base) if last else 0,
+                            floor_mix([t for t in trades if cut-6<t[0]<=cut],base)))
     return signals,median(market) if len(market)>=10 else None,len(market)
 def region_signal(peer,idx):
     sale,rent=map(clip,idx[:2])
@@ -147,7 +156,7 @@ def refine(v,j,region,shift,signal,recent=0,offset=0,drift=0,last=0):
 def model(records,region,shift,pace,sale,signals):
     scale=min(1,max(.15,abs(region)/.02))
     signal=pulse(signals,pace,region)
-    for i,b,price,x,n,recent,offset,drift,last in records:
+    for i,b,price,x,n,recent,offset,drift,last,floors in records:
         weight=.35*n/(n+5)
         own=weight*(clip(2*x)-region)
         move=.6*min(.08,max(-.08,recent))*n/(n+2)
@@ -155,6 +164,7 @@ def model(records,region,shift,pace,sale,signals):
         previous=calibrate(legacy,region,recent,offset,drift)
         control=[stabilize(v,j,region,shift,pace,sale,recent,offset) for j,v in enumerate(previous)]
         updated=[refine(v,j,region,shift,signal,recent,offset,drift,last) for j,v in enumerate(control)]
+        updated[1]=min(.25,updated[1]+floors)
         yield i,b,price,x,n,updated,control
 def evaluate(vals):
     model_errors=sorted(abs(e) for e,base in vals)
@@ -214,8 +224,8 @@ def run(file,macro=None):
         for i,j in apts:
             sale,rent=data[j]
             bb=defaultdict(list)
-            for day,area,price,*_ in sale:
-                bb[int(area)].append((mapping[day//100],price))
+            for day,area,price,floor,*_ in sale:
+                bb[int(area)].append((mapping[day//100],price,floor))
                 volumes[mapping[day//100]]+=1
             for band,items in bb.items():
                 if len(items)<3:continue
@@ -239,7 +249,7 @@ def run(file,macro=None):
                 for i,b,base,x,count,logs,legacy in model(signals,*inputs):
                     for h,v,old in zip(H,logs,legacy):
                         if cut+h>36:continue
-                        obs=[p for m,p in future[i,b] if cut+h-6<m<=cut+h]
+                        obs=[p for m,p,_ in future[i,b] if cut+h-6<m<=cut+h]
                         if len(obs)>=3:
                             result=(math.log(median(obs)/base),old,v)
                             extra[h].append(result)
@@ -260,9 +270,9 @@ def run(file,macro=None):
                 for h,v,old in zip(H,logs,legacy):
                     if cut+h>36:continue
                     attempts[h]+=1
-                    obs=[p for m,p in future[i,b] if cut+h-6<m<=cut+h]
+                    obs=[p for m,p,_ in future[i,b] if cut+h-6<m<=cut+h]
                     if b==84:
-                        past=[m for m,p in future[i,b] if cut-6<m<=cut]
+                        past=[m for m,p,_ in future[i,b] if cut-6<m<=cut]
                         last=max(day for day in dates84[i] if day//100<=int(months[cut-1]))
                         boards[h].append((bp(v),len(past),last,-i,median(obs)/base-1 if len(obs)>=3 else None))
                     if len(obs)<3:continue

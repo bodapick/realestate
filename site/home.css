@@ -151,3 +151,11 @@
  .deals td{font-size:12px}
  .fresh{display:block;margin:1px 0}
 }
+
+.mfOffers{display:flex;align-items:center;gap:8px;margin:11px 0 4px}
+.mfOffers a{display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid #d9e1f1;border-radius:10px;min-height:43px;flex:1;text-decoration:none;font-size:13px;font-weight:700;color:#3c5375}
+.mfOffers a:first-child{flex:1.55;background:#f1f1ff;border-color:#dedfff;color:#4439d4}
+.mfOffers a:hover,.mfOffers a:focus-visible{border-color:currentColor}
+.mfOffers small,.mfSource{font-size:12px;line-height:1.5;color:#526887}
+.mfSource{margin:0 0 8px}
+@media(max-width:365px){.mfOffers a{font-size:12px;gap:3px}}

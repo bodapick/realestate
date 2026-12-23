@@ -328,7 +328,13 @@ for i,a in enumerate(d['names']):
                             growth*=(1-.55*tight)
                             growth+=.35*tight*anchor+.15*(min(.05,max(-.05,fast-pace))+min(.05,max(-.05,last)))
                             growth+=volume*.02+breadth*(.02*(1-tight)+(.015 if fast>0 else 0))+.025*tight*rebound
-                        raw=10000*math.expm1(min(.25,max(-.25,growth)))
+                        growth=min(.25,max(-.25,growth))
+                        if j==1:
+                            levels=[v[3] or 0 for v in g[:count6]]
+                            if min(levels)>0 and max(levels)>=6 and 3*sum(n<=2 for n in levels)>=count6:
+                                upper=median(v[2] for v in g[:count6] if v[3]>3)
+                                growth+=min(.0175,max(0,.35*math.log(upper/base)))
+                        raw=10000*math.expm1(min(.25,growth))
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1
 assert not ranked and not current and tested==stats['count']

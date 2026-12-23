@@ -91,6 +91,10 @@ def write_catalog(folder, catalog):
     cities=defaultdict(int)
     bands=defaultdict(dict)
     columns=[[] for _ in range(18)]
+    # Send an exact portrait viewport first, within the same gzip response.
+    # Keep IDs stable so a tap before the national download ends can be replayed.
+    focus=next((a for a in catalog['names'] if a[2]=='11710-6346'),None)
+    front=[]
     last_y=last_x=0
     for i,a in enumerate(catalog['names']):
         code,n,key,name,town,lot,year,y,x,quality,sale,rent=a
@@ -118,31 +122,63 @@ def write_catalog(folder, catalog):
                 day,size,price=(fresh[0] if fresh else entry)[:3]
                 row.extend([day,size,price,count])
             else:row.extend([None]*4)
+        if focus and quality==1 and abs(y-focus[7])<=.04 and abs(x-focus[8])<=.05:
+            front.append([i,*a[:10],row[10:14] if row[10] else None])
         for col,v in zip(columns,row,strict=True):col.append(v)
-    # Encode location deltas and contract numbers without decimal strings.
-    # Each stream is length-checked and compared with the source in tests/catalog.cjs.
-    binary=bytearray()
+    # The public IDs are ordered by district. Store runs and key deltas
+    # instead of repeating codes and decimal strings on 40,000 rows.
+    from collections import Counter
+    runs=[];exceptions=[];towns={};labels=columns[3]
+    for i,(code,num,key,town) in enumerate(zip(columns[0],columns[1],columns[2],columns[4])):
+        if not runs or code!=runs[-1][0] or num!=runs[-1][1]+runs[-1][2]:
+            runs.append([code,num,0])
+        runs[-1][2]+=1
+        if isinstance(key,str):
+            exceptions.append(key)
+            columns[2][i]=-len(exceptions)
+        columns[4][i]=towns.setdefault(town,len(towns))
     days=sorted({day for k in (10,14) for day in columns[k] if day},reverse=True)
     day_index={d:i+1 for i,d in enumerate(days)}
-    for k in (6,7,8,10,11,12,13,14,15,16,17):
+    freq=Counter(v for k in (11,15) for v in columns[k] if v is not None)
+    sizes=[v for v,c in freq.most_common() if c>=5]
+    size_index={v:i+1 for i,v in enumerate(sizes)}
+    binary=bytearray()
+    for k in (2,4,6,7,8,9,10,11,12,13,14,15,16,17):
+        prev=0
         for v in columns[k]:
             if v is None:n=0
+            elif k==2:
+                delta=v-prev
+                n=2*delta if delta>=0 else -2*delta-1
+                prev=v
+            elif k in (4,9):n=v
             elif k in (10,14):n=day_index[v]
             elif k in (7,8):n=2*v if v>=0 else -2*v-1
             elif k in (11,15):
-                n=round(v*10000)+1
-                if (n-1)/10000!=v:raise ValueError('Area precision')
+                n=size_index.get(v)
+                if n is None:
+                    n=round(v*10000)+len(sizes)+1
+                    if (n-1-len(sizes))/10000!=v:raise ValueError('Area precision')
+            elif k in (12,16):
+                n=v//100+1 if v%100==0 and v<1_000_000 else 10001+v
             else:n=v+1
-            if not isinstance(n,int) or n<0:raise ValueError('Invalid integer')
+            if not isinstance(n,int) or n<0 or n>2**31-1:raise ValueError('Invalid integer')
             while n>=128:
                 binary.append((n&127)|128)
                 n>>=7
             binary.append(n)
-        columns[k]=None
-    compact.update(columns=columns,annual=cities,tradeDays=days)
+    compact.update(runs=runs,exceptions=exceptions,labels=labels,towns=list(towns),lots=columns[5],
+                   annual=cities,tradeDays=days,sizes=sizes)
     raw=json.dumps(compact,ensure_ascii=False,separators=(',',':')).encode()
     data=len(raw).to_bytes(4,'little')+raw+binary
-    (folder/'catalog.bin').write_bytes(gzip.compress(data,compresslevel=9,mtime=0))
+    keys={row[3] for row in front}
+    front_data=dict(rows=front,months=compact['months'],feed=compact.get('feed'),
+                    places={row[1]:compact['places'][row[1]] for row in front},
+                    units=[compact['units'][0],{k:v for k,v in compact['units'][1].items() if k in keys}])
+    prefix=json.dumps(front_data,ensure_ascii=False,separators=(',',':')).encode() if focus and focus[2] in keys else b''
+    if len(prefix)>250000:prefix=b''
+    header=len(prefix).to_bytes(4,'little')+len(data).to_bytes(4,'little')
+    (folder/'catalog.bin').write_bytes(gzip.compress(header+prefix+data,compresslevel=9,mtime=0))
     return bands
 
 def local_summaries(src, out, versions):
@@ -264,7 +300,12 @@ def bundle(out, page, ext, pattern, tag):
     if not files:
         raise ValueError('Empty ' + ext)
     sep = '\n;\n' if ext == 'js' else '\n'
-    (out / ('boda.bundle.'+ext)).write_bytes(sep.join((out / file).read_text('utf-8') for file in files).encode())
+    parts=[]
+    for file in files:
+        text=(out/file).read_text('utf-8')
+        if file=='assets/leaflet.css':text=text.replace('url(images/','url(assets/images/')
+        parts.append(text)
+    (out / ('boda.bundle.'+ext)).write_bytes(sep.join(parts).encode())
     page = re.sub(pattern, '', page, count=len(files)-1)
     return re.sub(pattern, tag, page)
 
@@ -290,8 +331,8 @@ def build(src, out):
     for key in ('lookup', 'series', 'forces', 'stats', 'rolling', 'atlas', 'peers', 'context', 'linked', 'noticePoints'):
         shards[key] = version('data/'+key+'.js')
         page = re.sub(r'<script src="data/'+key+r'\.js"[^>]*></script>', '', page)
-    page = bundle(out, page, 'js', r'<script src="([\w-]+\.js)"></script>', '<script src="boda.bundle.js"></script>')
-    page = bundle(out, page, 'css', r'<link rel="stylesheet" href="([\w-]+\.css)">', '<link rel="stylesheet" href="boda.bundle.css">')
+    page = bundle(out, page, 'js', r'<script src="((?:assets/)?[\w-]+\.js)"></script>', '<script src="boda.bundle.js"></script>')
+    page = bundle(out, page, 'css', r'<link rel="stylesheet" href="((?:assets/)?[\w-]+\.css)">', '<link rel="stylesheet" href="boda.bundle.css">')
     page = re.sub(r'<script src="data/catalog\.js"[^>]*></script>', '<script>openCatalog()</script>', page)
     shards['catalogBinary'] = version('data/catalog.bin')
     shards['catalog'] = version('data/catalog.js')
@@ -303,12 +344,13 @@ def build(src, out):
     shards['busCells'] = bus_cells(out)
     shards['stops'] = version('data/stops.js')
     shards['stores'] = version('data/stores.js')
-    header = '<script>window.bodaVersions='+json.dumps(shards, separators=(',',':'))+'</script>'
+    header = '<link rel="preload" as="script" fetchpriority="high" href="boda.bundle.js?v='+version('boda.bundle.js')+'">'
+    header += '<script>window.bodaVersions='+json.dumps(shards, separators=(',',':'))+'</script>'
     # Fetch the selected district in parallel with the catalog. No user-supplied URL.
     header += """<script>
     if(location.protocol.startsWith('http')){
-      window.catalogRequest=fetch('data/catalog.bin?v='+window.bodaVersions.catalogBinary,{priority:'high'})
-        .then(r=>r.ok?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():null).catch(()=>null);
+      window.catalogRequest=fetch('data/catalog.bin?v='+window.bodaVersions.catalogBinary,{priority:location.hash?'high':'auto'})
+        .then(r=>r.ok?r.body.pipeThrough(new DecompressionStream('gzip')):null).catch(()=>null);
     }
     {const v=window.bodaVersions,apt=new URLSearchParams(location.hash.slice(1)).get('apt')||'',code=apt.slice(0,5);
      if(/^[0-9]{5}$/.test(code)&&v[code]){

@@ -83,40 +83,129 @@ function aptButton(a,sub,pre='',suffix=''){
   const row=summary(a);
   return '<button class="item" data-apt="'+a.id+'">'+pre+'<span class="itemtext"><b>'+esc(a[3])+'</b><small>'+esc(sub||addr(a))+'</small></span>'+(suffix|| (row?'<span class="tr"><b>'+money(row[2])+'</b><small>'+area(row[1])+'㎡대 · '+ymd(row[0]).slice(2)+'</small></span>':'<small>'+kind()+' 없음</small>'))+'</button>'
 }
+let firstView=null;
+function createMap(){
+  $('#loading').hidden=true;$('#estate').hidden=false;
+  map=L.map('map',{zoomControl:false,attributionControl:true,minZoom:7,maxZoom:18,maxBounds:[[30,120],[41,135]],zoomSnap:1,preferCanvas:true,keyboard:true});
+  map.attributionControl.setPrefix(false);
+  addStreetLayer(map);marks=L.layerGroup().addTo(map);
+  map.on('click',hideResults)
+}
+function paintFirstView(buffer){
+  if(location.hash||innerWidth>540||innerHeight>1060||favorites.length||Object.keys(readPins()).length)return;
+  const {rows,...info}=JSON.parse(new TextDecoder().decode(buffer));
+  const initial=rows.map(([id,...row])=>Object.assign(row,{id}));
+  const center=initial.find(a=>a[2]==='11710-6346');
+  if(!center)return;
+  firstView={};
+  all=initial;meta=info;chosen=center;
+  createMap();startBrowse(new URLSearchParams());
+  $('#mapnote').textContent='주변 매매 최근가 · 전국 자료 준비 중';
+  map.on('movestart',pendingMove)
+}
+function pendingMove(){
+  if(!firstView)return;
+  marks.clearLayers();$('#browse').innerHTML='<p class="blank">이 지역의 거래를 불러오는 중…</p>'
+}
+function waitForCatalog(action){
+  firstView.action=action;
+  $('#mapnote').textContent='전국 자료를 받는 대로 바로 열게요'
+}
+// Keep the latest navigation intent. Don't run any national search against
+// the smaller viewport or lose a tap when the final list replaces its nodes.
+document.addEventListener('click',e=>{
+  if(!firstView)return;
+  const el=e.target.closest('button');
+  if(!el)return;
+  e.stopImmediatePropagation();e.preventDefault();
+  const d=el.dataset;
+  waitForCatalog(()=>{
+    if(d.viewApt!=null)openFromMap(all[+d.viewApt]);
+    else if(d.do)commands[d.do]?.();
+    else if(d.sortMap){browse.order=d.sortMap;drawMarkers()}
+    else if(el.isConnected)el.click()
+  })
+},true);
+document.addEventListener('change',e=>{
+  if(!firstView||!e.target.matches('[data-filter]'))return;
+  e.stopImmediatePropagation();
+  const el=e.target;
+  waitForCatalog(()=>el.dispatchEvent(new Event('change',{bubbles:true})))
+},true);
+async function readCatalogStream(stream){
+  if(!stream)return;
+  // Split a length-prefixed stream independently of network chunk boundaries.
+  const reader=stream.getReader();
+  let block=new Uint8Array(8),offset=0,bodySize=0,stage=0;
+  while(true){
+    const {value,done}=await reader.read();
+    if(done)break;
+    for(let i=0;i<value.length;){
+      const n=Math.min(block.length-offset,value.length-i);
+      if(!n)throw Error('Trailing catalog bytes');
+      block.set(value.subarray(i,i+n),offset);i+=n;offset+=n;
+      if(offset<block.length)continue;
+      if(stage===0){
+        const v=new DataView(block.buffer),size=v.getUint32(0,true);
+        bodySize=v.getUint32(4,true);
+        if(size>250000||bodySize<4||bodySize>32000000)throw Error('Invalid catalog size');
+        stage=size?1:2;block=new Uint8Array(size||bodySize);offset=0
+      }else if(stage===1){
+        paintFirstView(block);stage=2;block=new Uint8Array(bodySize);offset=0
+      }
+    }
+  }
+  if(stage!==2||offset!==bodySize)throw Error('Incomplete catalog');
+  return block.buffer
+}
 async function openCatalog(){
-  const raw=await window.catalogRequest;
+  const raw=await readCatalogStream(await window.catalogRequest).catch(()=>null);
   window.catalogRequest=null;
   if(raw){
     try{
       const offset=4+new DataView(raw).getUint32(0,true);
-      const catalog=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,offset-4)));
-      const cols=catalog.columns,bytes=decoder(new Uint8Array(raw),offset);
-      for(const k of [6,7,8,10,11,12,13,14,15,16,17]){
-        const col=cols[k]=new Array(cols[0].length);
-        for(let i=0;i<col.length;i++){
-          if(k===7||k===8){col[i]=bytes.s();continue}
-          const n=bytes.u();
-          col[i]=!n?null:k===10||k===14?catalog.tradeDays[n-1]:k===11||k===15?(n-1)/10000:n-1
+      const {runs,exceptions,labels,towns,lots,tradeDays,sizes,...catalog}=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,offset-4)));
+      const len=labels.length,src=new Uint8Array(raw);
+      let cursor=offset;
+      // Decode into compact integer arrays. Only expand prices/areas as the
+      // corresponding apartment is created, with no second copy of each column.
+      function column(){
+        const out=new Uint32Array(len);
+        for(let i=0;i<len;i++){
+          let value=0,shift=0,c;
+          do{
+            if(cursor>=src.length||shift>28)throw Error('Invalid catalog');
+            c=src[cursor++];value|=(c&127)<<shift;shift+=7
+          }while(c>=128);
+          out[i]=value
+        }
+        return out
+      }
+      const signed=n=>(n>>>1)^-(n&1);
+      const size=n=>n<=sizes.length?sizes[n-1]:(n-1-sizes.length)/10000;
+      const price=n=>n<=10000?(n-1)*100:n-10001;
+      const [key,town,year,dy,dx,quality,day,saleM,saleP,count,lease,rentM,rentP,total]=Array.from({length:14},column);
+      if(cursor!==src.length||!len||lots.length!==len)throw Error('Incomplete catalog');
+      const names=catalog.names=new Array(len);
+      let y=0,x=0,k=0,i=0;
+      for(const [code,start,length] of runs){
+        for(let j=0;j<length;j++,i++){
+          y+=signed(dy[i]);x+=signed(dx[i]);k+=signed(key[i]);
+          names[i]=[code,start+j,k<0?exceptions[-k-1]:code+'-'+k,labels[i],towns[town[i]],lots[i],year[i]?year[i]-1:null,y/1e6,x/1e6,quality[i],
+            day[i]?[tradeDays[day[i]-1],size(saleM[i]),price(saleP[i]),count[i]-1]:null,
+            lease[i]?[tradeDays[lease[i]-1],size(rentM[i]),price(rentP[i]),total[i]-1]:null]
         }
       }
-      if(bytes.more())throw Error('Trailing bytes');
-      delete catalog.tradeDays;
-      if(cols?.length!==18||!cols[0]?.length||cols.some(c=>c.length!==cols[0].length))throw Error('catalog');
-      const [code,num,key,name,town,lot,year,dy,dx,quality,day,size,price,count,lease,area,rent,total]=cols;
-      let y=0,x=0;
-      const names=catalog.names=new Array(code.length);
-      for(let i=0;i<names.length;i++){
-        y+=dy[i];x+=dx[i];
-        names[i]=[code[i],num[i],typeof key[i]==='number'?code[i]+'-'+key[i]:key[i],name[i],town[i],lot[i],year[i],y/1e6,x/1e6,quality[i],
-          day[i]?[day[i],size[i],price[i],count[i]]:null,lease[i]?[lease[i],area[i],rent[i],total[i]]:null]
-      }
-      delete catalog.columns;
+      if(i!==len)throw Error('Invalid districts');
       return initCatalog(null,catalog)
     }catch{/* The original snapshot is also the offline fallback. */}
   }
   const script=document.createElement('script');
   script.src=dataFile('catalog');
-  script.onerror=()=>$('#loading').textContent='자료를 열지 못했습니다. 연결을 확인한 뒤 새로고침해 주세요.';
+  script.onerror=()=>{
+    firstView=null;$('#estate').hidden=true;$('#loading').hidden=false;
+    $('#loading').textContent='자료를 열지 못했습니다. 연결을 확인한 뒤 새로고침해 주세요.'
+  };
   document.body.append(script)
 }
 async function initCatalog(encoded,preloaded){
@@ -133,11 +222,9 @@ async function initCatalog(encoded,preloaded){
     }
     integrateFeed();
     favorites=favorites.filter(x=>byKey.has(x));$('#count').textContent=favorites.length||'';
-    $('#loading').hidden=true;$('#estate').hidden=false;
-    map=L.map('map',{zoomControl:false,attributionControl:true,minZoom:7,maxZoom:18,maxBounds:[[30,120],[41,135]],zoomSnap:1,preferCanvas:true,keyboard:true});
-    map.attributionControl.setPrefix(false);
-    addStreetLayer(map);marks=L.layerGroup().addTo(map);
-    map.on('click',hideResults);
+    const pending=firstView;
+    firstView=null;
+    if(map)map.off('movestart',pendingMove);else createMap();
     const q=new URLSearchParams(location.hash.slice(1));
     state.type=Number(q.get('type')==='rent');
     state.size=q.has('apt')&&q.has('area')?Number(q.get('area')):q.has('band')?Number(q.get('band')):null;
@@ -145,7 +232,7 @@ async function initCatalog(encoded,preloaded){
     state.horizon=['6','12','24'].includes(q.get('outlook'))?monthsF.indexOf(+q.get('outlook')):1;
     chosen=byKey.get(q.get('apt'))||byKey.get('11710-6346')||all[0];
     if(q.has('apt')||q.has('outlook')||q.has('research'))selectApt(chosen,true,false,null,q.has('outlook')?'estimate':q.has('research')?'research':'actual');
-    else startBrowse(q);
+    else if(pending)drawMarkers();else startBrowse(q);
     map.on('moveend',drawMarkers);
     if(q.has('value')){
       if(viewTabs.some(([id])=>id===q.get('value')))lab.sort=q.get('value');
@@ -157,6 +244,10 @@ async function initCatalog(encoded,preloaded){
     statsReady();initExplorer(q);if(state.tab==='map')setTimeout(warmNames,250);
     if(browse.active)browseHash();
     if(savedList().some(p=>p.alert))needData(['stats']);
+    if(pending){
+      if(document.activeElement===$('#query')||$('#query').value){showResults();ensureSearch()}
+      pending.action?.()
+    }
   }catch(e){console.error(e);$('#loading').hidden=false;$('#loading').textContent='자료를 열 수 없습니다. 최신 Chrome, Edge, Safari로 다시 열어 주세요.'}
 }
 function setHash(){
@@ -334,6 +425,11 @@ function warmNames(i=0){
 }
 function showResults(){
   if(!all)return;
+  if(firstView){
+    firstView.action=null;
+    $('#results').innerHTML='<p class="blank">전국 단지 검색 준비 중…</p>';
+    $('#results').hidden=false;return
+  }
   const val=$('#query').value.trim(),words=val.split(/\s+/).map(clean).filter(Boolean);
   $('#clear').hidden=!val;
   const q=clean(val),panel=$('#results');
@@ -355,6 +451,7 @@ $('#query').onkeydown=e=>{
 };
 $('#finder').onsubmit=async e=>{
   e.preventDefault();
+  if(firstView){waitForCatalog(()=>$('#finder').requestSubmit());return}
   const value=$('#query').value;
   if(value&&searchIndex===-1&&!placesIndex.length)await ensureSearch();
   if($('#results').hidden||$('#query').value!==value)return;

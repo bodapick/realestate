@@ -14,6 +14,11 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   const shot=async tag=>{if(process.env.BODA_SCREENSHOTS)await p.screenshot({path:path.join(process.env.BODA_SCREENSHOTS,'out-'+tag+'.png')})};
   await p.goto(url+'#apt=11710-6346&area=84');await wait('.previewF');await fit();await shot('start');
   assert.equal(hits('outlook')+hits('stats'),0);
+  const correction=await p.evaluate(()=>{
+    const sample=[[0,0,90,1],[0,0,100,5],[0,0,110,10]];
+    return [floorMix(sample,100),floorMix([...sample,[0,0,123,11]],100)]
+  });
+  assert.equal(correction[0],.35*Math.log(1.05));assert.equal(correction[1],0);
   await click('.previewF');await wait('.priceOut');await fit();await shot('summary');
   assert.equal(hits('outlook'),1);
   assert.equal(await p.locator('.outTargets button').count(),3);

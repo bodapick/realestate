@@ -55,10 +55,20 @@ const outlookWindow=h=>{
   const start=new Date(Date.UTC(+end.slice(0,4),+end.slice(4)-1+monthsF[h]-5,1));
   return start.toISOString().slice(0,7).replace('-','.')+' ~ '+horizonDate(h)
 };
+function floorMix(sample,base){
+  if(!sample.length||sample.some(t=>!(t[3]>=1))||!sample.some(t=>t[3]>=6)
+     ||sample.filter(t=>t[3]<=2).length*3<sample.length)return 0;
+  const middle=median(sample.filter(t=>t[3]>=4).map(t=>t[2]));
+  return .35*Math.max(0,Math.min(.05,Math.log(middle/base)))
+}
 function sampleMonths(trades){
   const start=+meta.months[0],monthIndex=m=>12*(Math.floor(m/100)-Math.floor(start/100))+m%100-start%100;
   const blocks=meta.months.map(()=>[]);
-  for(const row of trades)blocks[monthIndex(Math.floor(row[0]/100))]?.push(row[2]);
+  blocks.rows=meta.months.map(()=>[]);
+  for(const row of trades){
+    const idx=monthIndex(Math.floor(row[0]/100));
+    blocks[idx]?.push(row[2]);blocks.rows[idx]?.push(row)
+  }
   return blocks
 }
 // Replay the published signal with only the six months ending at each origin.
@@ -80,8 +90,9 @@ function replayBase(blocks,end,input,h){
   const trend=h<2?trendMultiplier(region)*signalScale(region)*([.95,1.35][h]*region+move)+extra:1.70*region+.55*correction;
   const priorGain=Math.min(.25,Math.max(-.25,trend+offset-.2*Math.max(-.1,Math.min(.1,drift))*(1-strength)));
   const recent=Math.log(median(right)/base),latest=blocks[end-1];
-  const logChange=adjustTrend(steadyChange(priorGain,h,input,recent,offset),h,input,recent,offset,drift,
+  let logChange=adjustTrend(steadyChange(priorGain,h,input,recent,offset),h,input,recent,offset,drift,
     latest.length?Math.log(median(latest)/base):0);
+  if(h===1)logChange=Math.min(.25,logChange+floorMix(blocks.rows.slice(end-6,end).flat(),base));
   return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
 }
 function historicalChecks(a,trades,h){
@@ -215,7 +226,8 @@ function forecastPanel(a){
     kv('직거래 / 1~2층 거래',sample.filter(t=>t[4]).length+'건 / '+sample.filter(t=>t[3]>=1&&t[3]<=2).length+'건')+
     kv(esc(feature[2])+' 매매지수 · 26주',rate(feature[0]/100))+kv(esc(feature[2])+' 전세지수 · 26주',rate(feature[1]/100))+
     kv('지역 거래 흐름 · 3개월',feature[4]==null?'매매지수 대체':rate(feature[4]/100))+
-    '<p class="hint">한국부동산원 지수 '+esc(feature[3])+' 기준 · 지역 비교 조합 '+num(feature[5])+'개. 단지 내 층·향·상태 차이는 조정하지 않습니다. 직거래와 저층도 포함합니다.</p>'+
+    '<p class="hint">한국부동산원 지수 '+esc(feature[3])+' 기준 · 지역 비교 조합 '+num(feature[5])+'개. 직거래와 저층도 포함합니다. 개별 호수의 향과 상태는 반영하지 않습니다.</p>'+
+    (h===1&&floorMix(sample,base)>0?'<p class="hint">1~2층이 거래의 3분의 1 이상이라 4층 이상 거래와의 가격 차이를 일부 반영했습니다. 실제 거래 금액은 그대로입니다.</p>':'')+
     (rent?.[0]>=3?kv('같은 면적 전세가율 · 6개월',(100*rent[1]/base).toFixed(1)+'%'):'')+
     (g?.total!=null?kv('생활 입지',pts(g.total)):'')+
     '<p class="hint">전세가율·입지·공급·개발 계획은 참고용입니다. '+(regionShift[2]>0?'금리 상승기에는 지역의 상승세를 보수적으로 보고 최근 단지 가격 변화를 반영합니다.':'1년 전망에 거래량과 4주·8주·13주 매매 흐름을 함께 반영합니다.')+'</p>'+

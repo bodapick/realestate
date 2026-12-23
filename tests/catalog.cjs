@@ -15,7 +15,7 @@ const root=fs.realpathSync(process.argv[2]||'dist'),origin='https://snapshot.inv
    if(!fs.existsSync(file)||!fs.realpathSync(file).startsWith(root+path.sep))return r.abort();
    return r.fulfill({path:file})
   });
-  await p.goto(origin+'index.html');await p.waitForSelector('.homeRow');
+  await p.goto(origin+'index.html');await p.waitForSelector('.homeRow');await p.waitForFunction(()=>all.length>40000);
   const raw=fs.readFileSync(path.join(root,'data/catalog.js'),'utf8').split("'").at(-2);
   const result=await p.evaluate(async raw=>{
    const src=await unpack(raw),cities={},expected=new Map();

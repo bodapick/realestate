@@ -101,7 +101,7 @@ homeSearch=(()=>{
     <p>최근 6개월 동일 전용면적대의 실거래를 비교합니다. ‘모두’는 최근 계약 한 건과 중앙값이 둘 다 예산 안에 있어야 합니다. 한 단지는 조건을 통과한 면적 중 점수가 높은 하나만 표시합니다. 거래량이 같고 점수도 같으면 저렴한 쪽을 먼저 보여요.</p>
     <p>예산 여유, 거래량, 생활 접근성, 교통, 통학, 매매의 경우 주변 대비 가격과 1년 미래 가치까지 비교합니다. 사용자가 고른 우선 조건은 2배로 반영합니다. 확인되지 않은 점수는 가산하지 않고, 필수 조건이 미확인인 단지는 제외합니다. 표본이 적은 경우 급변할 수 있습니다.</p>
     <p>기본 배점은 생활 25, 교통 20, 통학 15, 거래량 10입니다. 예산을 정하면 여유 20, 매매는 미래 가치 15와 주변 대비 가격 10을 추가한 뒤 100점으로 환산합니다. 점수는 조건을 통과한 후보끼리 정렬하는 데 씁니다.</p><p>지역 검증은 1년 전망을 최소 3개 시점, 200건 이상 확인한 시군구에서 중앙 절대오차율이 현재 가격 유지 가정보다 낮은 경우입니다. 과거 검증 기준이며 특정 단지의 성과는 다릅니다.</p><p>전망·주변 비교는 ${asOf()}까지 완료 월 기준입니다. 저평가 엄선은 비교 표본 기준을 통과하고 주변 대비 보정 가격이 낮은 단지입니다. 1년 상승 전망은 계산상 0% 초과이며 실제 수익을 보장하지 않습니다.</p>
-    <p>‘약’은 청약홈의 전용 5㎡ 구간별 공급 비율 중앙값으로 추정한 평형입니다. 전용 ㎡대는 소수점 아래를 버립니다. 평형은 최근 거래에 해당하는 값이며 같은 면적대의 다른 거래는 평형이 다를 수 있습니다.</p>
+    <p>‘약’은 청약홈의 전용 5㎡ 구간별 공급 비율 중앙값으로 추정한 평형입니다. 전용 ㎡대는 소수점 아래를 버립니다. 평형은 최근 거래에 해당하는 값이며 같은 면적대의 다른 거래는 평형이 다를 수 있습니다.</p><p>${unitDate()}</p>
     <p>도보는 단지 위치부터 시설까지 직선거리 × 1.25를 분당 72m로 계산합니다. 역까지 도보 후 철도 거리(분당 530m), 정차 45초, 환승 6분을 합산하며 대기와 직장까지의 추가 이동은 제외합니다. 버스는 포함하지 않습니다. 개별 경로 확인은 보행망과 평일 운행표를 사용합니다.</p></details>`
   }
   async function load(){
@@ -224,6 +224,16 @@ homeSearch=(()=>{
       ].filter(Boolean).join(' / '):''}
       ${btn('check'+i,(info?'다시 확인':f.dest>=0?'도보·운행표 확인':'통학 경로 확인'),'mfVerify')}</div>`
   }
+  function offersFor(a,band,cap){
+    const label=f.type?'전세':'매매';
+    if(a[9]!==1&&!a.manual){
+      const query=[region(a),a[4],a[3],label,'매물'].join(' ');
+      return '<div class="mfOffers">'+externalOffer('https://search.naver.com/search.naver?query='+encodeURIComponent(query),'단지명으로 '+label+' 검색',query)+'<small>위치 미확인</small></div>'
+    }
+    const open=(narrow,caption)=>externalOffer(listingUrl(a.slice(7,9),17,f.type,narrow?{size:band,cap}:{}),
+      caption,'네이버 부동산에서 '+a[3]+' 주변 '+label+' 매물 '+(narrow?band+'㎡대'+(cap?' '+money(cap)+' 이하':''):'전체')+' 보기');
+    return '<div class="mfOffers">'+open(true,label+' 매물 · '+band+'㎡대')+open(false,'주변 전체')+'</div>'
+  }
   function card(h,i){
     const {a,r,p,unit,school,station,shop,trip,score,value}=h;
     const n=unit.label||r[2]+'㎡',dest=f.dest>=0,cap=Math.round(f.cap*10000);
@@ -243,6 +253,7 @@ homeSearch=(()=>{
       <p>최근 ${ymd(r[5]).slice(2)} · ${money(r[6])} · 6개월 ${num(r[3])}건${f.basis==='latest'?' · 중앙값 '+money(r[4]):''}</p>
       <div class="mfTags">${positive.map(x=>'<span>'+esc(x)+'</span>').join('')}</div>
       ${warnings.length?'<p class="mfWarn">'+warnings.join(' · ')+'</p>':''}
+      ${offersFor(a,r[1],cap)}
       <details><summary>추천 근거와 주변 시설 ${icon('down',14)}</summary>
         ${kv('가까운 역',p?.[1]!=null?esc(railName(p[1]))+' · '+measure(p[2]):p?.[2]!=null?measure(p[2]):'미확인')}
         ${kv('가까운 초등학교',p?.[3]!=null?esc(data.schools[p[3]][0])+' · '+measure(p[4]):'미확인')}
@@ -300,6 +311,7 @@ homeSearch=(()=>{
      ${btn('compare','비교함 '+compareSet.length)}
      </div></div>
      <p class="mfBasis">${ym((meta.feed?.months.at(-1)||meta.months.at(-1)))}까지 6개월 · ${f.basis==='both'?'최근가와 중앙값 모두':f.basis==='mid'?'중앙값':'최근가'} 기준 · ‘약’ 평형과 시간은 추정</p>
+     ${count?'<p class="mfSource">매물은 네이버 부동산에서 단지 주변을 엽니다. 면적대'+(+f.cap?'와 예산 상한':'')+'를 전달하며 단지명과 호가는 원문에서 확인하세요.</p>':''}
      ${explain()}
      ${count&&f.dest>=0?`<div class="mfClock"><span>평일 출발</span><input id="fitTime" type="time" aria-label="평일 출발 시각" value="${esc(f.time)}">${btn('verify','상위 3곳 경로 확인')}</div>`:''}
      <div id="mfChecked" role="status"></div>

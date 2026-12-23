@@ -25,6 +25,7 @@ const prefix=process.argv[3]||'run';
    });
    await p.goto(base,{waitUntil:'commit'});
    await p.waitForFunction(()=>!!openMeasures.list&&!!openMeasures.pins);
+   await p.waitForFunction(()=>all.length>40000);
    await p.waitForLoadState('load',{timeout:30000}).catch(()=>{});
    await p.waitForTimeout(1500);
    const values=await p.evaluate(dir=>{

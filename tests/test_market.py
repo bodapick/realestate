@@ -11,6 +11,16 @@ from insights import stabilize,trend,activity,pulse,refine,surge_review
 from collections import Counter
 
 class EconomyTests(unittest.TestCase):
+    def test_floor_mix(self):
+        from insights import floor_mix
+        sample=[(2,90,1),(4,100,5),(6,110,10)]
+        self.assertAlmostEqual(floor_mix(sample,100),.35*__import__('math').log(1.05))
+        self.assertEqual(floor_mix(sample+[(4,130,11)],100),0)
+        self.assertEqual(floor_mix(sample[:2],100),0)
+        self.assertEqual(floor_mix([(1,80,0),*sample[1:]],100),0)
+        self.assertEqual(floor_mix(sample,110),0)
+        self.assertEqual(trend([(2,59,sample)],6),trend([(2,59,sample+[(7,80,2)])],6))
+
     def test_volume_window(self):
         past=[(1,100),(3,110),(4,120),(6,130)]
         trades=past+[(7,900),(9,50)]

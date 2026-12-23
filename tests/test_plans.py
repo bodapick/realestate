@@ -1,0 +1,42 @@
+"""Test the API field mapping and a partial update without network access."""
+import json,sys,unittest,tempfile,gzip
+from unittest.mock import patch
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+import unit_index as plans
+
+class SupplyTests(unittest.TestCase):
+    def setUp(self):
+        self.h=dict(HOUSE_MANAGE_NO=1,PBLANC_NO='2',HOUSE_NM='초록마을아파트(1차)',
+                    RCRIT_PBLANC_DE='20261101',HSSPLY_ADRES='경기도 화성시 진안동 300')
+        self.row=dict(HOUSE_MANAGE_NO='1',PBLANC_NO=2,HOUSE_TY='084.1000A ',SUPLY_AR='111.8230')
+        self.db={'places':{'41595':['경기','화성시 병점구']},'names':[['41595',0,'41595-1','초록마을아파트','진안동','300',2026]]}
+
+    def test_identity(self):
+        bad=[dict(self.row,**v) for v in [dict(SUPLY_AR=300),dict(SUPLY_AR='NaN'),dict(HOUSE_TY='84타입'),dict(PBLANC_NO=9),dict(HOUSE_MANAGE_NO=2)]]
+        batch={'APT':([self.h],[self.row,self.row,*bad])}
+        _,specific,src=plans.build(self.db,batch)
+        self.assertEqual(src['APT'],[1,'2026-11-01',1])
+        self.assertEqual(specific['41595-1'],[(84.1,111.823)])
+        self.db['names'].append(self.db['names'][0])
+        self.assertNotIn('41595-1',plans.build(self.db,batch)[1])
+
+    def test_preserve_groups(self):
+        old=json.loads(gzip.decompress(plans.SEED.read_bytes()))
+        fresh=json.loads(json.dumps(old['APT']))
+        fresh[2]['APT'][1]='2026-12-01'
+        self.assertFalse(plans.sufficient('APT',old['APT'],fresh))
+        with tempfile.TemporaryDirectory() as td:
+            cache=Path(td)/'cache.json'
+            output=Path(td)/'units.js'
+            with patch.object(plans,'read',return_value={}),patch.object(plans,'build',return_value=fresh):
+                plans.sync({'APT':([],[])},cache,output)
+                first=output.read_bytes()
+                self.assertIn(b'2026-12-01',first)
+                self.assertIn(b'Remndr',first)
+                plans.sync({},cache,output)
+                self.assertEqual(first,output.read_bytes())
+                self.assertFalse(plans.sufficient('APT',[{}, {}, {}],fresh))
+        self.assertEqual(old['APT'][1]['41590-47'],plans.KNOWN['41590-47'])
+
+if __name__=='__main__':unittest.main()

@@ -51,11 +51,18 @@ jobs:
         env:
           MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
         run: python tools/sources.py
+      - name: Refresh ApplyHome floor plans on verified snapshots
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[verified-snapshot]')
+        env:
+          MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
+        run: python tools/sources.py --plans
       - name: Check public file notices on snapshot builds
         if: env.REFRESH != 'true'
         run: python tools/sync_public.py
       - name: Test timetable and commerce refresh safeguards
-        run: python tests/test_sync_public.py
+        run: |
+          python tests/test_sync_public.py
+          python tests/test_plans.py
       - name: Validate
         run: python tools/verify.py
       - uses: actions/cache/save@v4
