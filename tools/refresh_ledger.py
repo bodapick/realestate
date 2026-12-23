@@ -8,6 +8,8 @@ import re
 import tempfile
 import urllib.parse
 import urllib.request as http
+from urllib.error import HTTPError,URLError
+from http.client import IncompleteRead
 from ledger_index import CACHE, compile_units, load_ledger, read, validate
 from ledger_reduce import read_zip, reduce
 
@@ -41,12 +43,26 @@ def download(op,source,item,dest):
             f.write(block)
             if f.tell()>6_000_000_000:raise ValueError('Archive too large')
 
+def notice(op):
+    # A second runner can retry an unavailable listing. Never retry the
+    # history form, archive, or an invalid publication on this path.
+    try:
+        with op.open(LIST,timeout=20) as response:
+            return response.read(4*1024**2).decode()
+    except (URLError,TimeoutError,ConnectionError,IncompleteRead) as e:
+        if isinstance(e,HTTPError) and e.code not in (408,500,502,503,504):raise
+        if not os.getenv('GITHUB_OUTPUT') or os.getenv('BODA_NOTICE_RETRY')!='1':raise
+        print('::warning::HUB publication list unavailable. Retrying on a separate runner.')
+        with open(os.environ['GITHUB_OUTPUT'],'a') as f:print('retry=1',file=f)
+        return None
+
 def main():
     ref=json.loads(Path('site/unit-data.js').read_text('utf8').split('=',1)[1].strip().rstrip(';'))[1]
     previous,old=load_ledger(ref)
     op=http.build_opener(http.HTTPCookieProcessor(CookieJar()))
     op.addheaders=[('User-Agent','Mozilla/5.0 (compatible; BodaData/1.0)')]
-    with op.open(LIST,timeout=30) as r:source=r.read(4*1024**2).decode()
+    source=notice(op)
+    if source is None:return
     month,item=listing(source)
     print('HUB area publication',month,'current',previous,flush=True)
     if month<=previous:return

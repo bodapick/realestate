@@ -12,7 +12,11 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 70
-    steps:
+    outputs:
+      retry: ${{ steps.ledger.outputs.retry }}
+    env:
+      BODA_NOTICE_RETRY: '1'
+    steps: &publication
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -34,3 +38,9 @@ jobs:
         with:
           path: .ledger-cache/registry.gz
           key: boda-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
+  retry-notice:
+    needs: update
+    if: needs.update.outputs.retry == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps: *publication

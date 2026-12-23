@@ -1,12 +1,13 @@
 """Tiny synthetic public ledger, including duplicate titles and unit variants."""
-import gzip,sys,unittest,zipfile
+import gzip,os,sys,unittest,zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import ledger_index as reg
 from ledger_reduce import reduce,read_zip
-from refresh_ledger import listing
+from refresh_ledger import listing,notice
+from unittest.mock import Mock
 
 class Areas(unittest.TestCase):
     home=['12345',0,'12345-99','푸른','푸른동','3-2']
@@ -45,6 +46,17 @@ class Areas(unittest.TestCase):
             with gzip.open(out,'at',encoding='utf8') as f:
                 f.write('5|'+self.addr+'|푸른|12345|00200|0003|0002|59.56|20|0|복도|12\n')
             self.assertEqual(reg.compile_units(out,db),{})
+    def test_notice_retry(self):
+        op=Mock()
+        op.open.side_effect=TimeoutError()
+        with TemporaryDirectory() as loc:
+            path=Path(loc)/'output'
+            with patch.dict(os.environ,{'GITHUB_OUTPUT':str(path),'BODA_NOTICE_RETRY':'1'}):
+                self.assertIsNone(notice(op))
+                self.assertEqual(path.read_text().strip(),'retry=1')
+                os.environ['BODA_NOTICE_RETRY']=''
+                with self.assertRaises(TimeoutError):notice(op)
+        self.assertEqual(op.open.call_count,2)
     def test_sources(self):
         units={'12345-99':[[59.56,73.56,5]]}
         self.assertFalse(reg.trusted(units,{'12345-99':[[59.56,77]]}))
