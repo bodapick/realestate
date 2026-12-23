@@ -22,7 +22,7 @@ function sizeName(a,b){
 function unitDate(){
   const sources=meta.units?.[2]||(typeof unitSources!=='undefined'&&unitSources);
   if(!sources?.APT)return '';
-  const rows=[['APT','일반'],['Remndr','무순위'],['OPT','임의공급']].filter(([k])=>sources[k]?.[1]);
+  const rows=[['APT','일반'],['Remndr','무순위'],['PblPvtRent','공공지원 민간임대']].filter(([k])=>sources[k]?.[1]);
   return '공급면적 자료의 최근 공고일 · '+rows.map(([k,title])=>title+' '+esc(sources[k][1])).join(' · ')
 }
 function unitGuide(){

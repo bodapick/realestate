@@ -16,6 +16,12 @@ from rail import norm, seconds
 
 
 class PublicTests(unittest.TestCase):
+    def setUp(self):
+        # Synthetic dates must never replace a real notice in a local build.
+        guard=patch.dict(sync.os.environ,{'BODA_NOTICE_DIR':''})
+        guard.start()
+        self.addCleanup(guard.stop)
+
     def test_temporary_failure_then_success(self):
         response=MagicMock()
         response.__enter__.return_value=response
@@ -44,7 +50,10 @@ class PublicTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp,patch.dict(sync.os.environ,{'BODA_NOTICE_DIR':tmp}), \
              patch.object(sync,'TODAY',dt.date(2026,12,23)),patch.object(portal,'latest',side_effect=[
              portal.Release(portal.SEMAS,'a','2026-09-30'),TimeoutError()]),patch.object(portal,'previous') as previous:
-            sync.check_sources()
+            with patch.object(sync,'log_error') as warning:
+                sync.check_sources()
+                warning.assert_called_once()
+                self.assertIsInstance(warning.call_args.args[1],TimeoutError)
             previous.assert_not_called()
             self.assertEqual(notice_status('202609','2026-09-01'),{'shops':'2026-12-23','seoul':'unknown'})
             self.assertEqual(notice_status('202606','2026-09-01')['shops'],'pending')
@@ -99,4 +108,4 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(len(groups),1)
 
 if __name__=='__main__':
-    unittest.main()
+    unittest.main(buffer=True)

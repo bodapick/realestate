@@ -17,7 +17,9 @@ def source(path):
 SEED=Path(__file__).resolve().parent/'baseline'/'unit-plans.json.gz'
 SITE=Path(__file__).resolve().parents[1]/'site'/'unit-data.js'
 CACHE=Path('.public-inputs/unit-plans-v1.json')
-GROUPS=('APT','Remndr','OPT')
+# The OPT notice schema has no SUPLY_AR. Keep those notices in sources.homes
+# but do not request them on a floor-plan-only refresh.
+GROUPS=('APT','Remndr','PblPvtRent')
 
 # A renamed building needs independent evidence from actual transactions.
 # Use integer units of 0.0001 m². Do not match on rounded pyeong or a whole band.
@@ -93,7 +95,9 @@ def build(db, batches,areas=None):
         for row in plans:
             key=(str(row.get('HOUSE_MANAGE_NO')),str(row.get('PBLANC_NO')))
             if key not in homes:continue
-            label=str(row.get('HOUSE_TY') or '').strip()
+            net='EXCLUSE_AR' if group=='PblPvtRent' else 'HOUSE_TY'
+            label=str(row.get(net) or '').strip()
+            if group=='PblPvtRent' and not re.fullmatch(r'\d+(?:\.\d+)?',label):continue
             m=re.match(r'^(\d+(?:\.\d+)?)[a-zA-Z0-9]*$',label)
             if not m:continue
             try:n,g=float(m[1]),float(row.get('SUPLY_AR') or 0)
@@ -109,8 +113,13 @@ def build(db, batches,areas=None):
         for key,rows in models.items():
             code=link(db,homes[key],{unit_key(n) for n,g in rows},by_town,areas)
             if code:
-                values[code].update(rows)
-                matched.add(code)
+                if group=='PblPvtRent':
+                    # Cross-check apartment identity against an observed net
+                    # area. Never use contract area (CNTRCT_AR) as supply.
+                    rows={(n,g) for n,g in rows if unit_key(n) in areas.get(code,set())}
+                if rows:
+                    values[code].update(rows)
+                    matched.add(code)
         if seen:summary[group]=[len(seen),max(dates),len(matched)]
     ratio={k:round(median(v),4) for k,v in sorted(groups.items()) if len(v)>=30}
     specific={k:sorted(v) for k,v in values.items()}
@@ -155,6 +164,7 @@ def sync(batches,cache=CACHE,path=SITE):
         try:
             if group not in batches:raise ValueError('unavailable')
             result=build(db,{group:batches[group]},areas)
+            print('Validated unit rows, latest notice and links',group,result[2].get(group),flush=True)
             if not sufficient(group,result,groups.get(group)):
                 raise ValueError('incomplete')
             groups[group]=result

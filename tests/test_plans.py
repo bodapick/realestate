@@ -57,6 +57,19 @@ class SupplyTests(unittest.TestCase):
         for keys,matched in [({841000},False),({841000,599001},True)]:
             self.assertEqual('41595-1' in plans.build(self.db,batch,{'41595-1':keys})[1],matched)
 
+    def test_private_rental_contract_area_excluded(self):
+        row=dict(self.row,EXCLUSE_AR='59.7512',CNTRCT_AR=95,SUPLY_AR=78.71)
+        group='PblPvtRent'
+        self.assertIn(group,plans.GROUPS)
+        self.assertNotIn('OPT',plans.GROUPS)
+        def find(item,key):
+            result=plans.build(self.db,{group:([self.h],[item])},{'41595-1':{key}})
+            return result[1].get('41595-1')
+        self.assertEqual(find(row,597512),[(59.7512,78.71)])
+        self.assertIsNone(find(row,597513))
+        self.assertIsNone(find(dict(row,SUPLY_AR=None),597512))
+        self.assertIsNone(find(dict(row,EXCLUSE_AR=''),841000))
+
     def test_preserve_groups(self):
         old=json.loads(gzip.decompress(plans.SEED.read_bytes()))
         fresh=json.loads(json.dumps(old['APT']))
@@ -75,4 +88,4 @@ class SupplyTests(unittest.TestCase):
                 self.assertFalse(plans.sufficient('APT',[{}, {}, {}],fresh))
         self.assertEqual(old['APT'][1]['41590-47'],plans.KNOWN['41590-47'])
 
-if __name__=='__main__':unittest.main()
+if __name__=='__main__':unittest.main(buffer=True)
