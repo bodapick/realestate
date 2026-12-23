@@ -56,12 +56,18 @@ class Areas(unittest.TestCase):
         self.assertEqual(reg.category('40','0','지하계단실'),0)
         self.assertEqual(reg.category('40','0','지하계단실,지상복도'),-1)
     def test_notice_retry(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
         op=Mock()
         op.open.side_effect=TimeoutError()
         with TemporaryDirectory() as loc:
             path=Path(loc)/'output'
             with patch.dict(os.environ,{'GITHUB_OUTPUT':str(path),'BODA_NOTICE_RETRY':'1'}):
-                self.assertIsNone(notice(op))
+                # Assert the simulated warning without sending an annotation
+                # to GitHub Actions on every successful Pages build.
+                with redirect_stdout(StringIO()) as output:
+                    self.assertIsNone(notice(op))
+                self.assertIn('::warning::HUB',output.getvalue())
                 self.assertEqual(path.read_text().strip(),'retry=1')
                 os.environ['BODA_NOTICE_RETRY']=''
                 with self.assertRaises(TimeoutError):notice(op)
