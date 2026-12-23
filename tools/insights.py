@@ -58,7 +58,7 @@ def read_indexes(file,d):
                 start=day-dt.timedelta(weeks=weeks)
                 x=26/weeks*math.log(sales[day]/sales[start]) if start in sales else sale
                 return min(.10,max(-.10,x))
-            return sale,math.log(rent[day]/rent[old]),key[1],day.isoformat(),(pace(8)+pace(13))/2
+            return sale,math.log(rent[day]/rent[old]),key[1],day.isoformat(),(pace(8)+pace(13))/2,pace(4)
         raise ValueError('Missing historical indices')
     return changes
 
@@ -79,7 +79,9 @@ def trend(groups,cut):
             offset=sum(max(-.07,min(.07,math.log(p/base))) for p in prices)/len(prices)
             prior=[p for m,p in trades if cut-12<m<=cut-6] if cut>=12 else []
             drift=math.log(base/median(prior)) if len(prior)>=3 else 0
-            signals.append((a,band,base,x,n,math.log(median(right)/base),offset,drift))
+            last=[p for m,p in trades if m==cut]
+            signals.append((a,band,base,x,n,math.log(median(right)/base),offset,drift,
+                            math.log(median(last)/base) if last else 0))
     return signals,median(market) if len(market)>=10 else None,len(market)
 def region_signal(peer,idx):
     sale,rent=map(clip,idx[:2])
@@ -106,16 +108,53 @@ def stabilize(v,j,region,shift,pace,sale,recent=0,offset=0):
         v=(v+2*(strength*(v+accel)+(1-strength)*anchor))/3
     return min(.25,max(-.25,v))
 
-def model(records,region,shift,pace,sale):
+def activity(records,volumes,cut,fast):
+    # Count all confirmed sales, even if that band never reaches the
+    # threshold for a forecast. Breadth uses only matched active bands.
+    left=sum(volumes[t] for t in range(cut-5,cut-2))
+    right=sum(volumes[t] for t in range(cut-2,cut+1))
+    changes=[x for _,_,_,x,n,*_ in records if n>=2]
+    return [fast,left,right,sum(x>0 for x in changes),sum(x<0 for x in changes),len(changes)]
+
+def pulse(signals,pace,region):
+    fast,left,right,up,down,total=signals
+    volume=min(.7,max(-.7,math.log((right+50)/(left+50))))
+    breadth=(up-down)/(total+20)
+    weak=max(0,1-abs(region)/.05)
+    # Only amplify a rebound when volume, participation and the 4-week
+    # index all agree. The weakest input limits the boost to two log points.
+    rebound=max(0,min(.8,2*volume,12*fast,2*breadth))
+    accel=max(-.05,min(.05,fast-pace))
+    tilt=.02*volume+.15*accel+breadth*(.02*(1-weak)+(.015 if fast>0 else 0))
+    return weak,tilt+.025*weak*rebound
+
+def refine(v,j,region,shift,signal,recent=0,offset=0,drift=0,last=0):
+    short=min(.05,max(-.05,recent))
+    if shift and shift>0:
+        v+=.30*short
+        if shift<=.25:
+            keep=max((.4,.2,0)[j],min(1,1.25-12.5*abs(region)))
+            if drift*region>0:v+=.25*keep*max(-.06,min(.06,drift))
+        else:
+            v-=.25*min(.08,max(0,region))
+    elif j==1:
+        weak,tilt=signal
+        anchor=.7*offset+.2*short
+        v+=tilt+.15*max(-.05,min(.05,last))+weak*(.35*anchor-.55*v)
+    return min(.25,max(-.25,v))
+
+def model(records,region,shift,pace,sale,signals):
     scale=min(1,max(.15,abs(region)/.02))
-    for i,b,price,x,n,recent,offset,drift in records:
+    signal=pulse(signals,pace,region)
+    for i,b,price,x,n,recent,offset,drift,last in records:
         weight=.35*n/(n+5)
         own=weight*(clip(2*x)-region)
         move=.6*min(.08,max(-.08,recent))*n/(n+2)
         legacy=[scale*(g*region+move) for g in PERSIST[:2]]+[PERSIST[2]*region+LOCAL[2]*own]
         previous=calibrate(legacy,region,recent,offset,drift)
-        updated=[stabilize(v,j,region,shift,pace,sale,recent,offset) for j,v in enumerate(previous)]
-        yield i,b,price,x,n,updated,previous
+        control=[stabilize(v,j,region,shift,pace,sale,recent,offset) for j,v in enumerate(previous)]
+        updated=[refine(v,j,region,shift,signal,recent,offset,drift,last) for j,v in enumerate(control)]
+        yield i,b,price,x,n,updated,control
 def evaluate(vals):
     model_errors=sorted(abs(e) for e,base in vals)
     ape=[abs(math.exp(-e)-1)*100 for e,_ in vals]
@@ -139,6 +178,14 @@ def comparison(values):
             if real*old<=0:reversal+=1
             else:overshoot+=1
     return [len(values),*[round(median(seq),3) if seq else None for seq in (before,after,flat)],reversal,overshoot]
+
+def surge_review(values):
+    # Retrospective diagnostic only. Never feed the realized subset back into a forecast.
+    threshold=math.log(1.07)
+    jumps=[v for v in values if v[0]>=threshold]
+    return dict(errors=comparison(jumps)[:4],
+                hits=[sum(v[j]>=threshold for v in jumps) for j in (1,2)],
+                flags=[sum(v[j]>=threshold for v in values) for j in (1,2)])
 def run(file,macro=None):
     import market_inputs as source
     rates=json.loads((Path(macro) if macro else source.BASE).read_text('utf8'))['rates']
@@ -153,6 +200,7 @@ def run(file,macro=None):
     reports={h:defaultdict(list) for h in H}
     parallel={h:defaultdict(list) for h in H}
     extra={h:[] for h in H}
+    monthly=defaultdict(list)
     # Rank by observed inputs first. Count follow-up availability separately.
     rankcheck={h:[] for h in H}
     districts=defaultdict(list)
@@ -161,11 +209,13 @@ def run(file,macro=None):
     for code,apts in districts.items():
         data=read(code);prov,city=d['places'][code][:2]
         groups=[];future={};dates84={}
+        volumes=defaultdict(int)
         for i,j in apts:
             sale,rent=data[j]
             bb=defaultdict(list)
             for day,area,price,*_ in sale:
                 bb[int(area)].append((mapping[day//100],price))
+                volumes[mapping[day//100]]+=1
             for band,items in bb.items():
                 if len(items)<3:continue
                 groups.append((i,band,items))
@@ -196,7 +246,7 @@ def run(file,macro=None):
             change=indexes(prov,city,months[cut-1])
             signals,peer,n=trend(groups,cut)
             region=region_signal(peer,change)
-            inputs=region,rate_change(months[cut-1]),change[4],change[0]
+            inputs=region,rate_change(months[cut-1]),change[4],change[0],activity(signals,volumes,cut,change[5])
             # Check the locked formula at the intermediate monthly origins.
             # They overlap the main sample and are not a prospective test.
             if cut%3:
@@ -204,7 +254,10 @@ def run(file,macro=None):
                     for h,v,old in zip(H,logs,legacy):
                         if cut+h>36:continue
                         obs=[p for m,p in future[i,b] if cut+h-6<m<=cut+h]
-                        if len(obs)>=3:extra[h].append((math.log(median(obs)/base),old,v))
+                        if len(obs)>=3:
+                            result=(math.log(median(obs)/base),old,v)
+                            extra[h].append(result)
+                            if h==12:monthly[months[cut-1]].append(result)
                 continue
             # Recreate each apartment's old estimates on demand, using the same
             # district input and no transactions after this cutoff.
@@ -228,7 +281,9 @@ def run(file,macro=None):
                         boards[h].append((bp(v),len(past),last,-i,median(obs)/base-1 if len(obs)>=3 else None))
                     if len(obs)<3:continue
                     truth=math.log(median(obs)/base)
-                    if h==12:matched.append((truth,old,v))
+                    if h==12:
+                        matched.append((truth,old,v))
+                        monthly[months[cut-1]].append((truth,old,v))
                     parallel[h][code].append((truth,old,v))
                     reports[h][months[cut-1]].append((truth-v,truth))
                     local[h][months[cut-1]].append((truth-v,truth))
@@ -258,6 +313,10 @@ def run(file,macro=None):
                           weak=comparison([q for k in weak for q in parallel[h][k]]),extra=comparison(extra[h]),
                           eligible=len(eligible),prior=weak,remaining=remaining)
         available=[x for x in rankcheck[h] if x is not None]
+        if h==12:
+            pooled=[v for seq in monthly.values() for v in seq]
+            results[h].update(monthly={m:comparison(v)[:4] for m,v in sorted(monthly.items())},
+                              pooled=comparison(pooled)[:4],surge=surge_review(pooled))
         results[h]['top84']=[len(rankcheck[h]),len(available),sum(x>0 for x in available),round(100*median(available),2)]
         # A fixed sensitivity, not an estimated causal coefficient. Count
         # rising and falling origins, not just the repeated apartment records.

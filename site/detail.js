@@ -84,8 +84,8 @@ function renderDetail(){
   const facts='<div class="facts">'+(a[6]?a[6]+'년 준공':'준공연도 미상')+'<i></i>'+(a[9]===1?(atlas?.detail[a[2]]?.[0]||a.card?.label||'단지 위치 추정'):a[9]===2?'읍면동 중심 · 단지 좌표 미확인':'시군구 중심 · 단지 좌표 미확인')+'</div>';
   if(state.panel==='actual')html+=pricePair(last)+quickInsight(a)+nearbyOffers('detail')+'<div class="simpleActions">'+button('quick',icon('pin',15)+'주변 시설')+button('travel','길찾기')+'<button data-do="deals">거래 내역 '+icon('down',14)+'</button></div>';
   if(sizes.length)html+='<div class="row sizeLine"><span>전용면적</span>'+selectSize+'</div>';
-  if(state.panel!=='actual')html+='<p class="basisLine">'+(a[6]?a[6]+'년 준공 · ':'')+asOf()+' 매매 집계 기준</p>';
-  else html+=userPosition(a);
+  if(state.panel==='actual')html+=userPosition(a);
+  else if(state.panel!=='estimate')html+='<p class="basisLine">'+(a[6]?a[6]+'년 준공 · ':'')+asOf()+' 매매 집계 기준</p>';
   html+='</section>'+panelBar();
   if(state.panel==='research'){ $('#detail').innerHTML=html+researchPanel(a)+'<section class="aroundApt">'+facts+evidenceLink(a)+'</section>';setHash();return }
   if(state.panel==='estimate'&&!state.type){

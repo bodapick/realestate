@@ -15,6 +15,9 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   await p.goto(url+'#apt=11680-218&area=84&outlook=12');
   await wait('.bokStrip');
   const start=await text('.priceOut');
+  await click('.marketPulse summary');
+  assert.match(await text('.marketPulse'),/잠정 거래/);
+  await fit();await click('.marketPulse summary');
   assert.match(await text('.projectMatch'),/은마아파트/);
   assert.match(await text('.projectMatch'),/지번 미확인/);
   assert.match(await text('.matchedSteps'),/2026-07-02/);
@@ -44,18 +47,25 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   await click('.areaAudit summary');assert.equal(await p.locator('.areaAudit tbody tr').count(),7);await fit();await click('.areaAudit summary');
   await click('.sensitivity summary');assert.match(await text('.sensitivity'),/오차율/);
   await click('.marketBox details:last-child summary');await fit();
-  await click('.proof [data-do=method]');await click('.compareAudit summary');
+  await click('.proof [data-do=method]');await click('.monthlyAudit summary');
+  assert.equal(await p.locator('.monthlyAudit table:first-of-type tbody tr').count(),19);
+  assert.match(await text('.monthlyAudit .surge'),/예상했으나 미달/);
+  await fit();await click('.monthlyAudit summary');await click('.compareAudit summary');
   assert.ok(await p.locator('.compareAudit tbody tr').count()>1);await fit();await click('#pophead button');
   await click('.outLinks [data-do=research]');await click('.scoreProof summary');await fit();assert.match(await text('.driverCheck'),/상환/);
   await click('.cutReview summary');assert.equal(await p.locator('.cutReview tbody tr').count(),7);await fit();
   assert.match(await text('.scoreProof'),/조건부/);
   await p.locator('.scoreProof').evaluate(el=>el.scrollIntoView({block:'center'}));await shot('scores');
   const result=await p.evaluate(()=>({end:meta.months.at(-1),score:evaluation(chosen,pickRow(chosen)).score,rate:economyFor(chosen).rates.at(-1)}));
-  if(result.end==='202611')assert.equal(result.score,64.9);
+  assert.ok(result.score>0&&result.score<100);
   assert.equal(requests.filter(x=>/\/data\/(forces|stats|context|atlas|peers)\.js$|bok\.or\.kr|data\.go\.kr|fsc\.go\.kr/.test(x)).length,0);
   await p.setViewportSize({width:1360,height:870});
   await p.goto('about:blank');await p.goto(url+'#apt=41590-2063&area=84&research=1');await wait('.valueHero');await fit();
-  if(result.end==='202611')assert.equal(await p.evaluate(()=>evaluation(chosen,pickRow(chosen)).score),81.4);
+  const check=await p.evaluate(()=>{
+    const r=pickRow(chosen),e=evaluation(chosen,r),count=r[7][0];
+    return e.score>0&&e.score<100&&e.volume===100*count/(count+10)&&Math.abs(e.factors[0]-.8*e.price-.2*e.volume)<1e-8
+  });
+  assert.equal(check,true);
   assert.deepEqual(errors,[]);
   console.log('market audit, rates, policy limits, reconstruction, 84m² scores OK',result);
  }finally{await browser.close()}

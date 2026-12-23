@@ -6,7 +6,22 @@ function delta(item,period=state.week){
 }
 function pct(n){return n==null?'자료 없음':(n>0?'+':'')+n.toFixed(2)+'%'}
 const rate=n=>'<b class="rate '+(n>0?'up':n<0?'dn':'')+'">'+pct(n)+'</b>';
+let weeklyShapes=typeof borders==='undefined'?null:borders;
+async function initSeries(encoded){
+  const [dates,rows,shapes]=await unpack(encoded);
+  if(dates.length!==meta.dates.length||dates.some((d,i)=>meta.dates[i]!==d)||
+     rows.length!==meta.idx.length||rows.some(([s,r,k,a,b],i)=>s!==meta.idx[i][0]||r!==meta.idx[i][1]||
+       k!==meta.idx[i][2]||a.length!==dates.length||b.length!==dates.length||(k===1&&!shapes[s])))throw Error('Weekly snapshot');
+  meta.idx=rows;weeklyShapes=shapes
+}
 function renderMarket(){
+  if(!weeklyShapes){
+    const status=()=>$('#dashboard').innerHTML=dataStatus(['series'],'retrySeries');
+    const pending=needData(['series']);
+    status();
+    pending.then(ok=>{if(state.tab==='market'){if(ok)renderMarket();else status()}});
+    return
+  }
   const week=state.week,idx=meta.idx,selected=idx[state.ix],dates=meta.dates;
   const provinces=idx.filter(r=>r[2]===1);
   const labels={'강원':[355,108],'경기':[280,165],'서울':[159,68,233,135],'인천':[103,143,211,145],'충남':[105,216,217,242],'세종':[182,287,251,238],'충북':[310,213],'대전':[310,295,271,262],'경북':[393,236],'대구':[468,280,377,312],'울산':[508,343,424,353],'부산':[487,412,416,389],'경남':[353,370],'전북':[238,337],'전남광주':[237,424],'제주':[301,570,201,578]};
@@ -15,7 +30,7 @@ function renderMarket(){
   let shapes='',names='';
   for(const r of provinces){
     const name=r[0],v=delta(r),a=labels[name],id=idx.indexOf(r);
-    shapes+='<path d="'+borders[name]+'" data-prov="'+id+'" fill="'+fill(v)+'" stroke="white" stroke-width="1.3"/>';
+    shapes+='<path d="'+weeklyShapes[name]+'" data-prov="'+id+'" fill="'+fill(v)+'" stroke="white" stroke-width="1.3"/>';
     names+='<g data-prov="'+id+'" tabindex="0" role="button" aria-label="'+name+' '+pct(v)+'">'+(a.length===4?'<path d="M'+a[2]+','+a[3]+'L'+a[0]+','+a[1]+'" stroke="#8391a6" fill="none"/><circle cx="'+a[2]+'" cy="'+a[3]+'" r="3" fill="#44536b"/>':'')+'<rect x="'+(a[0]-36)+'" y="'+(a[1]-21)+'" width="72" height="45" rx="9" fill="'+(selected[0]===name?'#14294e':'white')+'"/><text x="'+a[0]+'" y="'+(a[1]-3)+'" fill="'+(selected[0]===name?'white':'#1d2f49')+'">'+name+'</text><text x="'+a[0]+'" y="'+(a[1]+15)+'" fill="'+(selected[0]===name?'white':v>0?'#d74246':v<0?'#2263d2':'#677281')+'">'+pct(v)+'</text></g>';
   }
   const rows=idx.filter(r=>state.province?r[2]===2&&r[0]===state.province:r[2]===1);

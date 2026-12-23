@@ -7,9 +7,33 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 import market_inputs as m
 from current import read
 import stages
-from insights import stabilize
+from insights import stabilize,trend,activity,pulse,refine,surge_review
+from collections import Counter
 
 class EconomyTests(unittest.TestCase):
+    def test_volume_window(self):
+        past=[(1,100),(3,110),(4,120),(6,130)]
+        trades=past+[(7,900),(9,50)]
+        sample=trend([(3,84,trades)],6)[0]
+        # Future trades must not affect either the monthly close or participation.
+        self.assertEqual(sample,trend([(3,84,past)],6)[0])
+        volumes=Counter(t for t,_ in trades)
+        volumes[5]+=1
+        self.assertEqual(activity(sample,volumes,6,.015),[.015,2,3,1,0,1])
+        self.assertEqual(pulse([0,0,0,0,0,0],0,0),(1,0))
+        self.assertGreater(pulse([.02,100,145,12,4,19],.01,.01)[1],pulse([.02,100,85,12,4,19],.01,.01)[1])
+
+    def test_rebound_and_tightening(self):
+        self.assertEqual(refine(.1,1,.01,0,(0,0),last=0),.1)
+        self.assertAlmostEqual(refine(.1,1,.08,.75,(0,.9),recent=.05),.095)
+        self.assertAlmostEqual(refine(.1,1,.01,.25,(0,0),drift=.06),.115)
+        self.assertAlmostEqual(refine(.1,1,.01,.25,(0,0),drift=-.06),.1)
+        self.assertEqual(refine(.24,1,.01,0,(0,.05)),.25)
+        s=surge_review([(.1,.07,.1),(.01,0,.2),(.08,.01,.01)])
+        self.assertEqual(s['hits'],[1,1])
+        self.assertEqual(s['flags'],[1,2])
+        self.assertEqual(s['errors'][0],2)
+
     def test_new_records(self):
         d=read('catalog')
         data=json.loads(stages.FILE.with_name('additional-stages.json').read_text('utf8'))
@@ -51,6 +75,7 @@ class EconomyTests(unittest.TestCase):
         for h in ('6','12','24'):
             self.assertEqual(len(regime['rising'][h]['cuts']),12)
             self.assertTrue(sum('202108'<=k<='202305' for k in regime['rising'][h]['cuts'])==8)
+            self.assertEqual(len(regime['rising'][h]['monthlyCuts']),23)
         self.assertEqual(regime['rising']['12']['recent'][0],68128)
 
     def test_releases(self):

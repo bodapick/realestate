@@ -57,7 +57,7 @@ const readyResearch=a=>readyLab()||!!(outlookData()&&a.card&&districtMarket(a));
 const measure=d=>d<1000?num(d)+'m':(d/1000).toFixed(2)+'km';
 const pts=x=>x==null?'—':Math.round(x)+'점';
 const signed=n=>(n>0?'+':'')+num(n);
-const groupTitles=['가격 흐름','생활 접근성','거주·고용 수요','공급 여건','금리 부담'];
+const groupTitles=['가격·거래량','생활 접근성','거주·고용 수요','공급 여건','금리 부담'];
 const accessLabels=['철도역','초등학교','공원','병의원','생활 상점'];
 function localFacts(a){
   if(a.facts)return a.facts;
@@ -77,7 +77,8 @@ function evaluation(a,r){
   const payment=annuity(r[7][1]*.5,lab.interest,30);
   const reference=regionalChange(outlookData().audit[a[0]].history.at(-1),lab.h);
   const price=50+25*Math.tanh(f.change/10)+25*Math.tanh((f.change-reference)/2);
-  const factors=[price,d.location,scoreAvg([d.flow,d.jobs]),scoreAvg([d.incoming,d.unsold]),100/(1+payment/200)];
+  const volume=100*r[7][0]/(r[7][0]+10);
+  const factors=[.8*price+.2*volume,d.location,scoreAvg([d.flow,d.jobs]),scoreAvg([d.incoming,d.unsold]),100/(1+payment/200)];
   // Each demand/supply subindicator earns only its own half of the weight.
   // An unknown supply schedule must not imply that no homes will be built.
   const available=pair=>pair.filter(x=>x!=null).length/2;
@@ -86,7 +87,7 @@ function evaluation(a,r){
   const den=weights.reduce((n,w)=>n+w,0);
   const raw=den>=75&&d.location!=null?factors.reduce((n,x,i)=>n+(x??0)*weights[i],0)/den:null;
   const score=raw==null?null:Math.round(10*raw)/10;
-  return {score,raw,weights,factors,den,payment,f,reference}
+  return {score,raw,weights,factors,den,payment,f,reference,price,volume}
 }
 function moreCompare(a,r){
   if(!readyLab())return ['—','—','—','—'];
@@ -150,18 +151,18 @@ function valueSummary(a,r,b,e,d){
   const title=(b!=null?bandName(b)+' · ':'')+'미래 가치';
   let html='<section class="research valueSummary"><div class="row"><h2>'+title+'</h2><button class="explain" data-do="tune">가중치·금리 조정</button></div>';
   if(e?.score!=null){
-    const delta=(e.factors[0]-50)*e.weights[0]/e.den;
+    const delta=.8*(e.price-50)*e.weights[0]/e.den;
     const absent=['인구 순이동','사업장 가입자','입주 예정 물량','미분양'].filter((_,i)=>[d.flow,d.jobs,d.incoming,d.unsold][i]==null);
     html+='<div class="valueHero"><div><strong>'+e.score.toFixed(1)+'</strong> / 100점<small>자료 반영 비중 '+e.den+'%</small></div>'+
       '<button data-do="estimate"><small>'+periodsF[lab.h]+' 매매 전망 '+icon('next',13)+'</small><b>'+pretty(e.f.mid)+' '+rate(e.f.change)+'</b></button></div>'+
-      '<p class="hint">단지 전망 '+pct(e.f.change)+' · 지역 흐름만 적용하면 '+pct(e.reference)+'입니다. 점수는 상승 확률이나 예상 수익률을 뜻하지 않습니다.</p>'+
+      '<p class="hint">지역 기준 '+pct(e.reference)+' · 같은 면적 6개월 매매 '+num(r[7][0])+'건<br>점수는 가격 상승 확률이 아닙니다.</p>'+
       '<div class="factorHead"><span>지표 · 반영 비중</span><span>원점수</span><span>기여점</span></div>'+
       groupTitles.map((k,i)=>{
         const weight=e.weights[i],v=e.factors[i],share=100*weight/e.den;
         return '<div class="barFact"><span>'+k+' '+(v==null?'제외':+share.toFixed(1)+'%')+'</span><i><b style="width:'+(v||0)+'%"></b></i><b>'+pts(v)+'</b><b>'+(v==null?'—':(v*share/100).toFixed(1))+'</b></div>'
       }).join('')+
       (absent.length?'<p class="hint">미확인 항목 · '+absent.join(', ')+'<br>빠진 세부 비중을 빼고 남은 항목으로 계산했습니다.</p>':'')+
-      '<p class="auditVerdict">단지와 지역 모두 보합이면 약 '+(e.raw-delta).toFixed(1)+'점입니다. 가격 전망의 영향은 '+(delta>0?'+':'')+delta.toFixed(1)+'점입니다.</p>'+
+      '<p class="auditVerdict">가격 전망은 보합 가정 대비 '+(delta>0?'+':'')+delta.toFixed(1)+'점, 거래량은 총점 중 '+(.2*e.volume*e.weights[0]/e.den).toFixed(1)+'점입니다.</p>'+
       '<p class="hint">매매 중앙값의 50%를 연 '+lab.interest+'%로 30년간 빌리면 월 '+num(Math.round(e.payment))+'만원입니다. 월 상환액이 낮을수록 금리 부담 항목의 점수가 높습니다.</p>';
   }else{
     html+='<p class="auditVerdict">'+(!e?'매매 거래가 부족해 이 면적의 가격 전망과 종합점수를 보류했습니다.':d.location==null?'통학·교통 등 입지 근거가 부족해 종합점수를 보류했습니다.':'자료가 있는 지표의 비중이 75%에 미달해 종합점수를 보류했습니다.')+' 확인된 항목은 아래에서 볼 수 있습니다.</p>';
@@ -199,7 +200,7 @@ function researchPanel(a){
 function explainValue(){
   const c=peerDB?.check||districtMarket(chosen)?.check;
   if(!c)return withDialog(labFiles,explainValue);
-  pop('가치 분석의 근거','<article class="method"><h3>저평가 후보 '+num(peerDB?.count??districtMarket(chosen).count)+'개 비교 가능 면적</h3><p>같은 시군구, 같은 1㎡ 구간, 추정 거리 60m~4km, 준공 차이 8년 이내, 거래 중앙 층수 차이 10층 이내입니다. 최근 6개월간 각 단지에서 3층 이상 직거래 제외 매매가 2일 이상에 걸쳐 3건 이상 필요합니다. 거리(m)에 준공 차이 1년당 230을 더한 값이 작은 3~8곳을 사용합니다.</p><p>각 단지의 ㎡당 거래 단가 중앙값을 구하고 비교 단지들의 중앙값을 기준으로 삼습니다. ‘5%p 이상’은 보정 전 주변 대비 등락폭의 전 반기 대비 변화입니다. 예를 들어 주변보다 2% 저렴했다가 8% 저렴해지면 −6%p입니다. 전 반기도 동일 단지를 모두 비교할 수 있으면 당시 상대 가격 차이의 절반을 기준 단가에 반영합니다. 보정 가격보다 저렴한 곳만 표시합니다.</p><p>엄선은 전 반기 비교 가능, 비교 단지 4곳 이상, 대상 5건 이상, 비교 단가 중앙절대편차 비율 15% 미만입니다. 브랜드·조망·단지 규모·수리 상태 등은 보정하지 않습니다.</p><h3>실제로 주변보다 더 올랐을까요?</h3><p>과거 4개 반기 말에 5% 이상 저렴했던 엄선 사례 '+num(c[0])+'건 중 이후 6개월 거래를 비교할 수 있는 '+num(c[1])+'건을 확인했습니다. 이 중 '+num(c[2])+'건이 주변 중앙 등락률을 초과했습니다. 상대 등락률 차이 중앙값은 '+c[3]+'%p입니다. 표본은 반복될 수 있고 당시 신고·정정 전 원본을 복원하지 못했습니다. 싼 가격만으로 향후 수익을 설명하기 어렵습니다.</p><h3>미래 가치는 조건별 점수입니다</h3><p>각 지표는 0~100점으로 제한합니다. 가격 흐름은 단지 예상 등락률과 지역 흐름만 적용한 전망 대비 차이에 각각 최대 ±25점을 둡니다. 단지 등락률을 x(%), 지역 대비 차이를 y(%p)로 두면 50 + 25 × tanh(x/10) + 25 × tanh(y/2)입니다. 극단값의 영향을 줄이고 같은 지역 단지 간 차이를 살립니다.  공통 입지는 교통 25, 통학 20, 상권 20, 공원 10, 의료 10, 주차 5를 합산해 100점으로 환산합니다. 교통·통학 필수, 75점 미만 자료는 보류합니다. 거리 점수는 110에서 직선거리 ÷ 기준거리 × 100을 뺍니다. 철도 1.8km와 버스 750m는 65:35, 통학구역 학교 1.6km와 학습시설 1km는 80:20, 공원 1.3km, 상권·의료는 1km 업종별 최단거리로 계산합니다. 수록 반경에 없는 업종은 기여도가 0입니다. 주차는 세대당 1.5대에서 만점입니다.</p><p>수요는 50점에 연간 순이동 100명당 1점을 가감한 값과 지역별 대규모 사업장 국민연금 가입자 수 백분위의 평균입니다. 인구 규모가 큰 지역에 유리할 수 있습니다. 공급은 100점에서 연간 실거래 건수 대비 미분양 비율의 2배, 연평균 공고 물량 비율을 각각 백분율로 뺀 점수의 평균입니다. 공급 부담은 100에서 공급 점수를 뺍니다. 수요와 공급은 각각 2개 지표에 비중을 절반씩 배분합니다. 지표가 빠지면 해당 비중을 제외합니다. 입주 공고가 없거나 확인되지 않은 경우는 공급 0세대로 간주하지 않습니다.</p><p>금리 부담은 매매 중앙값의 절반을 30년 원리금균등으로 빌릴 때 월 상환액(만원)을 P로 두고 100 ÷ (1 + P/200)으로 계산합니다. 월 200만원은 50점으로 두었습니다. 가중치는 직접 바꿀 수 있습니다. 누락 요소를 제외하고 나머지 비중을 환산합니다. 입지 점수·전망과 75% 이상의 평가 비중이 있어야 종합점수와 순위를 표시합니다.</p><p>기본 비중은 가격 50%, 입지 20%, 수요·공급 각 12%, 상환 부담 6%입니다. 과거 84㎡대 자료로 비교해 조정했으며 당시 입지·수급을 현재 자료로 고정한 조건부 결과입니다. 개발 계획은 취소·지연될 수 있어 점수에서 제외했습니다.</p><p><a href="https://stat.molit.go.kr/portal/cate/statMetaView.do?hFormId=5328&amp;hRsId=32" target="_blank" rel="noopener">국토부 미분양</a> · <a href="https://www.data.go.kr/data/15012890/standard.do" target="_blank" rel="noopener">도시공원</a> · <a href="https://github.com/sdgunno1/youngkkeulNoNo" target="_blank" rel="noopener">청약홈·통계청·국민연금·생활시설 자료 모음</a></p></article>')
+  pop('가치 분석의 근거','<article class="method"><h3>저평가 후보 '+num(peerDB?.count??districtMarket(chosen).count)+'개 비교 가능 면적</h3><p>같은 시군구, 같은 1㎡ 구간, 추정 거리 60m~4km, 준공 차이 8년 이내, 거래 중앙 층수 차이 10층 이내입니다. 최근 6개월간 각 단지에서 3층 이상 직거래 제외 매매가 2일 이상에 걸쳐 3건 이상 필요합니다. 거리(m)에 준공 차이 1년당 230을 더한 값이 작은 3~8곳을 사용합니다.</p><p>각 단지의 ㎡당 거래 단가 중앙값을 구하고 비교 단지들의 중앙값을 기준으로 삼습니다. ‘5%p 이상’은 보정 전 주변 대비 등락폭의 전 반기 대비 변화입니다. 예를 들어 주변보다 2% 저렴했다가 8% 저렴해지면 −6%p입니다. 전 반기도 동일 단지를 모두 비교할 수 있으면 당시 상대 가격 차이의 절반을 기준 단가에 반영합니다. 보정 가격보다 저렴한 곳만 표시합니다.</p><p>엄선은 전 반기 비교 가능, 비교 단지 4곳 이상, 대상 5건 이상, 비교 단가 중앙절대편차 비율 15% 미만입니다. 브랜드·조망·단지 규모·수리 상태 등은 보정하지 않습니다.</p><h3>실제로 주변보다 더 올랐을까요?</h3><p>과거 4개 반기 말에 5% 이상 저렴했던 엄선 사례 '+num(c[0])+'건 중 이후 6개월 거래를 비교할 수 있는 '+num(c[1])+'건을 확인했습니다. 이 중 '+num(c[2])+'건이 주변 중앙 등락률을 초과했습니다. 상대 등락률 차이 중앙값은 '+c[3]+'%p입니다. 표본은 반복될 수 있고 당시 신고·정정 전 원본을 복원하지 못했습니다. 싼 가격만으로 향후 수익을 설명하기 어렵습니다.</p><h3>미래 가치는 조건별 점수입니다</h3><p>각 지표는 0~100점으로 제한합니다. 가격 흐름은 단지 예상 등락률과 지역 흐름만 적용한 전망 대비 차이에 각각 최대 ±25점을 둡니다. 단지 등락률을 x(%), 지역 대비 차이를 y(%p)로 두면 50 + 25 × tanh(x/10) + 25 × tanh(y/2)입니다. 가격·거래량 지표 안에서는 이 값 80%와 거래량 점수 20%를 합칩니다. 거래량 점수는 같은 면적의 최근 6개월 매매 건수 n으로 100 × n ÷ (n + 10)입니다. 거래량이 많은 대단지에 유리할 수 있습니다.  공통 입지는 교통 25, 통학 20, 상권 20, 공원 10, 의료 10, 주차 5를 합산해 100점으로 환산합니다. 교통·통학 필수, 75점 미만 자료는 보류합니다. 거리 점수는 110에서 직선거리 ÷ 기준거리 × 100을 뺍니다. 철도 1.8km와 버스 750m는 65:35, 통학구역 학교 1.6km와 학습시설 1km는 80:20, 공원 1.3km, 상권·의료는 1km 업종별 최단거리로 계산합니다. 수록 반경에 없는 업종은 기여도가 0입니다. 주차는 세대당 1.5대에서 만점입니다.</p><p>수요는 50점에 연간 순이동 100명당 1점을 가감한 값과 지역별 대규모 사업장 국민연금 가입자 수 백분위의 평균입니다. 인구 규모가 큰 지역에 유리할 수 있습니다. 공급은 100점에서 연간 실거래 건수 대비 미분양 비율의 2배, 연평균 공고 물량 비율을 각각 백분율로 뺀 점수의 평균입니다. 공급 부담은 100에서 공급 점수를 뺍니다. 수요와 공급은 각각 2개 지표에 비중을 절반씩 배분합니다. 지표가 빠지면 해당 비중을 제외합니다. 입주 공고가 없거나 확인되지 않은 경우는 공급 0세대로 간주하지 않습니다.</p><p>금리 부담은 매매 중앙값의 절반을 30년 원리금균등으로 빌릴 때 월 상환액(만원)을 P로 두고 100 ÷ (1 + P/200)으로 계산합니다. 월 200만원은 50점으로 두었습니다. 가중치는 직접 바꿀 수 있습니다. 누락 요소를 제외하고 나머지 비중을 환산합니다. 입지 점수·전망과 75% 이상의 평가 비중이 있어야 종합점수와 순위를 표시합니다.</p><p>기본 비중은 가격 40%, 거래량 10%, 입지 20%, 수요·공급 각 12%, 상환 부담 6%입니다. 과거 84㎡대 자료로 비교해 조정했으며 당시 입지·수급을 현재 자료로 고정한 조건부 결과입니다. 개발 계획은 취소·지연될 수 있어 점수에서 제외했습니다.</p><p><a href="https://stat.molit.go.kr/portal/cate/statMetaView.do?hFormId=5328&amp;hRsId=32" target="_blank" rel="noopener">국토부 미분양</a> · <a href="https://www.data.go.kr/data/15012890/standard.do" target="_blank" rel="noopener">도시공원</a> · <a href="https://github.com/sdgunno1/youngkkeulNoNo" target="_blank" rel="noopener">청약홈·통계청·국민연금·생활시설 자료 모음</a></p></article>')
 }
 function tune(){
   pop('미래 가치 기준 조정','<div class="toolForm"><p class="hint">비중은 합계 100%로 환산됩니다. 현재 탭의 점수와 순위에 적용합니다.</p>'+choose('tuneH','예상 기간',periodsF.map((n,i)=>[i,n]),lab.h)+groupTitles.map((k,i)=>numField('wt'+i,k+' 비중',lab.weights[i],0,100)).join('')+numField('tuneR','대출 금리 (%)',lab.interest,0,30)+'<button class="primary" data-do="applyTune">새 기준 적용</button><button class="more" data-do="resetTune">초기값 복원</button></div>')

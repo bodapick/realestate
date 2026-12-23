@@ -161,6 +161,14 @@ for horizon,series in stats['eval'].items():
     assert sum(v['by'][horizon][0] for v in stats['audit'].values()) == series['all'][0]
     n,err,up,down=series['rateTest']
     earlier=forces['regime']['rising'][horizon]
+    assert sum(v[1] for v in earlier['monthlyCuts'].values())==earlier['monthly'][0]
+    assert not earlier['monthlyCuts'].keys() & earlier['cuts'].keys()
+    if horizon=='12':
+        monthly=series['monthly']
+        assert len(monthly)==19 and set(series['cuts'])<=monthly.keys()
+        assert sum(row[0] for row in monthly.values())==series['pooled'][0]==n+series['extra'][0]
+        spike=series['surge']
+        assert all(0<=x<=min(y,spike['errors'][0]) for x,y in zip(spike['hits'],spike['flags']))
     assert sum(row[1] for row in earlier['cuts'].values())==earlier['sum'][0]
     assert len(earlier['cuts'])==12 and earlier['early'][0]+earlier['recent'][0]==earlier['sum'][0] and all(v[0]>0 for v in earlier['cuts'].values())
     assert all(0<=v<100 for v in earlier['sum'][1:])
@@ -247,7 +255,7 @@ for i,a in enumerate(d['names']):
                     recent=median(v[2] for v in g[:count3])
                     prior=median(v[2] for v in g[count3:count6])
                     assert abs((recent/prior-1)*10000-pred[0])<=.500001
-                    _,region,shift,pace,sale=stats['audit'][a[0]]['history'][-1]
+                    _,region,shift,pace,sale,signals=stats['audit'][a[0]]['history'][-1]
                     signal=max(-.12,min(.12,2*math.log(recent/prior)))
                     adjust=.35*pred[1]/(pred[1]+5)*(signal-region)
                     for j,(weight,local) in enumerate(((.95,.95),(1.35,.8),(1.7,.55))):
@@ -272,6 +280,22 @@ for i,a in enumerate(d['names']):
                             factor=max(.15,min(1.15,abs(pace)/(.015 if region>0 else .04)))
                             impulse=max(-.01,min(.01,(pace-max(-.10,min(.10,sale)))/4))
                             growth=(growth+2*(factor*(growth+impulse)+(1-factor)*anchor))/3
+                        growth=min(.25,max(-.25,growth))
+                        if shift and shift>0:
+                            growth+=.3*max(-.05,min(.05,math.log(recent/base)))
+                            if shift>.25:growth-=min(.02,max(0,region/4))
+                            elif drift*region>0:growth+=keep*max(-.015,min(.015,drift/4))
+                        elif j==1:
+                            fast,left,right,up,down,count=signals
+                            tight=1-min(1,abs(region)*20)
+                            volume=max(-.7,min(.7,math.log((right+50)/(left+50))))
+                            breadth=(up-down)/(count+20)
+                            rebound=max(0,min(.8,2*volume,2*breadth,12*fast))
+                            final=[p[2] for p in g[:count3] if p[0]//100==int(stats['end'])]
+                            last=math.log(median(final)/base) if final else 0
+                            growth*=(1-.55*tight)
+                            growth+=.35*tight*anchor+.15*(min(.05,max(-.05,fast-pace))+min(.05,max(-.05,last)))
+                            growth+=volume*.02+breadth*(.02*(1-tight)+(.015 if fast>0 else 0))+.025*tight*rebound
                         raw=10000*math.expm1(min(.25,max(-.25,growth)))
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1

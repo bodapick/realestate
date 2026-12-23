@@ -36,6 +36,8 @@ const root=fs.realpathSync(process.argv[2]||'dist'),origin='https://snapshot.inv
     match(a,all[i],i)
    }
    match(cities,lab.cities,'totals');
+   match(meta.idx,src.idx.map(row=>[...row.slice(0,3),row[3].slice(-5),row[4].slice(-5)]),'4-week indices');
+   await needData(['series']);match(meta.idx,src.idx,'full weekly price history');
    const wait=async fn=>{
     for(let i=0;i<300;i++){if(fn())return;await new Promise(r=>setTimeout(r,50))}
     throw Error('Missing shard')

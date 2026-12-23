@@ -85,6 +85,8 @@ def write_catalog(folder, catalog):
     # Volume includes the sliding 12-month window. Valuations use complete months.
     feed=catalog.get('feed') or {}
     compact={k:v for k,v in catalog.items() if k not in ('names','feed')}
+    # Apartment detail uses only the four-week change. Load the full map on demand.
+    compact['idx']=[[*row[:3],row[3][-5:],row[4][-5:]] for row in catalog['idx']]
     if feed:compact['feed']={k:v for k,v in feed.items() if k not in ('data','expired')}
     cities=defaultdict(int)
     bands=defaultdict(dict)
@@ -130,6 +132,10 @@ def local_summaries(src, out, versions):
     context['scoreAudit'] = forces['scores']
     (folder / 'context.js').write_bytes(f"initContext('{packed(context)}');\n".encode())
     latest=write_catalog(folder,catalog)
+    borders=(src/'assets/korea.js').read_text('utf8').strip()
+    shapes=json.loads(borders.removeprefix('const borders=').removesuffix(';'))
+    weekly=packed([catalog['dates'],catalog['idx'],shapes])
+    (folder/'series.js').write_bytes(f"initSeries('{weekly}');\n".encode())
     stats['latest']=latest
     (folder/'stats.js').write_bytes(f"initStats('{packed(stats)}');\n".encode())
     end = catalog['months'][-1]
@@ -187,6 +193,11 @@ def local_summaries(src, out, versions):
             'rank': ranks[i], 'pred': stats['pred'].get(str(i)),
         }
     economy = {k:v for k,v in forces.items() if k not in ('rows','links','other','milestones')}
+    # The detail panel compares pooled off-quarter errors. Keep the full
+    # per-month audit in the source, without repeating it in every district.
+    for series in economy['regime']['rising'].values():
+        series['monthCount']=len(series.pop('monthlyCuts'))
+        series.pop('all',None)
     for code, rows in districts.items():
         # Carry only this district's score inputs and national percentile. The
         # same values are used by the full comparison and ranking screens.
@@ -241,7 +252,8 @@ def build(src, out):
     page = index.read_text('utf-8')
     shards.update(versions)
     shards['dates'] = dates
-    for key in ('lookup', 'forces', 'stats', 'atlas', 'peers', 'context', 'linked', 'noticePoints'):
+    page=page.replace('<script src="assets/korea.js"></script>','')
+    for key in ('lookup', 'series', 'forces', 'stats', 'atlas', 'peers', 'context', 'linked', 'noticePoints'):
         shards[key] = version('data/'+key+'.js')
         page = re.sub(r'<script src="data/'+key+r'\.js"[^>]*></script>', '', page)
     page = bundle(out, page, 'js', r'<script src="([\w-]+\.js)"></script>', '<script src="boda.bundle.js"></script>')

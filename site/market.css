@@ -37,6 +37,30 @@
 .rateArchive{scroll-margin-top:42px}
 #detail .rateTip{display:flex;white-space:normal;min-height:44px;height:auto;align-items:center;justify-content:space-between;gap:6px;font-weight:670;text-align:left;width:100%;font-size:13px;color:#8a4513;line-height:1.5;padding:9px 11px;border-radius:10px;background:#fff4e5;margin:8px 0;word-break:keep-all}
 .rateTip svg{flex:none}
+.marketPulse{margin:12px 0;background:#eff8f6;color:#183e43;border-radius:12px;overflow-wrap:anywhere}
+.marketPulse summary{list-style:none;cursor:pointer;padding:12px 13px}
+.marketPulse summary::-webkit-details-marker{display:none}
+.marketPulse summary>span:first-child{display:flex;justify-content:space-between;align-items:center;color:#216b69;font-size:12px;font-weight:700}
+.marketPulse[open] svg{transform:rotate(180deg)}
+.marketPulse strong{display:block;font-size:14px;line-height:1.5;margin:4px 0 10px}
+.pulseGrid{display:grid;grid-template-columns:repeat(3,1fr);margin-top:7px}
+.pulseGrid>span{text-align:center;font-size:12px;color:#4b686a;min-width:0}
+.pulseGrid>span+span{border-left:1px solid #cde4df}
+.pulseGrid b{display:block;color:#104d50;font-size:14px;margin-top:3px}
+#detail .marketPulse p{padding:0 13px 10px;margin:0;font-size:12px;line-height:1.6;color:#315457}
+.monthlyAudit summary{font-weight:700;color:#4042ae;cursor:pointer;min-height:44px;padding:12px 0}
+.monthlyAudit summary small{display:block;color:#526480;font-weight:500;margin-top:4px}
+.monthlyAudit .improved{color:#007761}
+.monthlyAudit .miss{color:#ab4d1b}
+#popbody .monthlyAudit :is(th,td){padding:7px 3px;font-size:12px;white-space:normal}
+@media(max-width:360px){.pulseGrid b{font-size:13px}}
+@media(max-width:700px){
+  #detail .projection .horizonPick .seg{margin:8px 0}
+  #detail .projection .priceOut{padding:10px 12px}
+  #detail .projection .outBand{margin-top:7px;padding-top:7px}
+  .projection .outLinks,.projection .riskOut,.marketPulse{margin-top:8px}
+  .projection .riskOut,.marketPulse summary{padding:8px 11px}
+}
 .marketBox .projects [hidden]{display:none}
 #popbody .compareAudit :is(th,td){padding:7px 3px;font-size:12px;white-space:normal}
 @media(max-width:360px){.scoreProof summary small{font-size:12px}.marketBox{font-size:13px}.bokStrip b,.loanHero b{font-size:16px}}

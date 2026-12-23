@@ -9,7 +9,7 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>req.push(r.url()));
   const count=k=>req.filter(u=>u.includes('/data/'+k+'.js')).length;
   const click=s=>p.locator(s).first().click();
-  for(const key of ['stats','linked']){
+  for(const key of ['stats','linked','series']){
     let fail=true;
     await p.route('**/data/'+key+'.js*',r=>{
       if(!fail)return r.continue();
@@ -36,6 +36,10 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
     for(const code of codes)await requestArea(code)
   });
   assert.ok(await p.evaluate(()=>loads.size<=6&&loads.has(chosen[0])));
+  assert.equal(count('series'),0);
+  await click('#nav [data-do=market]');await click('[data-do=retrySeries]');await p.waitForSelector('#dashboard h1');
+  await click('#dashboard [data-week="52"]');assert.equal(count('series'),2);
+  assert.ok(await p.evaluate(()=>meta.idx.every(row=>row[3].length===meta.dates.length)&&state.week===52));
   assert.deepEqual(errors,[]);
   console.log('84㎡ sale and rent match full snapshot. Retry, deduplication and cache limit OK')
  }finally{await browser.close()}

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from openpyxl import load_workbook
 from auxiliary import TITLES,pack
 from current import read
-from insights import H,model,read_indexes,trend,region_signal
+from insights import H,model,read_indexes,trend,region_signal,activity
 from market_inputs import BASE,rate_at
 
 OUT=BASE.with_name('regime.json')
@@ -34,8 +34,10 @@ def build(archive,book):
     idx=indexes(book,catalog)
     # Earlier origins, including the 2021-23 rate increases. Only contracts
     # observed by the origin enter features. Outcomes use later 6-month windows.
-    cuts=[*range(number('201711'),number('201905')+1,3),*range(number('202011'),number('202311')+1,3)]
+    quarterly=[*range(number('201711'),number('201905')+1,3),*range(number('202011'),number('202311')+1,3)]
+    cuts=[*range(number('201711'),number('201905')+1),*range(number('202011'),number('202311')+1)]
     shifts={c:rate_at(rates,label(c))-rate_at(rates,label(c-6)) for c in cuts}
+    cuts=[c for c in cuts if c in quarterly or shifts[c]>0]
     events=[number(m) for m in ['202211','202303','202406']]
     samples={m:[] for m in events}
     audit={h:defaultdict(list) for h in H}
@@ -47,12 +49,15 @@ def build(archive,book):
             if code not in catalog['places'] or r['years']<6:continue
             series=json.loads(z.read(root+'details/'+code+'.json'))['groups']
             data=defaultdict(list)
+            volumes=defaultdict(int)
             for i,groups in enumerate(series):
                 for g in groups:
                     if g['t']!='매매':continue
                     for day,_,price,rent,*_ in g['r']:
                         if '2016-12'<=day<'2025-12' and price and not rent:
-                            data[i,int(g['a'])].append((number(day.replace('-','')),price))
+                            mo=number(day.replace('-',''))
+                            data[i,int(g['a'])].append((mo,price))
+                            volumes[mo]+=1
             groups=[(i,b,v) for (i,b),v in data.items() if len(v)>=3]
             for _,_,v in groups:
                 for m in events:
@@ -63,7 +68,8 @@ def build(archive,book):
                 signal,peer,_=trend(groups,cut)
                 change=idx(*catalog['places'][code][:2],label(cut))
                 region=region_signal(peer,change)
-                for i,b,base,x,n,pred,old in model(signal,region,shifts[cut],change[4],change[0]):
+                signals=activity(signal,volumes,cut,change[5])
+                for i,b,base,x,n,pred,old in model(signal,region,shifts[cut],change[4],change[0],signals):
                     for h,before,after in zip(H,old,pred):
                         obs=[p for day,p in data[i,b] if cut+h-6<day<=cut+h]
                         if len(obs)<3:continue
@@ -73,10 +79,14 @@ def build(archive,book):
     result={'revision':root.strip('/'),'book':hashlib.sha256(Path(book).read_bytes()).hexdigest(),
             'areas':len(codes),'policy':{label(m):[len(v),round(median(v),2)] for m,v in samples.items()},'rising':{}}
     for h,values in audit.items():
+        between={m:v for m,v in values.items() if m not in quarterly}
+        values={m:v for m,v in values.items() if m in quarterly}
         rising={label(m):[shifts[m],*aggregate(v)] for m,v in values.items() if shifts[m]>0}
         result['rising'][h]={'cuts':rising,'sum':aggregate([x for m,v in values.items() if shifts[m]>0 for x in v]),
                              'early':aggregate([x for m,v in values.items() if shifts[m]>0 and label(m)<'202000' for x in v]),
                              'recent':aggregate([x for m,v in values.items() if shifts[m]>0 and label(m)>='202000' for x in v]),
+                             'monthly':aggregate([x for v in between.values() for x in v]),
+                             'monthlyCuts':{label(m):[shifts[m],*aggregate(v)] for m,v in between.items()},
                              'all':aggregate([x for v in values.values() for x in v])}
         print(h,result['rising'][h]['sum'],result['rising'][h]['all'],len(rising))
     print('areas',len(codes),'events',result['policy'])

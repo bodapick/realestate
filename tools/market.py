@@ -3,11 +3,11 @@ import json, gzip, math, sys
 from collections import defaultdict
 from statistics import median
 from current import read,write
-from insights import H,bp,trend,model,stabilize
+from insights import H,bp,trend,model,stabilize,pulse,refine
 import market_inputs as source
 import stages
 
-COHORT=source.BASE.with_name('value-v4-202611.json.gz')
+COHORT=source.BASE.with_name('value-v5-202611.json.gz')
 def clamp(x):return max(0,min(100,x))
 def distance(p,q):
     a,b,c,d=map(math.radians,[*p,*q])
@@ -37,19 +37,24 @@ def context(reg,annual,jobs):
            clamp(100-supply/annual*100/3) if supply and annual else None]
     return [x for x in items if x is not None]
 
-def scores(base,change,old,inputs,h,location,local):
+def scores(base,change,old,inputs,h,location,local,count):
     rate=.04/12
     payment=base*.5*rate/(1-(1+rate)**-360)
     region=inputs[0]
     strength=min(1,max(.25,abs(region)/.035))
     scale=min(1,max(.15,abs(region)/.02))*strength*(1.15 if region>0 else .7)
     reg=region*({6:.95,12:1.35}[h]*scale if h<24 else 1.70)
-    def score(x,ref,life=20,cost=6):
+    def score(x,ref,liquidity):
         price=50+25*math.tanh(x/10)+25*math.tanh((x-100*math.expm1(ref))/2)
-        total=(50*price+life*location+cost*100/(1+payment/200)+6*sum(local))/(50+life+cost+6*len(local))
+        # Same band, same six complete months, before the follow-up window.
+        # Diminishing returns limit the advantage of very large complexes.
+        market=(50-liquidity)*price+liquidity*100*count/(count+10)
+        total=(market+20*location+6*100/(1+payment/200)+6*sum(local))/(76+6*len(local))
         return math.floor(total*10+.5)/10
-    current=stabilize(reg,H.index(h),*inputs)
-    return score(change,current),score(old,reg),change,old,score(old,reg,cost=0),score(old,reg,life=0)
+    j=H.index(h)
+    previous=stabilize(reg,j,*inputs[:4])
+    current=refine(previous,j,region,inputs[1],pulse(inputs[4],inputs[2],region))
+    return score(change,current,10),score(old,previous,0),change,old,score(change,current,0),score(old,previous,10)
 
 def collect(buckets,entries):
     # Select before checking whether any particular home resold.
@@ -98,7 +103,7 @@ def compare(d,stats,atlas,ctx,districts,freeze):
             for i,b,base,x,n,logs,old in model(trend(groups,cut)[0],*inputs):
                 trades=series[i]
                 count=sum(cut-6<m<=cut for m,p in trades)
-                values=[scores(base,bp(v)/100,bp(o)/100,inputs,h,loc[i],local) for h,v,o in zip(H,logs,old)]
+                values=[scores(base,bp(v)/100,bp(o)/100,inputs,h,loc[i],local,count) for h,v,o in zip(H,logs,old)]
                 if cut==36:
                     if freeze:saved[code].append([d['names'][i][2],base,count,[v[:3] for v in values]])
                     continue

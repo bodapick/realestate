@@ -16,9 +16,33 @@ function steadyChange(v,h,[,r,shift,pace,sale],recent=0,offset=0){
   }
   return Math.min(.25,Math.max(-.25,v))
 }
+function adjustTrend(v,h,[,r,shift,pace,,signals],recent=0,offset=0,drift=0,last=0){
+  const bound=(x,a)=>Math.min(a,Math.max(-a,x)),short=bound(recent,.05);
+  if(shift>0){
+    v+=.30*short;
+    if(shift<=.25){
+      const keep=Math.max([.4,.2,0][h],Math.min(1,1.25-12.5*Math.abs(r)));
+      if(drift*r>0)v+=.25*keep*bound(drift,.06)
+    }else v-=.25*Math.max(0,Math.min(.08,r))
+  }else if(h===1){
+    const [fast,left,right,up,down,total]=signals;
+    const weak=Math.max(0,1-Math.abs(r)/.05);
+    const volume=bound(Math.log((right+50)/(left+50)),.7),breadth=(up-down)/(total+20);
+    const rebound=Math.max(0,Math.min(.8,2*volume,12*fast,2*breadth));
+    const tilt=.02*volume+.15*bound(fast-pace,.05)+breadth*(.02*(1-weak)+(fast>0 ? .015 : 0));
+    v+=tilt+.025*weak*rebound+.15*bound(last,.05)+weak*(.35*(.7*offset+.2*short)-.55*v)
+  }
+  return bound(v,.25)
+}
+const districtEstimates=new WeakMap();
 function regionalChange(input,h){
+  // A national ranking can visit the same district thousands of times.
+  let cached=districtEstimates.get(input);
+  if(!cached){cached=[];districtEstimates.set(input,cached)}
+  if(cached[h]!=null)return cached[h];
   const r=input[1],trend=[.95,1.35,1.70][h]*r*(h<2?signalScale(r)*trendMultiplier(r):1);
-  return 100*Math.expm1(steadyChange(trend,h,input))
+  cached[h]=100*Math.expm1(adjustTrend(steadyChange(trend,h,input),h,input));
+  return cached[h]
 }
 async function initForces(encoded){
   forceDB=await unpack(encoded);
@@ -38,6 +62,23 @@ function districtAudit(a,h){
     (h===1?'<table><thead><tr><th>기준 월</th><th>기존 예상</th><th>새 예상</th><th>실제</th></tr></thead><tbody>'+
       Object.entries(db.audit[a[0]].yearly).map(([m,[n,real,old,now]])=>'<tr><td>'+ym(m)+'<small>'+num(n)+'건</small></td>'+[old,now,real].map(x=>'<td>'+(x>0?'+':'')+x+'%</td>').join('')+'</tr>').join('')+
       '</tbody></table><p class="hint">각 기준 월에 전망과 실제 거래를 모두 확인한 단지·면적별 1년 등락률의 중앙값입니다. 위의 오차율은 건별로 계산합니다.</p>':'')+'</details>'
+}
+function monthlyReview(report){
+  const rows=Object.entries(report.monthly),[count,prev,now,flat]=report.pooled;
+  const better=rows.filter(([,v])=>v[2]<v[1]).length;
+  const {errors,hits,flags}=report.surge;
+  const performance=(n,total)=>total?num(n)+'건 ('+(100*n/total).toFixed(1)+'%)':'—';
+  return '<details class="monthlyAudit"><summary>월별 1년 전망 · '+rows.length+'개월 중 '+better+'개월 개선'+
+    '<small>전국 중앙 오차율 '+prev+'% → '+now+'% · 보합 '+flat+'%</small></summary>'+
+    '<p>기준 월을 한 달씩 옮겨 같은 단지와 면적의 1년 뒤 거래를 비교했습니다. '+num(count)+'건에는 겹치는 기간과 반복 단지가 있습니다. 오차율이 작을수록 좋습니다.</p>'+
+    '<table><thead><tr><th>기준 월</th><th>기존</th><th>현재</th><th>보합</th></tr></thead><tbody>'+
+    rows.map(([m,[,a,b,c]])=>'<tr><td>'+ym(m)+'</td><td>'+a+'%</td><td class="'+(b<a?'improved':b>a?'miss':'')+'">'+b+'%</td><td>'+c+'%</td></tr>').join('')+'</tbody></table>'+
+    '<h3>1년간 7% 이상 오른 사례</h3><p>실제 급등 '+num(errors[0])+'건의 중앙 오차율은 '+errors[1]+'% → '+errors[2]+'%입니다. 비교를 위해 7%를 기준으로 정했습니다.</p>'+
+    '<table class="surge"><thead><tr><th>결과</th><th>기존</th><th>현재</th></tr></thead><tbody>'+
+    '<tr><td>급등 예상</td>'+flags.map(v=>'<td>'+num(v)+'건</td>').join('')+'</tr>'+
+    '<tr><td>실제 급등 중 적중</td>'+hits.map(v=>'<td>'+performance(v,errors[0])+'</td>').join('')+'</tr>'+
+    '<tr><td>예상했으나 미달</td>'+flags.map((v,j)=>'<td>'+num(v-hits[j])+'건</td>').join('')+'</tr></tbody></table>'+
+    '<p>예상가와 실제 가격은 각각 6개월 매매 중앙값을 기준으로 합니다. 과거 자료로 조정한 식이어서 향후 정확도와 다를 수 있습니다.</p></details>'
 }
 function changeReport(db){
   const report=db.eval[12],old=report.prior,now=report.remaining,added=now.filter(k=>!old.includes(k)),won=old.filter(k=>!now.includes(k));
@@ -65,9 +106,8 @@ function scoreComparison(audit,h){
     cuts.map(([month,row])=>'<tr><td>'+ym(month)+'</td>'+row.map(x=>'<td>'+share(x)+'</td>').join('')+'</tr>').join('')+
     '</tbody></table><p class="hint">기간이 겹치고 단지별 거래 여부도 달라 작은 차이를 우위로 단정하기 어렵습니다.</p></details>'+
     '<div class="driverCheck"><b>무엇이 달라졌나요?</b>'+
-    kv('기존 종합점수',share(v[1]))+kv('전망식 변경 후 종합점수',share(v[0]))+
-    '<p class="hint">기존 가격 전망만으로는 '+share(v[3])+'였습니다. 기존 종합점수에서 상환 부담만 빼면 '+share(v[4])+', 입지만 빼면 '+share(v[5])+'였습니다. 수요·공급은 같은 시군구에서 대체로 같은 값입니다.</p>'+
-    '<p class="hint">가격 전망과 지역 기준에 같은 보정식을 적용했습니다. 가격 50%, 상환 부담 6% 등 점수 비중은 이전과 같습니다.</p></div>'+
+    kv('기존 종합점수',share(v[1]))+kv('전망식만 변경',share(v[4]))+kv('거래량만 추가',share(v[5]))+kv('두 가지 모두 적용',share(v[0]))+
+    '<p class="hint">상환 부담과 입지 비중을 유지하고 가격 전망 50% 중 10%p를 최근 6개월 거래량에 배분했습니다. 거래가 많은 대단지가 유리하고, 이후에도 거래가 있어 검증될 가능성이 높습니다. 확인 비율도 함께 보세요.</p></div>'+
     '<p class="hint">전국 같은 시군구에서 거래를 확인할 수 있는 84㎡대 단지가 10곳 이상인 기간을 비교합니다. 각 기준일에 상위 20%를 고른 뒤 목표 월까지 6개월간 매매가 3건 이상인 경우만 확인합니다. 거래가 없는 단지는 빠지고 단지와 시점은 반복됩니다.</p>'+
     '<p class="hint">초과율은 지역 중앙 등락률을 웃돈 비율입니다. 차이는 지역 대비 등락률 차이의 중앙값입니다. 하락 폭이 작아도 초과로 셉니다. 기본 비중 50·20·12·12·6, 대출 50%·연 4%·30년 기준이며 개인 설정은 제외합니다.</p>'+
     '<p class="hint">'+ym(audit.origin)+' 기준 '+num(audit.saved)+'개 단지의 기존·변경 점수를 따로 보관했습니다. '+(audit.verified[monthsF[h]]?'이후 거래로 확인한 결과입니다.':'해당 기간의 거래가 쌓이면 실제 성적을 비교합니다.')+'</p>'+
@@ -123,6 +163,7 @@ function rateArchive(data,h){
     '<p class="hint">'+ym(dates[0])+' ~ '+ym(dates.at(-1))+' 중 직전 6개월간 기준금리가 오른 '+dates.length+'개 시점 · '+num(r[0])+'건. 절대오차율 중앙값이 낮을수록 좋습니다.</p>'+
     kv('기존 식 → 새 전망',r[1]+'% → '+r[2]+'%')+kv('보합 가정',r[3]+'%')+
     [['2017~19년',archive.early],['2021~23년',archive.recent]].map(([title,x])=>kv(title+' · '+num(x[0])+'건',x[1]+'% → '+x[2]+'%')).join('')+
+    kv('분기 사이 '+(archive.monthCount??Object.keys(archive.monthlyCuts).length)+'개월',archive.monthly[1]+'% → '+archive.monthly[2]+'%')+
     '<table><thead><tr><th>기준 월</th><th>금리 변화</th><th>전망</th><th>보합</th></tr></thead><tbody>'+
     dates.map(d=>{const x=archive.cuts[d];return '<tr><td>'+ym(d)+'</td><td>+'+x[0]+'%p</td><td>'+x[3]+'%</td><td>'+x[4]+'%</td></tr>'}).join('')+'</tbody></table>'+
     '<p class="hint">두 인상기의 과거 결과를 보고 보정했습니다. 단지와 기간이 겹쳐 독립된 검증이 아니며 금리의 인과 효과를 뜻하지 않습니다.</p>'+

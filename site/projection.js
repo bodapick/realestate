@@ -79,7 +79,9 @@ function replayBase(blocks,end,input,h){
   const extra=.2*strength*Math.min(.04,Math.max(-.04,Math.log(median(right)/base)));
   const trend=h<2?trendMultiplier(region)*signalScale(region)*([.95,1.35][h]*region+move)+extra:1.70*region+.55*correction;
   const priorGain=Math.min(.25,Math.max(-.25,trend+offset-.2*Math.max(-.1,Math.min(.1,drift))*(1-strength)));
-  const logChange=steadyChange(priorGain,h,input,Math.log(median(right)/base),offset);
+  const recent=Math.log(median(right)/base),latest=blocks[end-1];
+  const logChange=adjustTrend(steadyChange(priorGain,h,input,recent,offset),h,input,recent,offset,drift,
+    latest.length?Math.log(median(latest)/base):0);
   return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
 }
 function historicalChecks(a,trades,h){
@@ -149,6 +151,25 @@ function noProjection(a,rows){
     jumpBtn('같은 지역의 전망 가능 단지 보기','localFuture')+jumpBtn('거래와 무관한 입지 근거 보기','grade')+'</section>'+
     marketPanel(a,b,sample.length?median(sample.map(t=>t[2])):null,null)+customPrices(sample.length?median(sample.map(t=>t[2])):null,sample.length?bandName(b)+' 6개월 매매 중앙값으로 시작합니다. 거래가 드문 면적이므로 참고만 하세요.':'매매가 또는 확인한 호가를 직접 입력하세요.')
 }
+function marketPulse(a,h){
+  const db=outlookData(),input=db.audit[a[0]].history.at(-1);
+  const [fast,left,right,up,down,total]=input[5];
+  const title=esc(meta.places[a[0]][1]),sufficient=total>=10;
+  const ratio=left?100*(right/left-1):null;
+  const volume=ratio==null?num(right)+'건':(ratio>0?'+':'')+ratio.toFixed(1)+'%';
+  const price=!sufficient?'표본 부족':up>down?'상승 우세':up<down?'하락 우세':'비슷함';
+  const text=!sufficient?'가격을 비교할 거래가 적어요':right>left&&up>down?'거래가 늘고 오른 곳이 더 많아요':
+    right<left&&up<down?'거래가 줄고 내린 곳이 더 많아요':right<left&&up>down?'거래는 줄었지만 오른 곳이 더 많아요':
+    right>left&&up<down?'거래는 늘었지만 내린 곳이 더 많아요':'직전 3개월과 비교한 결과예요';
+  const note=input[2]>0?'금리 인상기 전망은 금리와 단지 가격 변화를 중심으로 조정합니다. 거래량은 참고용입니다.':
+    h===1?'최근 거래량과 가격 변화가 같은 방향으로 움직이는지 1년 전망에 반영합니다.':'거래량과 상승 범위는 금리가 오르지 않은 시기의 1년 전망에 반영합니다.';
+  return '<details class="marketPulse"><summary><span>'+title+' · 최근 3개월 '+icon('down',14)+'</span>'+
+    '<span class="pulseGrid"><span>매매량<b>'+volume+'</b></span><span>매매가<b>'+price+'</b></span>'+
+    '<span>4주 지수<b>'+(fast>0?'상승':fast<0?'하락':'보합')+'</b></span></span></summary>'+
+    '<p><strong>'+text+'</strong>'+ym(meta.months.at(-6))+'~'+ym(meta.months.at(-4))+' '+num(left)+'건 → '+ym(meta.months.at(-3))+'~'+asOf()+' '+num(right)+'건</p>'+
+    '<p>두 기간에 각각 2건 이상 거래된 단지·면적 '+num(total)+'개 중 상승 '+num(up)+'개, 하락 '+num(down)+'개, 보합 '+num(total-up-down)+'개입니다. 10개 미만이면 우세 방향을 표시하지 않습니다.</p>'+
+    '<p>4주 지수는 '+esc(db.features[a[0]][2])+' 매매지수의 변화입니다. '+note+' 잠정 거래는 제외합니다.</p></details>'
+}
 function forecastPanel(a){
   const db=outlookData();
   if(!db)return staged?dataStatus(['outlook'],'retryAnalysis'):missingStats();
@@ -174,9 +195,9 @@ function forecastPanel(a){
     '<div class="baseOut"><span>기준 '+money(base)+'</span><b>'+deltaMoney(f.mid-base)+'</b></div>'+
     '<div class="outBand"><span>과거 오차 반영 범위</span><b>'+pretty(f.lo)+' ~ '+pretty(f.hi)+'</b></div></div>'+
     '<p class="hint">'+ym(meta.months.at(-6))+' ~ '+asOf()+' 매매 '+r[7][0]+'건의 중앙값 기준'+(state.size==null?' · 전망 가능한 거래 최다 면적':'')+'</p>'+
-    (risk.length?'<p class="riskOut">'+risk.join(' ')+'</p>':'')+rateCaution(a,h)+
-    (last?'<div class="lastOut"><span>최근 실거래 '+money(last[2])+'<small>'+ymd(last[0])+' · '+(last[3]?last[3]+'층':'층 미상')+' '+contractTag(last[0])+'</small></span><span>최근 거래 대비<b>'+deltaMoney(f.mid-last[2])+'</b></span></div>':'')+
     '<div class="outLinks"><button data-do="research">미래 가치 분석 '+icon('next',15)+'</button><button data-do="outProof">과거 오차 보기 '+icon('down',15)+'</button></div>'+
+    (risk.length?'<p class="riskOut">'+risk.join(' ')+'</p>':'')+marketPulse(a,h)+rateCaution(a,h)+
+    (last?'<div class="lastOut"><span>최근 실거래 '+money(last[2])+'<small>'+ymd(last[0])+' · '+(last[3]?last[3]+'층':'층 미상')+' '+contractTag(last[0])+'</small></span><span>최근 거래 대비<b>'+deltaMoney(f.mid-last[2])+'</b></span></div>':'')+
     forecastGraph(r)+'<div class="flegend"><i></i>예상 중앙값 <i></i>과거 오차 범위</div>'+
     '<div class="outTargets">'+periodsF.map((label,k)=>{
       const v=scenario(r,k);
@@ -197,7 +218,7 @@ function forecastPanel(a){
     '<p class="hint">한국부동산원 지수 '+esc(feature[3])+' 기준 · 지역 비교 조합 '+num(feature[5])+'개. 단지 내 층·향·상태 차이는 조정하지 않습니다. 직거래와 저층도 포함합니다.</p>'+
     (rent?.[0]>=3?kv('같은 면적 전세가율 · 6개월',(100*rent[1]/base).toFixed(1)+'%'):'')+
     (g?.total!=null?kv('생활 입지',pts(g.total)):'')+
-    '<p class="hint">전세가율·입지·공급·개발 계획은 참고용입니다. '+(regionShift[2]>0?'기준금리 인상으로 지역 추세 반영을 줄일 수 있습니다.'+(h===2&&regionShift[2]>.25?' 이 2년 전망은 단지 거래 분포와 금리 가정만 반영합니다.':''):'1년 전망에 8주·13주 매매 흐름을 함께 반영합니다.')+'</p>'+
+    '<p class="hint">전세가율·입지·공급·개발 계획은 참고용입니다. '+(regionShift[2]>0?'금리 상승기에는 지역의 상승세를 보수적으로 보고 최근 단지 가격 변화를 반영합니다.':'1년 전망에 거래량과 4주·8주·13주 매매 흐름을 함께 반영합니다.')+'</p>'+
     jumpBtn('입지·수요·공급과 미래 가치 분석','research')+'</section>';
   return html+comparableOutlook(a,band,h)+customPrices(base,'같은 면적대의 6개월 매매 중앙값으로 시작합니다.')+
     '<footer>소수점 이하는 반올림합니다. 개별 주택의 매도가와 투자 수익을 보장하지 않습니다. <button data-do="method">전체 검증 결과</button></footer>'
