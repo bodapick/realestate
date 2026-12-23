@@ -37,7 +37,7 @@ function browseHash(){
   for(const k of ['budget','area','age'])if(state[k])q.set(k,state[k]);
   if(state.size!=null)q.set('band',state.size);
   if(browse.order!=='date')q.set('sort',browse.order);
-  if(['rank','market','future','value'].includes(state.tab))q.set(state.tab,'1');
+  if(['rank','market','future','value'].includes(state.tab))q.set(state.tab,state.tab==='value'?lab.sort:'1');
   try{history.replaceState(null,'','#'+q)}catch{}
 }
 function exitBrowse(keep){

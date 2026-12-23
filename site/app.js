@@ -131,7 +131,10 @@ async function initCatalog(encoded,preloaded){
     if(q.has('apt')||q.has('outlook')||q.has('research'))selectApt(chosen,true,false,null,q.has('outlook')?'estimate':q.has('research')?'research':'actual');
     else startBrowse(q);
     map.on('moveend',drawMarkers);
-    if(q.has('value'))setTab('value');
+    if(q.has('value')){
+      if(viewTabs.some(([id])=>id===q.get('value')))lab.sort=q.get('value');
+      setTab('value')
+    }
     if(q.has('market'))setTab('market');
     if(q.has('rank')||q.has('future'))setTab(q.has('future')?'future':'rank');
     statsReady();initExplorer(q);setTimeout(warmNames,120);
@@ -146,7 +149,7 @@ function setHash(){
   if(state.tab==='map'&&state.panel==='estimate')q.set('outlook',monthsF[state.horizon]);
   if(state.tab==='market')q.set('market','1');
   if(state.tab==='map'&&state.panel==='research')q.set('research','1');
-  if(['rank','future','value'].includes(state.tab))q.set(state.tab,'1');
+  if(['rank','future','value'].includes(state.tab))q.set(state.tab,state.tab==='value'?lab.sort:'1');
   try{history.replaceState(null,'','#'+q)}catch{}
 }
 function setTab(tab){

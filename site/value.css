@@ -58,3 +58,10 @@
 .focusCheck{width:fit-content;display:flex;gap:7px;align-items:center;cursor:pointer;font-size:13px;color:#3e5073;margin:14px 1px 17px;line-height:1.5}
 .focusCheck input{accent-color:#5047df;width:16px;height:16px;flex:none}
 @media(max-width:500px){.focusCheck{font-size:11.5px}}
+.valueCriteria{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:14px 0 6px;color:#53617b;font-size:13px}
+.valueCriteria .seg{background:#edf1f9;flex-shrink:0}
+.valueCriteria .seg button{font-size:13px;padding:7px 11px}
+@media(max-width:480px){
+ .valueCriteria{font-size:12px;margin-top:10px}
+ .valueCriteria .seg button{font-size:12px;padding:6px 9px}
+}

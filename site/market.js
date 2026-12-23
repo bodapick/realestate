@@ -94,14 +94,33 @@ function changeReport(db){
     }).join('')+'</tbody></table></details>'
 }
 function scoreComparison(audit,h){
+  const r=audit.representative?.[monthsF[h]];
+  if(!r)return historical84(audit,h);
+  const share=x=>x[1]?(x[2]*100/x[1]).toFixed(1)+'%':'—';
+  const cuts=Object.entries(r.cuts),nation=r.nation;
+  const presets=['단지 중심','수급·대출 포함','가격 전망만'];
+  const table=rows=>'<table><thead><tr><th>선정 기준</th><th>확인 / 선정</th><th>초과율</th><th>격차</th></tr></thead><tbody>'+
+    rows.map(([n,ok,over,delta],i)=>'<tr><td>'+presets[i]+'</td><td>'+num(ok)+' / '+num(n)+'</td><td>'+share(rows[i])+'</td><td>'+(delta==null?'—':(delta>0?'+':'')+delta+'%p')+'</td></tr>').join('')+'</tbody></table>';
+  return '<details class="scoreProof"><summary>과거 '+cuts.length+'개 시점 · '+periodsF[h]+' 뒤 전국 중앙 등락률을 넘은 비율'+
+    '<small>'+presets.map((k,i)=>k+' '+share(nation[i])).join('　')+'</small></summary>'+
+    '<p class="hint">각 시점에 가격 전망이 가능한 대표 면적 한 개씩으로 전국 상위 20%를 골랐습니다. 이후 같은 면적의 거래가 3건 이상인 사례만 비교했습니다.</p>'+table(nation)+
+    '<p class="hint">초과율은 전국 비교 대상의 중앙 등락률보다 높았던 비율입니다. 하락 폭이 작아도 포함됩니다. 격차는 등락률 차이의 중앙값입니다.</p>'+
+    '<details class="cutReview"><summary>전국 결과를 기준 월별로 보기</summary><table><thead><tr><th>기준 월</th>'+presets.map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+
+    cuts.map(([m,rows])=>'<tr><td>'+ym(m)+'</td>'+rows.map(x=>'<td>'+share(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></details>'+
+    '<details><summary>시군구 안에서 비교한 결과</summary><p class="hint">이후 거래를 확인한 단지가 10곳 이상인 시군구에서 각각 상위 20%를 골라 같은 시군구의 중앙 등락률과 비교했습니다.</p>'+table(r.local)+'</details>'+
+    '<div class="driverCheck"><p class="hint">계약 시점과 목표 월까지 각 6개월의 매매 중앙값을 비교했습니다. 수급·대출 포함은 대출 50%, 연 4%, 30년 상환을 가정합니다. 개인별 설정과 지역 필터는 이 표에 적용하지 않습니다.</p>'+
+    '<p class="hint">현재 입지와 수급 자료를 고정한 조건부 비교입니다. 기간과 단지가 겹치며 과거 결과로 기준을 골랐습니다. 이후 거래가 적은 단지가 빠져서 실제 성과와 다를 수 있습니다.</p></div>'+
+    historical84(audit,h)+'</details>'
+}
+function historical84(audit,h){
   const v=audit.back[monthsF[h]],share=x=>x[1]?(x[2]*100/x[1]).toFixed(1)+'%':'—';
   const cuts=Object.entries(audit.cuts[monthsF[h]]).filter(([,row])=>row.every(x=>x[1]));
   const ahead=cuts.filter(([,row])=>row[0][2]/row[0][1]>row[2][2]/row[2][1]).length;
   const comparison=data=>'<table><thead><tr><th>상위 20%</th><th>확인 / 선정</th><th>초과율</th><th>차이</th></tr></thead><tbody>'+
     data.slice(0,3).map((x,k)=>'<tr><td>'+['새 종합점수','기존 종합','가격 전망'][k]+'</td><td>'+num(x[1])+' / '+num(x[0])+'</td><td>'+share(x)+'</td><td>'+(x[3]==null?'—':(x[3]>0?'+':'')+x[3]+'%p')+'</td></tr>').join('')+'</tbody></table>';
-  return '<details class="scoreProof"><summary>'+periodsF[h]+' 뒤 지역 중앙값을 넘은 비율 · 84㎡대<small>종합점수 '+share(v[0])+'　가격 전망 '+share(v[2])+' · 조건부</small></summary>'+
+  return '<details class="previousProof"><summary>이전 평가식 비교 · 84㎡대 한정 · '+periodsF[h]+'</summary>'+
     '<p class="hint">당시 입지와 수급은 현재 자료로 고정했습니다. 과거 결과를 보고 식을 조정했으므로 향후 성과와 차이가 날 수 있습니다.</p>'+comparison(v)+
-    '<details class="cutReview"><summary>가격 전망보다 앞선 시점 '+ahead+' / '+cuts.length+'회</summary>'+
+    '<details><summary>가격 전망보다 앞선 시점 '+ahead+' / '+cuts.length+'회</summary>'+
     '<table><thead><tr><th>기준 월</th><th>새 종합</th><th>기존 종합</th><th>가격 전망</th></tr></thead><tbody>'+
     cuts.map(([month,row])=>'<tr><td>'+ym(month)+'</td>'+row.map(x=>'<td>'+share(x)+'</td>').join('')+'</tr>').join('')+
     '</tbody></table><p class="hint">기간이 겹치고 단지별 거래 여부도 달라 작은 차이를 우위로 단정하기 어렵습니다.</p></details>'+

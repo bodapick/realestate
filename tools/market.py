@@ -54,7 +54,9 @@ def scores(base,change,old,inputs,h,location,local,count):
     j=H.index(h)
     previous=stabilize(reg,j,*inputs[:4])
     current=refine(previous,j,region,inputs[1],pulse(inputs[4],inputs[2],region))
-    return score(change,current,10),score(old,previous,0),change,old,score(change,current,0),score(old,previous,10)
+    price=50+25*math.tanh(change/10)+25*math.tanh((change-100*math.expm1(current))/2)
+    direct=(71*(.8*price+.2*100*count/(count+10))+29*location)/100
+    return score(change,current,10),score(old,previous,0),change,old,score(change,current,0),score(old,previous,10),math.floor(direct*10+.5)/10
 
 def collect(buckets,entries):
     # Select before checking whether any particular home resold.
@@ -69,6 +71,75 @@ def collect(buckets,entries):
 def summary(bucket):
     valid=[v for v in bucket if v is not None]
     return [len(bucket),len(valid),sum(v>0 for v in valid),round(median(valid),2) if valid else None]
+
+def representative(d,stats,atlas,ctx,districts):
+    """Match the default one-band-per-home selection, including its trade-count tie break.
+
+    Reuse historical district signals, never the current forecast. Location and the
+    legacy regional covariates are a fixed snapshot, not historical vintages.
+    """
+    jobs=sorted(r['jobs'] for r in ctx['places'].values() if r['jobs'])
+    city={c:(v[0],v[1].split()[0]) for c,v in d['places'].items()}
+    annual=defaultdict(int)
+    for a in d['names']:
+        if a[10]:annual[city[a[0]]]+=a[10][3]
+    months={int(m):k+1 for k,m in enumerate(d['months'])}
+    boards=defaultdict(list)
+    local_results={h:[[],[],[]] for h in H}
+    for code,homes in districts.items():
+        rows=read(code)
+        local=context(ctx['places'][code],annual[city[code]],jobs)
+        groups=[];loc={};series={}
+        for i,a in homes:
+            location=grade(a,atlas,ctx['nearby'].get(str(i)))
+            if location is None:continue
+            loc[i]=location
+            bands=defaultdict(list)
+            for day,area,price,*_ in rows[a[1]][0]:
+                bands[int(area)].append((months[day//100],price))
+            for b,obs in bands.items():
+                if len(obs)<3:continue
+                series[i,b]=obs
+                groups.append((i,b,obs))
+        for ym,*inputs in stats['audit'][code]['history']:
+            cut=months[int(ym)]
+            if cut+min(H)>len(months):continue
+            picks={}
+            # Break volume ties in the catalog order visible at that cutoff.
+            # A later resale must not decide which of two bands represents a home.
+            first={}
+            for i,a in homes:
+                if i not in loc:continue
+                for ix,(day,area,*_) in enumerate(rows[a[1]][0]):
+                    when=months[day//100]
+                    if when<=cut-6:break
+                    if when<=cut:first.setdefault((i,int(area)),ix)
+            for i,b,base,_,_,logs,control in model(trend(groups,cut)[0],*inputs):
+                count=sum(cut-6<m<=cut for m,_ in series[i,b])
+                if i not in picks or (count,-first[i,b])>(picks[i][0],-first[i,picks[i][1]]):
+                    picks[i]=(count,b,base,logs,control)
+            for j,h in enumerate(H):
+                if cut+h>len(months):continue
+                batch=[]
+                for i,(count,b,base,logs,control) in picks.items():
+                    v=scores(base,bp(logs[j])/100,bp(control[j])/100,inputs,h,loc[i],local,count)
+                    follow=[p for m,p in series[i,b] if cut+h-6<m<=cut+h]
+                    actual=100*(median(follow)/base-1) if len(follow)>=3 else None
+                    batch.append(((v[6],v[0],v[2]),count,i,actual))
+                collect(local_results[h],batch)
+                boards[h,ym].extend(batch)
+    result={}
+    for h in H:
+        pooled=[[],[],[]];cuts={}
+        for (term,ym),rows in sorted(boards.items()):
+            if term!=h:continue
+            samples=[[],[],[]]
+            collect(samples,rows)
+            if not samples[0]:continue
+            cuts[ym]=[summary(b) for b in samples]
+            for target,part in zip(pooled,samples):target.extend(part)
+        result[h]=dict(nation=[summary(b) for b in pooled],local=[summary(b) for b in local_results[h]],cuts=cuts)
+    return result
 
 def compare(d,stats,atlas,ctx,districts,freeze):
     jobs=sorted(r['jobs'] for r in ctx['places'].values() if r['jobs'])
@@ -144,6 +215,7 @@ def run(data,freeze=False):
     rows,other=source.district_projects(d,data)
     links={code:source.project_links(districts[code],group) for code,group in rows.items()}
     audit=compare(d,stats,atlas,ctx,districts,freeze)
+    audit['representative']=representative(d,stats,atlas,ctx,districts)
     print('Scores',audit,'Projects',sum(map(len,rows.values())),'Candidates',sum(map(len,links.values())))
     milestones=stages.group(d,districts,'--cached' in sys.argv)
     regime=json.loads(source.BASE.with_name('regime.json').read_text('utf8'))

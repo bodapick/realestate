@@ -179,6 +179,12 @@ for horizon,series in stats['eval'].items():
     assert set(series['remaining'])=={k for k,v in stats['audit'].items() if (r:=v['by'][horizon])[0]>=200 and r[5]>=3 and r[1]>=r[2]}
     for n,observed,over,delta in forces['scores']['back'][horizon]:
         assert n>=observed>=over>0 and math.isfinite(delta)
+    results=forces['scores']['representative'][horizon]
+    assert results['cuts'] and len(results['nation'])==len(results['local'])==3
+    for n,observed,over,delta in results['nation']+results['local']:
+        assert n>=observed>=over>=0 and observed and math.isfinite(delta)
+    for j,row in enumerate(results['nation']):
+        assert row[:3]==[sum(cut[j][k] for cut in results['cuts'].values()) for k in range(3)]
     for district in stats['audit'].values():
         hist = district['history']
         assert sum(v[0] for v in district['yearly'].values())==district['by']['12'][0]

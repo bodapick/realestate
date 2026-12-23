@@ -1,6 +1,9 @@
 'use strict';
 let peerDB,contextDB,labFailed=false;
-const lab={sort:'under',strict:true,wider:false,get h(){return state.horizon},set h(v){state.horizon=v},interest:4,weights:[50,20,12,12,6],rows:[],cities:{},jobs:[]};
+// Preserve the previous 50:20 ratio of market evidence to access, rounded to whole percentages.
+const valuePresets=[[71,29,0,0,0],[50,20,12,12,6]];
+const lab={sort:'under',strict:true,wider:false,get h(){return state.horizon},set h(v){state.horizon=v},interest:4,weights:valuePresets[0].slice(),rows:[],cities:{},jobs:[]};
+const valuePreset=()=>valuePresets.findIndex(w=>w.every((v,i)=>lab.weights[i]===v));
 const newRows=(a,t)=>(meta.annual?loads.get(a[0])?.fresh:meta.feed?.data)?.[a.id]?.[t]||[];
 function latestBand(a,t,b){
   if(meta.annual)return (stats?.latest?.[b]||bandRows.get(b)?.latest)?.[2*a.id+t];
@@ -118,6 +121,24 @@ function collectValue(){
   }
   return list.sort((a,b)=>b.value-a.value||b.r[7][0]-a.r[7][0])
 }
+function valueCriteria(rows){
+  const groups=new Map(),sample=rows.slice(0,30);
+  for(const {a} of sample){
+    const key=cityKey(a);
+    groups.set(key,(groups.get(key)||0)+1);
+  }
+  const lead=[...groups].sort((a,b)=>b[1]-a[1])[0];
+  const show=lead&&lead[1]>1&&groups.size>1&&!league.code;
+  const label=show?'상위 '+sample.length+'곳 중 '+esc(lead[0])+' '+lead[1]+'곳':'';
+  return '<div class="valueCriteria">'+seg([[0,'단지 중심'],[1,'수요·공급·대출 포함']],valuePreset(),'value-preset')+
+    '<span>'+(valuePreset()===-1?'사용자 설정　':'')+label+'</span></div>'
+}
+function valueCaption(){
+  const name=valuePreset();
+  if(name===0)return '가격 전망 56.8% · 최근 6개월 거래량 14.2% · 생활 접근성 29%. 시 단위 수급과 개인 대출 조건은 별도로 볼 수 있습니다.';
+  if(name===1)return '기존 기준입니다. 가격·거래량 50%, 생활 접근성 20%, 수요와 공급 각 12%, 대출 부담 6%를 반영합니다. 같은 시의 단지는 일부 지표를 공유합니다.';
+  return groupTitles.map((t,i)=>t+' '+lab.weights[i]+'%').join(' · ');
+}
 function renderValue(){
   const target=$('#dashboard');
   if(!readyLab()){target.innerHTML=waitLab();return}
@@ -125,19 +146,20 @@ function renderValue(){
   const rows=lab.rows=collectValue(),total=rows.length,first=(league.page-1)*40;
   if(first>0&&first>=total){league.page=1;return renderValue()}
   const c=peerDB.check;
-  const msg=under?'같은 전용면적대 · 같은 시군구 4km 이내 · 준공 차이 8년 이내. 3층 이상 중개 거래를 비교합니다.':future?periodsF[lab.h]+' 가격 전망과 생활·수요·공급·대출 부담을 종합합니다. 점수는 사용자 가정에 따라 바뀌며 상승 확률과 다릅니다. 누락 지표의 비중은 제외합니다.':quick?'완료된 최근 두 달 중 마지막 중개 거래가, 그 이전 5건 이상 중앙 단가보다 5% 이상 낮은 사례입니다.':supply?'미분양과 향후 3년의 확인된 입주 예정 물량을 연간 거래량과 비교합니다. 같은 시 단위 지표를 공유할 수 있습니다.':'철도·버스·통학구역·상권·공원·의료·주차 자료 기반의 공통 입지입니다. 실제 도보 시간이나 학교 배정을 뜻하지 않습니다.';
+  const msg=under?'같은 전용면적대 · 같은 시군구 4km 이내 · 준공 차이 8년 이내. 3층 이상 중개 거래를 비교합니다.':future?valueCaption():quick?'완료된 최근 두 달 중 마지막 중개 거래가, 그 이전 5건 이상 중앙 단가보다 5% 이상 낮은 사례입니다.':supply?'미분양과 향후 3년의 확인된 입주 예정 물량을 연간 거래량과 비교합니다. 같은 시 단위 지표를 공유할 수 있습니다.':'철도·버스·통학구역·상권·공원·의료·주차 자료 기반의 공통 입지입니다. 실제 도보 시간이나 학교 배정을 뜻하지 않습니다.';
   let html='<div class="frame board lab"><div class="row dashhead"><div><h1>아파트 가치 분석</h1><p>'+ym(meta.months.at(-6))+' – '+asOf()+' 완료 월 기준 · 매매</p></div><button class="mutebtn" data-do="explainValue">'+icon('info',16)+' 평가 기준</button></div>';
   html+='<div class="sortLine">'+viewTabs.map(([k,n])=>'<button data-vtab="'+k+'" class="'+(mode===k?'on':'')+'">'+n+'</button>').join('')+'</div>'+leagueFilters();
   html+='<div class="alertF">'+icon('info',18)+'<span>'+msg+(under?'<br>과거 검증에서 보정 후 5% 이상 저렴한 엄선 후보의 <b>'+(100*c[2]/c[1]).toFixed(1)+'%</b>가 이후 6개월간 주변 중앙 등락률을 넘었습니다.':'')+'</span>'+(under?'<label class="safe"><input type="checkbox" id="strict" '+(lab.strict?'checked':'')+'> 엄선만</label>':future?'<button data-do="tune">가중치·금리 조정 '+icon('next',14)+'</button>':quick?'<button data-do="offers">매물 비교 '+icon('next',14)+'</button>':'')+'</div>';
+  if(future)html+=valueCriteria(rows);
   if(future&&(contextDB.scoreAudit||forceDB?.scores))html+='<div class="marketBox">'+scoreComparison(contextDB.scoreAudit||forceDB.scores,lab.h)+'</div>';
   if(under)html+='<label class="focusCheck"><input type="checkbox" id="wider" '+(lab.wider?'checked':'')+'> 전 반기보다 주변 대비 가격이 5%p 이상 낮아진 곳만</label>';
   const headers=under?['비교 단지','보정 단가','대상 단가','가격 차이']:future?['예상 변화','생활 접근','매매 중앙값','가치 점수']:quick?['계약일','종전 기준가','계약가','가격 차이']:supply?['시군','미분양','입주 예정','공급 부담']:['철도역','초등학교','공원','접근 점수'];
-  html+='<section class="leagueList"><div class="row regionHead"><div><h2>'+esc(zoneName())+' <small>'+num(total)+(quick?'개 사례':'개 단지')+'</small></h2><p>'+(under?'단가는 전용 3.3㎡당 가격입니다. 단지를 누르면 비교 근거를 볼 수 있습니다.':future?periodsF[lab.h]+' 전망 · 대출 연 '+lab.interest+'% 가정 · 평가 비중 75% 이상 확보':'단지를 선택해 세부 근거를 확인하세요.')+'</p></div><button data-do="versus">비교함 '+compareSet.length+' '+icon('next',14)+'</button></div>';
+  html+='<section class="leagueList"><div class="row regionHead"><div><h2>'+esc(zoneName())+' <small>'+num(total)+(quick?'개 사례':'개 단지')+'</small></h2><p>'+(under?'단가는 전용 3.3㎡당 가격입니다. 단지를 누르면 비교 근거를 볼 수 있습니다.':future?periodsF[lab.h]+' 전망'+(lab.weights[4]?' · 대출 연 '+lab.interest+'% 가정':'')+' · 점수는 가격 상승 확률을 뜻하지 않습니다.':'단지를 선택해 세부 근거를 확인하세요.')+'</p></div><button data-do="versus">비교함 '+compareSet.length+' '+icon('next',14)+'</button></div>';
   html+='<div class="headingRow placeLine"><span>순위</span><span>단지 · 전용면적대</span>'+headers.map((v,i)=>'<span class="'+(i<2?'desktopOnly':i===2?'countCol':'')+'">'+v+'</span>').join('')+'<span>비교</span></div>';
   html+=rows.slice(first,first+40).map(({a,r,q,d,e,deal,value},i)=>{
     const distAt=k=>d.near?.[k]?measure(d.near[k][0]):'—';
     const cells=under?[q[6].length+'곳',money(q[1]*3.3*(q[2]==null?1:1+q[2]/20000)),money(q[0][1]*3.3),rate(-value)]:future?[rate(e.f.change),pts(d.location),short(r[7][1]),value.toFixed(1)+'점']:quick?[ymd(deal[2]).slice(2),short(deal[6]),short(deal[5]),rate(-value)]:supply?[esc(d.reg.city),num(d.reg.unsold[0])+'호',d.supply?num(d.supply)+'세대':'자료 없음',pts(value)]:[distAt(0),distAt(1),distAt(2),pts(value)];
-    return '<div class="placeLine"><button class="placeBtn" data-vrow="'+(first+i)+'"><span class="position '+(first+i<3?'best':'')+'">'+(first+i+1)+'</span><span class="aptCell"><b>'+esc(a[3])+'</b><small>'+esc(region(a))+' · '+bandName(r[2])+(under&&!q[5]?' · 참고':'')+'</small></span><span class="desktopOnly">'+cells[0]+'</span><span class="desktopOnly">'+cells[1]+'</span><span class="countCol">'+cells[2]+'</span><span class="hotValue">'+cells[3]+'<i style="width:'+Math.min(100,under||quick?value*3:value)+'%"></i></span></button>'+pinCompare(a,r[2])+'</div>'
+    return '<div class="placeLine"><button class="placeBtn" data-vrow="'+(first+i)+'"><span class="position '+(first+i<3?'best':'')+'">'+(first+i+1)+'</span><span class="aptCell"><b>'+esc(a[3])+'</b><small>'+esc(region(a))+' · '+bandName(r[2])+(future?' · '+num(r[7][0])+'건':under&&!q[5]?' · 참고':'')+'</small></span><span class="desktopOnly">'+cells[0]+'</span><span class="desktopOnly">'+cells[1]+'</span><span class="countCol">'+cells[2]+'</span><span class="hotValue">'+cells[3]+'<i style="width:'+Math.min(100,under||quick?value*3:value)+'%"></i></span></button>'+pinCompare(a,r[2])+'</div>'
   }).join('');
   if(!total)html+='<p class="blank">자료가 충분한 단지가 없습니다. '+(under&&lab.strict?'엄선 조건을 해제하거나 ':'')+'지역·면적 조건을 넓혀 보세요.</p>';
   if(total>40)html+='<div class="pages"><button data-page="'+(league.page-1)+'" '+(!first?'disabled':'')+'>이전</button><span>'+league.page+' / '+Math.ceil(total/40)+'</span><button data-page="'+(league.page+1)+'" '+(first+40>=total?'disabled':'')+'>다음</button></div>';
@@ -152,7 +174,7 @@ function valueSummary(a,r,b,e,d){
   let html='<section class="research valueSummary"><div class="row"><h2>'+title+'</h2><button class="explain" data-do="tune">가중치·금리 조정</button></div>';
   if(e?.score!=null){
     const delta=.8*(e.price-50)*e.weights[0]/e.den;
-    const absent=['인구 순이동','사업장 가입자','입주 예정 물량','미분양'].filter((_,i)=>[d.flow,d.jobs,d.incoming,d.unsold][i]==null);
+    const absent=['인구 순이동','사업장 가입자','입주 예정 물량','미분양'].filter((_,i)=>lab.weights[i<2?2:3]&&[d.flow,d.jobs,d.incoming,d.unsold][i]==null);
     html+='<div class="valueHero"><div><strong>'+e.score.toFixed(1)+'</strong> / 100점<small>자료 반영 비중 '+e.den+'%</small></div>'+
       '<button data-do="estimate"><small>'+periodsF[lab.h]+' 매매 전망 '+icon('next',13)+'</small><b>'+pretty(e.f.mid)+' '+rate(e.f.change)+'</b></button></div>'+
       '<p class="hint">지역 기준 '+pct(e.reference)+' · 같은 면적 6개월 매매 '+num(r[7][0])+'건<br>점수는 가격 상승 확률이 아닙니다.</p>'+
@@ -163,7 +185,7 @@ function valueSummary(a,r,b,e,d){
       }).join('')+
       (absent.length?'<p class="hint">미확인 항목 · '+absent.join(', ')+'<br>빠진 세부 비중을 빼고 남은 항목으로 계산했습니다.</p>':'')+
       '<p class="auditVerdict">가격 전망은 보합 가정 대비 '+(delta>0?'+':'')+delta.toFixed(1)+'점, 거래량은 총점 중 '+(.2*e.volume*e.weights[0]/e.den).toFixed(1)+'점입니다.</p>'+
-      '<p class="hint">매매 중앙값의 50%를 연 '+lab.interest+'%로 30년간 빌리면 월 '+num(Math.round(e.payment))+'만원입니다. 월 상환액이 낮을수록 금리 부담 항목의 점수가 높습니다.</p>';
+      '<p class="hint">매매 중앙값의 50%를 연 '+lab.interest+'%로 30년간 빌리면 월 '+num(Math.round(e.payment))+'만원입니다. '+(lab.weights[4]?'월 상환액이 낮을수록 금리 부담 항목의 점수가 높습니다.':'현재 대출 부담의 반영 비중은 0%입니다.')+'</p>';
   }else{
     html+='<p class="auditVerdict">'+(!e?'매매 거래가 부족해 이 면적의 가격 전망과 종합점수를 보류했습니다.':d.location==null?'통학·교통 등 입지 근거가 부족해 종합점수를 보류했습니다.':'자료가 있는 지표의 비중이 75%에 미달해 종합점수를 보류했습니다.')+' 확인된 항목은 아래에서 볼 수 있습니다.</p>';
     html+=labRow('생활 접근성',pts(d.location))+labRow('거주·고용 수요',pts(scoreAvg([d.flow,d.jobs])))+labRow('공급 여건',pts(scoreAvg([d.incoming,d.unsold])))+jumpBtn('매매 전망과 표본 확인','estimate')
@@ -200,10 +222,10 @@ function researchPanel(a){
 function explainValue(){
   const c=peerDB?.check||districtMarket(chosen)?.check;
   if(!c)return withDialog(labFiles,explainValue);
-  pop('가치 분석의 근거','<article class="method"><h3>저평가 후보 '+num(peerDB?.count??districtMarket(chosen).count)+'개 비교 가능 면적</h3><p>같은 시군구, 같은 1㎡ 구간, 추정 거리 60m~4km, 준공 차이 8년 이내, 거래 중앙 층수 차이 10층 이내입니다. 최근 6개월간 각 단지에서 3층 이상 직거래 제외 매매가 2일 이상에 걸쳐 3건 이상 필요합니다. 거리(m)에 준공 차이 1년당 230을 더한 값이 작은 3~8곳을 사용합니다.</p><p>각 단지의 ㎡당 거래 단가 중앙값을 구하고 비교 단지들의 중앙값을 기준으로 삼습니다. ‘5%p 이상’은 보정 전 주변 대비 등락폭의 전 반기 대비 변화입니다. 예를 들어 주변보다 2% 저렴했다가 8% 저렴해지면 −6%p입니다. 전 반기도 동일 단지를 모두 비교할 수 있으면 당시 상대 가격 차이의 절반을 기준 단가에 반영합니다. 보정 가격보다 저렴한 곳만 표시합니다.</p><p>엄선은 전 반기 비교 가능, 비교 단지 4곳 이상, 대상 5건 이상, 비교 단가 중앙절대편차 비율 15% 미만입니다. 브랜드·조망·단지 규모·수리 상태 등은 보정하지 않습니다.</p><h3>실제로 주변보다 더 올랐을까요?</h3><p>과거 4개 반기 말에 5% 이상 저렴했던 엄선 사례 '+num(c[0])+'건 중 이후 6개월 거래를 비교할 수 있는 '+num(c[1])+'건을 확인했습니다. 이 중 '+num(c[2])+'건이 주변 중앙 등락률을 초과했습니다. 상대 등락률 차이 중앙값은 '+c[3]+'%p입니다. 표본은 반복될 수 있고 당시 신고·정정 전 원본을 복원하지 못했습니다. 싼 가격만으로 향후 수익을 설명하기 어렵습니다.</p><h3>미래 가치는 조건별 점수입니다</h3><p>각 지표는 0~100점으로 제한합니다. 가격 흐름은 단지 예상 등락률과 지역 흐름만 적용한 전망 대비 차이에 각각 최대 ±25점을 둡니다. 단지 등락률을 x(%), 지역 대비 차이를 y(%p)로 두면 50 + 25 × tanh(x/10) + 25 × tanh(y/2)입니다. 가격·거래량 지표 안에서는 이 값 80%와 거래량 점수 20%를 합칩니다. 거래량 점수는 같은 면적의 최근 6개월 매매 건수 n으로 100 × n ÷ (n + 10)입니다. 거래량이 많은 대단지에 유리할 수 있습니다.  공통 입지는 교통 25, 통학 20, 상권 20, 공원 10, 의료 10, 주차 5를 합산해 100점으로 환산합니다. 교통·통학 필수, 75점 미만 자료는 보류합니다. 거리 점수는 110에서 직선거리 ÷ 기준거리 × 100을 뺍니다. 철도 1.8km와 버스 750m는 65:35, 통학구역 학교 1.6km와 학습시설 1km는 80:20, 공원 1.3km, 상권·의료는 1km 업종별 최단거리로 계산합니다. 수록 반경에 없는 업종은 기여도가 0입니다. 주차는 세대당 1.5대에서 만점입니다.</p><p>수요는 50점에 연간 순이동 100명당 1점을 가감한 값과 지역별 대규모 사업장 국민연금 가입자 수 백분위의 평균입니다. 인구 규모가 큰 지역에 유리할 수 있습니다. 공급은 100점에서 연간 실거래 건수 대비 미분양 비율의 2배, 연평균 공고 물량 비율을 각각 백분율로 뺀 점수의 평균입니다. 공급 부담은 100에서 공급 점수를 뺍니다. 수요와 공급은 각각 2개 지표에 비중을 절반씩 배분합니다. 지표가 빠지면 해당 비중을 제외합니다. 입주 공고가 없거나 확인되지 않은 경우는 공급 0세대로 간주하지 않습니다.</p><p>금리 부담은 매매 중앙값의 절반을 30년 원리금균등으로 빌릴 때 월 상환액(만원)을 P로 두고 100 ÷ (1 + P/200)으로 계산합니다. 월 200만원은 50점으로 두었습니다. 가중치는 직접 바꿀 수 있습니다. 누락 요소를 제외하고 나머지 비중을 환산합니다. 입지 점수·전망과 75% 이상의 평가 비중이 있어야 종합점수와 순위를 표시합니다.</p><p>기본 비중은 가격 40%, 거래량 10%, 입지 20%, 수요·공급 각 12%, 상환 부담 6%입니다. 과거 84㎡대 자료로 비교해 조정했으며 당시 입지·수급을 현재 자료로 고정한 조건부 결과입니다. 개발 계획은 취소·지연될 수 있어 점수에서 제외했습니다.</p><p><a href="https://stat.molit.go.kr/portal/cate/statMetaView.do?hFormId=5328&amp;hRsId=32" target="_blank" rel="noopener">국토부 미분양</a> · <a href="https://www.data.go.kr/data/15012890/standard.do" target="_blank" rel="noopener">도시공원</a> · <a href="https://github.com/sdgunno1/youngkkeulNoNo" target="_blank" rel="noopener">청약홈·통계청·국민연금·생활시설 자료 모음</a></p></article>')
+  pop('가치 분석의 근거','<article class="method"><h3>저평가 후보 '+num(peerDB?.count??districtMarket(chosen).count)+'개 비교 가능 면적</h3><p>같은 시군구, 같은 1㎡ 구간, 추정 거리 60m~4km, 준공 차이 8년 이내, 거래 중앙 층수 차이 10층 이내입니다. 최근 6개월간 각 단지에서 3층 이상 직거래 제외 매매가 2일 이상에 걸쳐 3건 이상 필요합니다. 거리(m)에 준공 차이 1년당 230을 더한 값이 작은 3~8곳을 사용합니다.</p><p>각 단지의 ㎡당 거래 단가 중앙값을 구하고 비교 단지들의 중앙값을 기준으로 삼습니다. ‘5%p 이상’은 보정 전 주변 대비 등락폭의 전 반기 대비 변화입니다. 예를 들어 주변보다 2% 저렴했다가 8% 저렴해지면 −6%p입니다. 전 반기도 동일 단지를 모두 비교할 수 있으면 당시 상대 가격 차이의 절반을 기준 단가에 반영합니다. 보정 가격보다 저렴한 곳만 표시합니다.</p><p>엄선은 전 반기 비교 가능, 비교 단지 4곳 이상, 대상 5건 이상, 비교 단가 중앙절대편차 비율 15% 미만입니다. 브랜드·조망·단지 규모·수리 상태 등은 보정하지 않습니다.</p><h3>실제로 주변보다 더 올랐을까요?</h3><p>과거 4개 반기 말에 5% 이상 저렴했던 엄선 사례 '+num(c[0])+'건 중 이후 6개월 거래를 비교할 수 있는 '+num(c[1])+'건을 확인했습니다. 이 중 '+num(c[2])+'건이 주변 중앙 등락률을 초과했습니다. 상대 등락률 차이 중앙값은 '+c[3]+'%p입니다. 표본은 반복될 수 있고 당시 신고·정정 전 원본을 복원하지 못했습니다. 싼 가격만으로 향후 수익을 설명하기 어렵습니다.</p><h3>미래 가치는 조건별 점수입니다</h3><p>각 지표는 0~100점으로 제한합니다. 가격 흐름은 단지 예상 등락률과 지역 흐름만 적용한 전망 대비 차이에 각각 최대 ±25점을 둡니다. 단지 등락률을 x(%), 지역 대비 차이를 y(%p)로 두면 50 + 25 × tanh(x/10) + 25 × tanh(y/2)입니다. 가격·거래량 지표 안에서는 이 값 80%와 거래량 점수 20%를 합칩니다. 거래량 점수는 같은 면적의 최근 6개월 매매 건수 n으로 100 × n ÷ (n + 10)입니다. 거래량이 많은 대단지에 유리할 수 있습니다.  공통 입지는 교통 25, 통학 20, 상권 20, 공원 10, 의료 10, 주차 5를 합산해 100점으로 환산합니다. 교통·통학 필수, 75점 미만 자료는 보류합니다. 거리 점수는 110에서 직선거리 ÷ 기준거리 × 100을 뺍니다. 철도 1.8km와 버스 750m는 65:35, 통학구역 학교 1.6km와 학습시설 1km는 80:20, 공원 1.3km, 상권·의료는 1km 업종별 최단거리로 계산합니다. 수록 반경에 없는 업종은 기여도가 0입니다. 주차는 세대당 1.5대에서 만점입니다.</p><p>수요는 50점에 연간 순이동 100명당 1점을 가감한 값과 지역별 대규모 사업장 국민연금 가입자 수 백분위의 평균입니다. 인구 규모가 큰 지역에 유리할 수 있습니다. 공급은 100점에서 연간 실거래 건수 대비 미분양 비율의 2배, 연평균 공고 물량 비율을 각각 백분율로 뺀 점수의 평균입니다. 공급 부담은 100에서 공급 점수를 뺍니다. 수요와 공급은 각각 2개 지표에 비중을 절반씩 배분합니다. 지표가 빠지면 해당 비중을 제외합니다. 입주 공고가 없거나 확인되지 않은 경우는 공급 0세대로 간주하지 않습니다.</p><p>금리 부담은 매매 중앙값의 절반을 30년 원리금균등으로 빌릴 때 월 상환액(만원)을 P로 두고 100 ÷ (1 + P/200)으로 계산합니다. 월 200만원은 50점으로 두었습니다. 가중치는 직접 바꿀 수 있습니다. 누락 요소를 제외하고 나머지 비중을 환산합니다. 입지 점수·전망과 75% 이상의 평가 비중이 있어야 종합점수와 순위를 표시합니다.</p><p>단지 중심 기준은 가격 전망과 거래량을 합쳐 71%, 생활 접근성에 29%를 둡니다. 시 단위 수급과 개인 대출 가정이 여러 단지의 순위를 함께 움직이는 영향을 줄이기 위해 기존 두 항목의 비율 50 대 20을 합계 100으로 환산하고 반올림했습니다. 수요·공급·대출 포함을 고르면 종전의 50·20·12·12·6%를 적용합니다. 단지 중심 기준에서도 전망에는 지역 시세와 금리 변화가 쓰입니다. 같은 시에는 인구 이동과 공급 자료가 공통으로 적용될 수 있습니다. 과거 비교는 현재 입지와 수급 자료를 고정한 조건부 결과입니다. 개발 계획은 취소·지연될 수 있어 점수에서 제외했습니다.</p><p><a href="https://stat.molit.go.kr/portal/cate/statMetaView.do?hFormId=5328&amp;hRsId=32" target="_blank" rel="noopener">국토부 미분양</a> · <a href="https://www.data.go.kr/data/15012890/standard.do" target="_blank" rel="noopener">도시공원</a> · <a href="https://github.com/sdgunno1/youngkkeulNoNo" target="_blank" rel="noopener">청약홈·통계청·국민연금·생활시설 자료 모음</a></p></article>')
 }
 function tune(){
-  pop('미래 가치 기준 조정','<div class="toolForm"><p class="hint">비중은 합계 100%로 환산됩니다. 현재 탭의 점수와 순위에 적용합니다.</p>'+choose('tuneH','예상 기간',periodsF.map((n,i)=>[i,n]),lab.h)+groupTitles.map((k,i)=>numField('wt'+i,k+' 비중',lab.weights[i],0,100)).join('')+numField('tuneR','대출 금리 (%)',lab.interest,0,30)+'<button class="primary" data-do="applyTune">새 기준 적용</button><button class="more" data-do="resetTune">초기값 복원</button></div>')
+  pop('미래 가치 기준 조정','<div class="toolForm"><p class="hint">비중은 합계 100%로 환산합니다. 금리를 점수에 반영하려면 금리 부담 비중을 0보다 크게 입력하세요.</p>'+choose('tuneH','예상 기간',periodsF.map((n,i)=>[i,n]),lab.h)+groupTitles.map((k,i)=>numField('wt'+i,k+' 비중',lab.weights[i],0,100)).join('')+numField('tuneR','대출 금리 (%)',lab.interest,0,30)+'<button class="primary" data-do="applyTune">새 기준 적용</button><button class="more" data-do="resetTune">초기값 복원</button></div>')
 }
 function openValue(sort='under',local=false){
   state.type=0;lab.sort=sort;league.page=1;
@@ -213,7 +235,7 @@ function openValue(sort='under',local=false){
 Object.assign(commands,{
   value:()=>openValue(lab.sort),localValue:()=>openValue('under',true),explainValue,tune,
   research:()=>{state.panel='research';state.type=0;state.metric='price';if(narrowScreen.matches)layout('detail');drawFilters();renderDetail();drawMarkers();$('#detail').scrollTop=0},
-  resetTune:()=>{Object.assign(lab,{weights:[50,20,12,12,6],interest:4,h:1});tune()},
+  resetTune:()=>{Object.assign(lab,{weights:valuePresets[0].slice(),interest:4,h:1});tune()},
   applyTune:()=>{
     const n=$$('#popbody input');if(n.some(i=>!i.reportValidity()))return;
     const w=n.slice(0,5).map(i=>+i.value),sum=w.reduce((a,b)=>a+b,0);
@@ -225,8 +247,11 @@ Object.assign(commands,{
 document.addEventListener('click',event=>{
  const el=event.target.closest('button');if(!el)return;
  const v=el.dataset;
+ if(v.valuePreset!=null&&valuePresets[+v.valuePreset]){
+   lab.weights=valuePresets[+v.valuePreset].slice();league.page=1;renderValue();return
+ }
  if(v.potential!=null){state.size=+v.potential>=0?+v.potential:null;openValue('potential',true);return}
- if(v.vtab){lab.sort=v.vtab;league.page=1;renderValue()}
+ if(v.vtab){lab.sort=v.vtab;league.page=1;renderValue();setHash()}
  if(v.peer!=null)selectApt(all[+v.peer],false,false,+v.b,'research');
  if(v.vrow!=null){
    const {a,r,deal}=lab.rows[+v.vrow];state.type=0;state.period=6;
