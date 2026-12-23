@@ -3,6 +3,7 @@ import base64
 import gzip
 import hashlib
 import math
+import os
 from collections import defaultdict
 import json
 from pathlib import Path
@@ -181,6 +182,21 @@ def write_catalog(folder, catalog):
     (folder/'catalog.bin').write_bytes(gzip.compress(header+prefix+data,compresslevel=9,mtime=0))
     return bands
 
+def notice_status(shops,seoul):
+    folder=os.environ.get('BODA_NOTICE_DIR')
+    if not folder:return {}
+    import portal_files as portal
+    status={}
+    for key,code,actual in [('shops',portal.SEMAS,shops),('seoul',portal.METRO,seoul)]:
+        try:
+            checked,published=json.loads((Path(folder)/('notice-'+code+'.json')).read_text('utf8'))
+            release=published[:7].replace('-','') if key=='shops' else published
+            status[key]=checked if release==actual else ('pending' if release>actual else 'unknown')
+        except (OSError,ValueError,TypeError):
+            status[key]='unknown'
+        print('Published notice check',key,actual,status[key])
+    return status
+
 def local_summaries(src, out, versions):
     """Only send location evidence and preview inputs for the selected district."""
     folder = out / 'data'
@@ -323,6 +339,7 @@ def build(src, out):
     index = out / 'index.html'
     page = index.read_text('utf-8')
     shards.update(versions)
+    dates['checked']=notice_status(dates['shops'],dates['seoul'])
     shards['dates'] = dates
     page=page.replace('<script src="unit-data.js"></script>','')
     page=page.replace('<script src="home-finder.js"></script>','')

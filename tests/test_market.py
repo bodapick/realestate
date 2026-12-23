@@ -21,6 +21,21 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(floor_mix(sample,110),0)
         self.assertEqual(trend([(2,59,sample)],6),trend([(2,59,sample+[(7,80,2)])],6))
 
+    def test_price_mix(self):
+        from insights import price_mix,tier_effect
+        sample=[(1,42000,1,0),(2,45000,7,0),(4,48000,12,1)]
+        before,corrected=price_mix(sample,45000)
+        self.assertGreater(before,0)
+        self.assertEqual(corrected,before)  # no double count
+        sample[0]=(1,42000,1,1)
+        self.assertEqual(price_mix(sample,45000),(before,0))
+        self.assertEqual(tier_effect(45000,10,0),.01)
+        self.assertEqual(tier_effect(10000,100,0),0)
+        self.assertEqual(tier_effect(10000,100,-.01),-.01)
+        self.assertEqual(price_mix([t[:3] for t in sample],45000),(before,None))
+        sample[2]=(4,48000,12,0)
+        self.assertAlmostEqual(price_mix(sample,45000)[1],.25*__import__('math').log(46500/45000))
+
     def test_volume_window(self):
         past=[(1,100),(3,110),(4,120),(6,130)]
         trades=past+[(7,900),(9,50)]

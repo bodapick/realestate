@@ -38,6 +38,12 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
     console.log(h,result.summary);
     assert.ok(result.match&&result.range&&result.count&&result.date&&result.chosen&&result.visible,JSON.stringify(result));
   }
+  assert.match(await p.locator('[data-do=outProof]').first().innerText(),/(지역|전국) 과거 오차 [0-9.]+%/);
+  assert.equal(await p.evaluate(()=>{
+    const sample=[[0,100,42000,1,1],[0,100,45000,5,0],[0,100,48000,10,0]];
+    const r=priceMix(sample,45000,0);
+    return r.floors===0&&Math.abs(r.total-.25*Math.log(46500/45000))<1e-9&&priceMix(sample,45000,.25).floors>0
+  }),true);
   await click('[data-do=outProof]');await click('.pastCalls summary');await wait('.pastCalls td');await shot('validation');await fit();
   await click('.proof [data-do=method]');await wait('#popup[open] .method');await fit();await click('#pophead button');
   await p.fill('#manualPrice','100000');

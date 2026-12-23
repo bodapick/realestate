@@ -21,6 +21,42 @@ class SupplyTests(unittest.TestCase):
         self.db['names'].append(self.db['names'][0])
         self.assertNotIn('41595-1',plans.build(self.db,batch)[1])
 
+    def test_alias_needs_precise_evidence(self):
+        self.db['names'][0][3]='초록빛마을아파트'
+        home=dict(self.h,HOUSE_NM='화성 초록빛마을 아파트')
+        batch={'APT':([home],[self.row])}
+        def found(n):
+            return '41595-1' in plans.build(self.db,batch,{'41595-1':{plans.unit_key(n)}})[1]
+        self.assertTrue(found(84.1))
+        self.assertFalse(found(84.1001))
+        home['HSSPLY_ADRES']='경상남도 화성시 진안동 300'
+        self.assertFalse(found(84.1))
+        home['HSSPLY_ADRES']='경기도 화성시 진안동300'
+        self.assertTrue(found(84.1))
+        home['HOUSE_NM']='화성 초록빛마을아파트2차'
+        self.assertFalse(found(84.1))
+
+    def test_renamed_needs_lot_two_types_and_unique_result(self):
+        h=dict(self.h,HOUSE_NM='다른이름아파트')
+        row=dict(self.row,HOUSE_TY='059.9001',SUPLY_AR='82.5')
+        batch={'APT':([h],[self.row,row])}
+        areas={'41595-1':{841000,599001}}
+        def found():return '41595-1' in plans.build(self.db,batch,areas)[1]
+        self.assertTrue(found())
+        h['HSSPLY_ADRES']+='-1'
+        self.assertFalse(found())
+        h.update(HSSPLY_ADRES=self.h['HSSPLY_ADRES'])
+        self.db['names'].append(self.db['names'][0])
+        self.assertFalse(found())
+
+    def test_partial_name_requires_two_sizes(self):
+        h=dict(self.h,HOUSE_NM='초록마을캐슬')
+        row=dict(self.row,HOUSE_TY='059.9001',SUPLY_AR='82.5')
+        self.db['names'][0][3]='동탄초록마을센트럴'
+        batch={'APT':([h],[self.row,row])}
+        for keys,matched in [({841000},False),({841000,599001},True)]:
+            self.assertEqual('41595-1' in plans.build(self.db,batch,{'41595-1':keys})[1],matched)
+
     def test_preserve_groups(self):
         old=json.loads(gzip.decompress(plans.SEED.read_bytes()))
         fresh=json.loads(json.dumps(old['APT']))

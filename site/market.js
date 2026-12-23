@@ -84,8 +84,8 @@ function changeReport(db){
   const report=db.eval[12],old=report.prior,now=report.remaining,added=now.filter(k=>!old.includes(k)),won=old.filter(k=>!now.includes(k));
   const rows=[...old,...added].sort((a,b)=>meta.places[a].slice(0,2).join(' ').localeCompare(meta.places[b].slice(0,2).join(' '),'ko'));
   const weak=report.weak,e=report.extra;
-  return '<details class="compareAudit"><summary>1년 전망 · 보합을 넘지 못한 지역 '+old.length+' → '+now.length+'곳</summary>'+
-    '<p>확인 200건·3시점 이상인 '+report.eligible+'곳 중 '+won.length+'곳이 보합보다 좋아졌고 '+added.length+'곳이 새로 뒤처지거나 같아졌습니다. 판정은 소수 둘째 자리 기준입니다.</p>'+
+  return '<details class="compareAudit"><summary>1년 전망 · 보합보다 오차가 크거나 같은 지역 '+old.length+' → '+now.length+'곳</summary>'+
+    '<p>직전 1년 전망식과 같은 거래로 비교했습니다. 확인 200건·3시점 이상인 '+report.eligible+'곳 중 '+won.length+'곳이 보합보다 좋아졌고 '+added.length+'곳이 새로 뒤처지거나 같아졌습니다. 판정은 소수 둘째 자리 기준입니다.</p>'+
     (weak[0]?'<p>기존 취약 지역 '+num(weak[0])+'건을 합친 중앙 오차율은 '+weak[1]+'% → '+weak[2]+'%입니다. 보합은 '+weak[3]+'%입니다. 기존 식이 보합보다 크게 틀린 사례 중 방향 반대·실제 보합 '+num(weak[4])+'건, 변화 과대평가 '+num(weak[5])+'건입니다.</p>':'')+
     '<p>지역 구분 없이 같은 식을 적용했습니다. 분기별 검증 사이의 다른 기준 월 '+num(e[0])+'건에서는 '+e[1]+'% → '+e[2]+'%였습니다. 자료가 겹치는 사후 비교입니다.</p>'+
     '<table><thead><tr><th>지역</th><th>기존</th><th>현재</th><th>보합</th></tr></thead><tbody>'+rows.map(k=>{

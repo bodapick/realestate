@@ -4,6 +4,11 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+from http.client import IncompleteRead, RemoteDisconnected
+import errno
+import socket
+import time
 import hashlib
 import json
 import re
@@ -24,14 +29,43 @@ class Release:
     def key(self):
         return self.day + '-' + hashlib.sha256(self.detail.encode()).hexdigest()[:16]
 
+def problem(error):
+    reason=getattr(error,'reason',error)
+    return ('HTTP '+str(error.code) if isinstance(error,HTTPError) else
+            type(reason).__name__ if isinstance(reason,Exception) else type(error).__name__)
+
 def get(url, dest=None, *, limit=4_000_000, referer=None, form=None):
+    # All endpoints here are read-only. Retry short notices only. A partial
+    # national archive is discarded by the caller, never fetched in a loop.
+    if dest is not None or limit>4_000_000:
+        return request(url,dest,limit,referer,form,80)
+    for attempt,delay in enumerate((1,3,None)):
+        try:
+            return request(url,None,limit,referer,form,12)
+        except (HTTPError,URLError,ConnectionError,TimeoutError,IncompleteRead) as error:
+            if delay is None:raise
+            if isinstance(error,HTTPError):
+                if error.code not in (408,429,500,502,503,504):raise
+                wait=(error.headers or {}).get('Retry-After')
+                if wait is not None:
+                    if not wait.isdecimal() or int(wait)>10:raise
+                    delay=max(delay,int(wait))
+            else:
+                reason=getattr(error,'reason',error)
+                if not isinstance(reason,(TimeoutError,ConnectionError,socket.gaierror,IncompleteRead,RemoteDisconnected)) and (
+                        getattr(reason,'errno',None) not in {errno.EHOSTUNREACH,errno.ENETUNREACH,errno.ETIMEDOUT}):
+                    raise
+            print('Public notice retry',attempt+1,problem(error),flush=True)
+            time.sleep(delay)
+
+def request(url,dest,limit,referer,form,timeout):
     headers = {'User-Agent': 'Mozilla/5.0 (compatible; BodaData/1.0)'}
     if referer:
         headers['Referer'] = referer
     if form:
         headers['X-Requested-With'] = 'XMLHttpRequest'
     req = Request(url, urlencode(form).encode() if form else None, headers)
-    with urlopen(req, timeout=80) as response:
+    with urlopen(req, timeout=timeout) as response:
         if not response.geturl().startswith('https://'):
             raise ValueError('Unexpected download redirect')
         if dest is None:

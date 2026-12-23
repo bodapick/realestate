@@ -61,6 +61,19 @@ function floorMix(sample,base){
   const middle=median(sample.filter(t=>t[3]>=4).map(t=>t[2]));
   return .35*Math.max(0,Math.min(.05,Math.log(middle/base)))
 }
+function priceMix(sample,base,shift,region=0){
+  const floors=floorMix(sample,base);
+  if(!sample.length||shift>0||sample.some(t=>t[4]!==0&&t[4]!==1))return {floors,total:floors};
+  const band=area(sample[0][1]);
+  const tier=band>0 ? .01*Math.max(region<0?-1:0,Math.min(1,Math.log(base/band/450))):0;
+  const broker=sample.filter(t=>!t[4]);
+  const low=broker.filter(t=>t[3]===1||t[3]===2).map(t=>t[2]);
+  const high=broker.filter(t=>t[3]>=4).map(t=>t[2]);
+  if(floors&&low.length&&high.length&&median(high)>median(low))return {floors,tier,total:tier+floors};
+  const mix=broker.length>=2&&broker.length<sample.length?
+    .25*Math.min(.04,Math.max(-.04,Math.log(median(broker.map(t=>t[2]))/base))):0;
+  return {floors:0,tier,mix,total:tier+mix}
+}
 function sampleMonths(trades){
   const start=+meta.months[0],monthIndex=m=>12*(Math.floor(m/100)-Math.floor(start/100))+m%100-start%100;
   const blocks=meta.months.map(()=>[]);
@@ -92,7 +105,7 @@ function replayBase(blocks,end,input,h){
   const recent=Math.log(median(right)/base),latest=blocks[end-1];
   let logChange=adjustTrend(steadyChange(priorGain,h,input,recent,offset),h,input,recent,offset,drift,
     latest.length?Math.log(median(latest)/base):0);
-  if(h===1)logChange=Math.min(.25,logChange+floorMix(blocks.rows.slice(end-6,end).flat(),base));
+  if(h===1)logChange=Math.min(.25,Math.max(-.25,logChange+priceMix(blocks.rows.slice(end-6,end).flat(),base,input[2],region).total));
   return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
 }
 function historicalChecks(a,trades,h){
@@ -196,7 +209,7 @@ function forecastPanel(a){
   const risk=[];
   if(!local)risk.push('지역 검증 표본이 부족해 전국 오차를 사용했습니다.');
   if(p[1]===1)risk.push('한쪽 3개월 구간의 거래가 1건뿐입니다.');
-  if(local&&error[1]>=error[2])risk.push('과거 지역 검증에서 보합 가정보다 정확하지 않았습니다.');
+  if(local&&error[1]>=error[2])risk.push('이 지역에서는 가격이 그대로라고 봤을 때 오차가 같거나 더 작았습니다.');
   if(h===2)risk.push('2년 전망은 과거 검증 시점이 3회뿐입니다.');
   if(uncertain)risk.push('과거 오차를 반영하면 상승과 하락이 모두 가능합니다.');
   const tabs=seg(periodsF.map((v,i)=>[i,v]),h,'map-h');
@@ -206,7 +219,7 @@ function forecastPanel(a){
     '<div class="baseOut"><span>기준 '+money(base)+'</span><b>'+deltaMoney(f.mid-base)+'</b></div>'+
     '<div class="outBand"><span>과거 오차 반영 범위</span><b>'+pretty(f.lo)+' ~ '+pretty(f.hi)+'</b></div></div>'+
     '<p class="hint">'+ym(meta.months.at(-6))+' ~ '+asOf()+' 매매 '+r[7][0]+'건의 중앙값 기준'+(state.size==null?' · 전망 가능한 거래 최다 면적':'')+'</p>'+
-    '<div class="outLinks"><button data-do="research">미래 가치 분석 '+icon('next',15)+'</button><button data-do="outProof">과거 오차 보기 '+icon('down',15)+'</button></div>'+
+    '<div class="outLinks"><button data-do="research">미래 가치 분석 '+icon('next',15)+'</button><button data-do="outProof" aria-label="과거 오차와 보합 기준 비교">'+(local?'지역':'전국')+' 과거 오차 '+(local?error[1]:nation[1])+'% '+icon('down',15)+'</button></div>'+
     (risk.length?'<p class="riskOut">'+risk.join(' ')+'</p>':'')+marketPulse(a,h)+rateCaution(a,h)+
     (last?'<div class="lastOut"><span>최근 실거래 '+money(last[2])+'<small>'+ymd(last[0])+' · '+(last[3]?last[3]+'층':'층 미상')+' '+contractTag(last[0])+'</small></span><span>최근 거래 대비<b>'+deltaMoney(f.mid-last[2])+'</b></span></div>':'')+
     forecastGraph(r)+'<div class="flegend"><i></i>예상 중앙값 <i></i>과거 오차 범위</div>'+
@@ -217,6 +230,7 @@ function forecastPanel(a){
   html+=marketPanel(a,band,base,f)+errorReport(a,trades,h);
   const regionShift=db.audit[a[0]].history.at(-1);
   const regionRate=regionalChange(regionShift,h);
+  const mix=h===1?priceMix(sample,base,regionShift[2],regionShift[1]):null;
   const delta=f.change-regionRate;
   const rent=getRow(a.id,band,1)?.[7]||a.card?.rank.find(q=>q[0]===1&&q[1]===band)?.[3];
   const g=locationGrade(a);
@@ -227,7 +241,10 @@ function forecastPanel(a){
     kv(esc(feature[2])+' 매매지수 · 26주',rate(feature[0]/100))+kv(esc(feature[2])+' 전세지수 · 26주',rate(feature[1]/100))+
     kv('지역 거래 흐름 · 3개월',feature[4]==null?'매매지수 대체':rate(feature[4]/100))+
     '<p class="hint">한국부동산원 지수 '+esc(feature[3])+' 기준 · 지역 비교 조합 '+num(feature[5])+'개. 직거래와 저층도 포함합니다. 개별 호수의 향과 상태는 반영하지 않습니다.</p>'+
-    (h===1&&floorMix(sample,base)>0?'<p class="hint">1~2층이 거래의 3분의 1 이상이라 4층 이상 거래와의 가격 차이를 일부 반영했습니다. 실제 거래 금액은 그대로입니다.</p>':'')+
+    (mix?.tier!=null?kv('㎡당 가격대 보정',pct(100*Math.expm1(mix.tier)))+
+      '<p class="hint">전용면적대 기준 ㎡당 450만원을 중심으로 1년 전망에 최대 약 ±1%를 반영합니다. 가격대에 따른 하향 보정은 지역 흐름이 하락할 때만 적용합니다.</p>':'')+
+    (mix?.mix?kv('중개거래 가격 차이 보정',pct(100*Math.expm1(mix.mix))):'')+
+    (mix?.floors?'<p class="hint">1~2층이 거래의 3분의 1 이상이라 4층 이상 거래와의 가격 차이를 일부 반영했습니다. 실제 거래 금액은 그대로입니다.</p>':'')+
     (rent?.[0]>=3?kv('같은 면적 전세가율 · 6개월',(100*rent[1]/base).toFixed(1)+'%'):'')+
     (g?.total!=null?kv('생활 입지',pts(g.total)):'')+
     '<p class="hint">전세가율·입지·공급·개발 계획은 참고용입니다. '+(regionShift[2]>0?'금리 상승기에는 지역의 상승세를 보수적으로 보고 최근 단지 가격 변화를 반영합니다.':'1년 전망에 거래량과 4주·8주·13주 매매 흐름을 함께 반영합니다.')+'</p>'+

@@ -19,27 +19,76 @@ SITE=Path(__file__).resolve().parents[1]/'site'/'unit-data.js'
 CACHE=Path('.public-inputs/unit-plans-v1.json')
 GROUPS=('APT','Remndr','OPT')
 
-def build(db, batches):
-    names=defaultdict(list)
+# A renamed building needs independent evidence from actual transactions.
+# Use integer units of 0.0001 m². Do not match on rounded pyeong or a whole band.
+def unit_key(size):
+    return round(float(size)*10000)
+
+def observed(db):
+    areas=defaultdict(set)
+    for i,t,b,day,size,*_ in read('rolling')['rank']:
+        if b>=0:areas[db['names'][i][2]].add(unit_key(size))
+    return areas
+
+def shortened(name):
+    return re.sub(r'(아파트|apt)$','',clean(name))
+
+def location(db,a):
+    prov,place=db['places'][a[0]][:2]
+    if prov=='전남광주':
+        prov='광주' if place.endswith('구') else '전남'
+    aliases={'충남':'충청남도','충북':'충청북도','경남':'경상남도','경북':'경상북도',
+             '전북':'전라북도','전남':'전라남도'}
+    return (prov,aliases.get(prov,prov)),place.split()[0]
+
+def link(db,h,sizes,by_town,areas):
+    address=h.get('HSSPLY_ADRES') or ''
+    when=iso(h.get('RCRIT_PBLANC_DE'))
+    raw=h.get('HOUSE_NM') or ''
+    title=clean(raw.split('(')[0])
+    if not when or len(title)<5:return None
+    phase=re.findall(r'(\d+)\s*(?:차|단지)',raw)
+    town_tokens=re.findall(r'[가-힣0-9]+(?:동|리|가|읍|면)(?=\s|[0-9,)]|$)',address)
+    matches=[]
+    # Recover addresses lacking a space before a lot or a subdistrict number.
+    town_tokens+=re.findall(r'([가-힣]+동)\d+동',address)
+    for token in set(town_tokens):
+        for a in by_town.get(token,()):
+            if not a[6] or abs(int(when[:4])-a[6])>5:continue
+            provinces,city=location(db,a)
+            if a[4] not in address or (city!='세종시' and city not in address):continue
+            province=any(part.strip().startswith(provinces) for part in address.split('('))
+            if not province and not (city.endswith('시') and address.startswith(city+' ') and
+                                     title==clean(a[3]) and sizes & areas.get(a[2],set())):continue
+            numbers=re.findall(r'(\d+)\s*(?:차|단지)',a[3])
+            if phase and numbers and phase!=numbers:continue
+            if title==clean(a[3]):
+                matches.append(a[2])
+                continue
+            # Project names sometimes add a city or drop "아파트". Require
+            # the same phase, a precise area and an unambiguous address.
+            shared={v for v in sizes & areas.get(a[2],set()) if v%10000}
+            if not shared:continue
+            one,two=shortened(title),shortened(a[3])
+            if re.findall(r'\d+',one)!=re.findall(r'\d+',two):continue
+            same_name=(min(len(one),len(two))>=5 and (one in two or two in one))
+            lot=bool(a[5] and re.search(re.escape(a[4])+r'\s+'+re.escape(str(a[5]))+r'(?![\d-])',address))
+            overlap=any(one[j:j+4] in two for j in range(len(one)-3)) if len(shared)>=2 else False
+            if same_name or (len(shared)>=2 and (lot or overlap)):
+                matches.append(a[2])
+    return matches[0] if len(matches)==1 else None
+
+def build(db, batches,areas=None):
+    by_town=defaultdict(list)
     for a in db['names']:
-        names[clean(a[3])].append(a)
+        if a[4]:by_town[a[4].split()[-1]].append(a)
+    if areas is None:areas={}
     values=defaultdict(set)
     groups=defaultdict(list)
     summary={}
     for group,(homes,plans) in batches.items():
         homes={(str(r['HOUSE_MANAGE_NO']),str(r['PBLANC_NO'])):r for r in homes}
-        codes={}
-        for key,h in homes.items():
-            title=clean(h['HOUSE_NM'].split('(')[0])
-            when=iso(h.get('RCRIT_PBLANC_DE'))
-            if len(title)<5 or not when:continue
-            candidates=[]
-            address=h.get('HSSPLY_ADRES') or ''
-            for a in names[title]:
-                city=db['places'][a[0]][1].split()[0]
-                if city in address and a[4] and a[4] in address and a[6] and abs(int(when[:4])-a[6])<=5:
-                    candidates.append(a[2])
-            if len(candidates)==1:codes[key]=candidates[0]
+        models=defaultdict(set)
         seen=set();dates=set();matched=set()
         for row in plans:
             key=(str(row.get('HOUSE_MANAGE_NO')),str(row.get('PBLANC_NO')))
@@ -56,9 +105,11 @@ def build(db, batches):
             dates.add(iso(homes[key].get('RCRIT_PBLANC_DE')))
             # Avoid double weighting the regular project in follow-up notices.
             if group=='APT':groups[int(n)//5].append(g/n)
-            code=codes.get(key)
+            models[key].add((n,g))
+        for key,rows in models.items():
+            code=link(db,homes[key],{unit_key(n) for n,g in rows},by_town,areas)
             if code:
-                values[code].add((n,g))
+                values[code].update(rows)
                 matched.add(code)
         if seen:summary[group]=[len(seen),max(dates),len(matched)]
     ratio={k:round(median(v),4) for k,v in sorted(groups.items()) if len(v)>=30}
@@ -99,10 +150,11 @@ def sync(batches,cache=CACHE,path=SITE):
                 groups[group]=saved[group]
     except (OSError,ValueError,IndexError,KeyError,AttributeError,TypeError):pass
     db=read('catalog')
+    areas=observed(db) if db.get('names') else {}
     for group in GROUPS:
         try:
             if group not in batches:raise ValueError('unavailable')
-            result=build(db,{group:batches[group]})
+            result=build(db,{group:batches[group]},areas)
             if not sufficient(group,result,groups.get(group)):
                 raise ValueError('incomplete')
             groups[group]=result
@@ -122,6 +174,7 @@ if __name__=='__main__':
     if len(sys.argv)!=5:raise SystemExit('Expected CSV 15101046 15101047 15128105 15128172')
     db=read('catalog')
     sources={'APT':archive(*sys.argv[1:3]),'Remndr':archive(*sys.argv[3:5])}
-    groups={k:build(db,{k:value}) for k,value in sources.items()}
+    areas=observed(db)
+    groups={k:build(db,{k:value},areas) for k,value in sources.items()}
     SEED.write_bytes(gzip.compress(json.dumps(groups,separators=(',',':')).encode(),mtime=0))
     publish(combine(groups))

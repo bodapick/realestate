@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 from pathlib import Path
+import os
 import re
 import shutil
 import tempfile
@@ -21,7 +22,19 @@ def read(path):
     return json.loads(gzip.decompress(base64.b64decode(path.read_text('utf8').split("'")[-2])))
 
 def log_error(label, error):
-    print('::warning::'+label+' retained previous verified data ('+type(error).__name__+')',flush=True)
+    print('::warning::'+label+' retained previous verified data ('+portal.problem(error)+')',flush=True)
+
+def notice(code):
+    item=portal.latest(code)
+    if item.day>TODAY.isoformat():
+        raise ValueError('Unpublished notice')
+    # Write to this job's temporary directory, outside the cross-run cache.
+    # The release compares the notice with the data actually shipped.
+    folder=os.environ.get('BODA_NOTICE_DIR')
+    if folder:
+        path=Path(folder)/('notice-'+code+'.json')
+        path.write_text(json.dumps([TODAY.isoformat(),item.day]),'utf8')
+    return item
 
 def cache_entry(cache, source, name):
     # Store only produced data. Source archives can be hundreds of MB each.
@@ -107,11 +120,9 @@ def update_stores():
             log_error('SEMAS cache',e)
             selected=None
     try:
-        latest=portal.latest(portal.SEMAS)
+        latest=notice(portal.SEMAS)
         month=latest.day[:7].replace('-','')
         print('SEMAS latest',latest.day,'available',info['period'],flush=True)
-        if latest.day>TODAY.isoformat():
-            raise ValueError('Unpublished SEMAS period')
         if month>info['period']:
             prev=portal.previous(latest)
             with tempfile.TemporaryDirectory() as tmp:
@@ -210,9 +221,7 @@ def update_rail():
         raw=folder/'seoul.csv'
         saved=json.loads(metro_key.read_text()) if metro_key.exists() and raw.exists() else {}
         try:
-            entry=portal.latest(portal.METRO)
-            if entry.day>TODAY.isoformat():
-                raise ValueError('Unpublished metro release')
+            entry=notice(portal.METRO)
         except Exception as e:
             if not saved:
                 raise
@@ -261,10 +270,8 @@ def check_sources():
     """A snapshot push can check data.go.kr connectivity without replacing its verified inputs."""
     for label,code in [('SEMAS',portal.SEMAS),('Seoul Metro',portal.METRO)]:
         try:
-            info=portal.latest(code)
+            info=notice(code)
             print('Public release',label,info.day,flush=True)
-            if code==portal.SEMAS:
-                print('Previous quarter',portal.previous(info).day,flush=True)
         except Exception as e:
             log_error(label+' notice',e)
 

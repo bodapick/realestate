@@ -35,6 +35,8 @@ jobs:
           path: .public-inputs
           key: boda-stats-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: boda-stats-v1-
+      - name: Keep notice results local to this build
+        run: echo "BODA_NOTICE_DIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Update public data and check the SEMAS quarterly release
         if: env.REFRESH == 'true'
         env:
@@ -61,7 +63,7 @@ jobs:
         run: python tools/sync_public.py
       - name: Test timetable and commerce refresh safeguards
         run: |
-          python tests/test_sync_public.py
+          env -u BODA_NOTICE_DIR python tests/test_sync_public.py
           python tests/test_plans.py
       - name: Validate
         run: python tools/verify.py

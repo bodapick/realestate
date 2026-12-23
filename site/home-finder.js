@@ -251,6 +251,7 @@ homeSearch=(()=>{
       <button data-fit="see${i}" class="mfPrice"><span>${f.type?'전세':'매매'} ${f.basis==='latest'?'최근가':'중앙값'}<b>${money(h.price)}</b></span>
         <span>${unit.label?n+' · ':''}전용 ${r[2]}㎡<strong>맞춤 ${score}점</strong></span></button>
       <p>최근 ${ymd(r[5]).slice(2)} · ${money(r[6])} · 6개월 ${num(r[3])}건${f.basis==='latest'?' · 중앙값 '+money(r[4]):''}</p>
+      ${unit.known?'<p>최근 거래 주택형 · 공급 '+unit.matches.map(([,size])=>size+'㎡').join(' / ')+'</p>':''}
       <div class="mfTags">${positive.map(x=>'<span>'+esc(x)+'</span>').join('')}</div>
       ${warnings.length?'<p class="mfWarn">'+warnings.join(' · ')+'</p>':''}
       ${offersFor(a,r[1],cap)}

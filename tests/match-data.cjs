@@ -21,6 +21,8 @@ const root=fs.realpathSync(process.argv[2]),base='https://apartment.invalid/';
     if(!meta.annual)throw Error('No packed catalog');
     const [places,buy,rent,ok]=await Promise.all([getFit('fitPlaces'),getFit('fitSale'),getFit('fitRent'),needData([...labFiles,'rolling'])]);
     if(!ok)throw Error('Missing validation data');
+    const sample=[null,null,'41590-47'];
+    if(!unitInfo(sample,59.56).known||unitInfo(sample,59.5601).known)throw Error('Wrong net area match');
     let known=0,est=0,values=0,count=0;
     const live=new Map();
     for(const row of rolling.rank)if(row[2]>=0&&row[7])live.set([row[0],row[1],row[2]].join(),row);
@@ -45,6 +47,7 @@ const root=fs.realpathSync(process.argv[2]),base='https://apartment.invalid/';
   await p.selectOption('[name=province]','경기');await p.selectOption('[name=code]','41595');
   await p.check('[name=known]');await p.click('.mfAdvanced summary');await p.check('[name=verified]');await p.click('#matchForm [type=submit]');await p.waitForSelector('.mfCard');
   assert.ok(await p.evaluate(()=>[...document.querySelectorAll('.mfPrice span:nth-child(2)')].every(x=>!x.innerText.includes('약 '))));
+  assert.match(await p.locator('.mfCard').first().innerText(),/최근 거래 주택형 · 공급 [0-9.]+㎡/);
   assert.deepEqual(errs,[])
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

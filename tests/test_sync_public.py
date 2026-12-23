@@ -6,7 +6,7 @@ import io
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
 import sync_public as sync
@@ -16,6 +16,39 @@ from rail import norm, seconds
 
 
 class PublicTests(unittest.TestCase):
+    def test_temporary_failure_then_success(self):
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.geturl.return_value=portal.page(portal.METRO)
+        response.read.return_value=b'ok'
+        with patch.object(portal,'urlopen',side_effect=[portal.URLError(TimeoutError()),response]) as fetch, \
+             patch.object(portal.time,'sleep') as pause:
+            self.assertEqual(portal.get(portal.page(portal.METRO)),b'ok')
+            self.assertEqual(fetch.call_count,2)
+            pause.assert_called_once_with(1)
+
+    def test_retry_budget(self):
+        url=portal.page(portal.SEMAS)
+        for exc,n in [(TimeoutError(),3),(portal.HTTPError(url,404,'missing',{},None),1),
+                      (portal.HTTPError(url,503,'busy',{},None),3),
+                      (portal.HTTPError(url,429,'busy',{'Retry-After':'120'},None),1)]:
+            with patch.object(portal,'urlopen',side_effect=exc) as fetch,patch.object(portal.time,'sleep'):
+                with self.assertRaises(type(exc)):portal.get(url)
+                self.assertEqual(fetch.call_count,n)
+        with patch.object(portal,'urlopen',side_effect=TimeoutError()) as fetch:
+            with self.assertRaises(TimeoutError):portal.get(url,limit=650_000_000)
+            fetch.assert_called_once()
+
+    def test_publish_checks_actual_period(self):
+        from release import notice_status
+        with tempfile.TemporaryDirectory() as tmp,patch.dict(sync.os.environ,{'BODA_NOTICE_DIR':tmp}), \
+             patch.object(sync,'TODAY',dt.date(2026,12,23)),patch.object(portal,'latest',side_effect=[
+             portal.Release(portal.SEMAS,'a','2026-09-30'),TimeoutError()]),patch.object(portal,'previous') as previous:
+            sync.check_sources()
+            previous.assert_not_called()
+            self.assertEqual(notice_status('202609','2026-09-01'),{'shops':'2026-12-23','seoul':'unknown'})
+            self.assertEqual(notice_status('202606','2026-09-01')['shops'],'pending')
+
     def test_notice_date(self):
         self.assertEqual(sync.kric_date('<td>2032-03-30</td><th>수정일</th>\n<td >2025-10-12</td>'),'2025-10-12')
 

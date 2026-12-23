@@ -28,7 +28,12 @@ const base=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   const card=()=>p.evaluate(()=>[document.querySelector('.previewF')?.textContent,locationGrade(chosen)?.total,document.querySelector('#detail .rSmall')?.textContent]);
   const before=await card();
   assert.ok(before[0]&&before[1]>0);console.log('summary',before);
-  await click('[data-do=info]');await wait('.dataDates');await shot('dates');await click('[data-do=close]');
+  await click('[data-do=info]');await wait('.dataDates');
+  if(await p.evaluate(()=>!!window.bodaVersions?.dates?.checked?.shops)){
+    const txt=await p.locator('.dataDates').innerText();
+    assert.equal((txt.match(/미확인|반영 대기|[0-9]{2}\.[0-9]{2} 확인/g)||[]).length>=2,true)
+  }
+  await shot('dates');await click('[data-do=close]');
   await click('[data-do=grade]');await wait('meter');await click('[data-do=close]');
   await nav('market');await wait('#dashboard h1');await fit();await nav('map');
   for(const key of ['lookup','linked','stats','atlas','peers','context','stores','network','stops','noticePoints'])assert.equal(hits(key),0,key);

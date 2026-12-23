@@ -331,10 +331,23 @@ for i,a in enumerate(d['names']):
                         growth=min(.25,max(-.25,growth))
                         if j==1:
                             levels=[v[3] or 0 for v in g[:count6]]
+                            floor_change=0
                             if min(levels)>0 and max(levels)>=6 and 3*sum(n<=2 for n in levels)>=count6:
                                 upper=median(v[2] for v in g[:count6] if v[3]>3)
-                                growth+=min(.0175,max(0,.35*math.log(upper/base)))
-                        raw=10000*math.expm1(min(.25,growth))
+                                floor_change=min(.0175,max(0,.35*math.log(upper/base)))
+                            if not shift or shift<=0:
+                                broker=[v for v in g[:count6] if v[4]==0]
+                                assert all(v[4] in (0,1) for v in g[:count6])
+                                if b and (region<0 or base>450*b):growth+=max(-.01,min(.01,.01*math.log(base/(450*b))))
+                                lower=[v[2] for v in broker if v[3] in (1,2)]
+                                higher=[v[2] for v in broker if (v[3] or 0)>3]
+                                if not lower or not higher or median(lower)>=median(higher):
+                                    floor_change=0
+                                if not floor_change and 2<=len(broker)<count6:
+                                    ratio=median(v[2] for v in broker)/base
+                                    growth+=min(.01,max(-.01,.25*math.log(ratio)))
+                            growth+=floor_change
+                        raw=10000*math.expm1(min(.25,max(-.25,growth)))
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1
 assert not ranked and not current and tested==stats['count']
