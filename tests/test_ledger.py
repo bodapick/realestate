@@ -26,6 +26,23 @@ class Areas(unittest.TestCase):
         self.assertIsNone(check('푸른마을'))
         self.assertIsNone(check('푸른','0000'))
         self.assertEqual(check('푸른'),'12345-99')
+    def test_shared_and_rounding(self):
+        homes=[['12345',0,'12345-'+str(i),'푸른마을'+str(i)+'단지','푸른동','3-2'] for i in [1,2]]
+        lots=reg.addresses({'names':homes})
+        self.assertIsNone(reg.match(lots,self.addr,'푸른마을','12345','0003','0002'))
+        self.assertIsNone(reg.resolve_lot(lots,self.addr,'다른마을','12345','0003','0002'))
+        with TemporaryDirectory() as tmp:
+            file=Path(tmp)/'sample.gz'
+            def put(n,size):
+                with gzip.open(file,'at',encoding='utf8') as f:
+                    f.write(str(n)+'|'+self.addr+'|푸른마을|12345|00200|0003|0002|59.56|20|0|계단|'+str(size)+'\n')
+            put(20,14)
+            self.assertEqual(set(reg.compile_units(file,{'names':homes})),{'12345-1','12345-2'})
+            put(1,14.3)
+            self.assertEqual(reg.compile_units(file,{'names':homes}),{})
+            self.assertEqual(reg.compile_units(file,{'names':[self.home]})['12345-99'],[[59.56,73.56,21,73.86]])
+            put(1,14.6)
+            self.assertEqual(reg.compile_units(file,{'names':[self.home]}),{})
     def test_grouped(self):
         def line(pk,typ,size):
             f=['']*39

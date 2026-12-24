@@ -148,14 +148,18 @@ function scoreReport(a){
 }
 const govLink=(url,title)=>'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+esc(title)+' ↗</a>';
 const bokSource='https://www.bok.or.kr/portal/singl/baseRate/list.do?dataSeCd=01&amp;menuNo=200643';
+function sameRateHistory(archive,shift){
+  return shift>0?archive?.byShift?.[Math.round(shift*100)]:null
+}
 function rateCaution(a,h){
   const db=economyFor(a);
   if(!db)return '';
   const input=outlookData().audit[a[0]].history.at(-1);
   const shift=input[2];
-  const r=db.regime.rising[monthsF[h]].sum;
   if(!(shift>0))return '';
-  return '<button class="rateTip" data-do="rateEvidence">기준금리 6개월 +'+shift.toFixed(2)+'%p · 인상기 오차 '+r[2]+'% '+icon('down',14)+'</button>'
+  const archive=db.regime.rising[monthsF[h]],same=sameRateHistory(archive,shift);
+  const title=same?'같은 인상폭 오차 '+same.errors[2]+'%':'인상기 오차 '+archive.sum[2]+'%';
+  return '<button class="rateTip" data-do="rateEvidence">기준금리 6개월 +'+shift.toFixed(2)+'%p · '+title+' '+icon('down',14)+'</button>'
 }
 commands.rateEvidence=()=>{
   const el=$('#detail .rateArchive');
@@ -185,10 +189,22 @@ function marketEvents(band,data){
         (v?'<small>과거 자료 전체 · '+num(v[0])+'개 단지·면적 조합 변화율 중앙값 '+pct(v[1])+'</small>':'')+'</div>'
     }).join('')+'</details>'
 }
-function rateArchive(data,h){
+function sameRateReview(same,shift){
+  if(!same)return '';
+  const {errors:[n,old,now,flat],months,surge}=same;
+  const hits=surge.hits[1],warnings=surge.flags[1];
+  return '<div class="sameRate"><b>같은 금리 인상폭 · 6개월 +'+shift.toFixed(2)+'%p</b>'+
+    '<p>전국 '+num(n)+'건 · '+months.length+'개 시점<br>'+months.map(ym).join(' · ')+'</p>'+
+    kv('중앙 오차율',old+'% → '+now+'%')+kv('가격 유지 가정',flat+'%')+
+    kv('상승 예상 후 보합·하락',surge.wrong.map(num).join(' → ')+'건')+
+    '<p>실제 급등 '+num(surge.errors[0])+'건 중 '+num(hits)+'건을 맞혔습니다. 급등으로 본 '+num(warnings)+'건 중 '+num(warnings-hits)+'건은 7%에 못 미쳤습니다.</p>'+
+    '<p>같은 단지와 기간이 겹칩니다. 금리 변화가 같아도 시장 상황은 다를 수 있습니다.</p></div>'
+}
+function rateArchive(data,h,shift){
   const archive=data.regime.rising[monthsF[h]],r=archive.sum;
   const dates=Object.keys(archive.cuts).sort();
   return '<details class="rateArchive"><summary>금리 상승기에 얼마나 맞았나요?<small>'+periodsF[h]+' 오차 '+r[2]+'% · 보합 '+r[3]+'%'+(r[2]>=r[3]?' · 보합 우세':'')+'</small></summary>'+
+    sameRateReview(sameRateHistory(archive,shift),shift)+
     '<p class="hint">'+ym(dates[0])+' ~ '+ym(dates.at(-1))+' 중 직전 6개월간 기준금리가 오른 '+dates.length+'개 시점 · '+num(r[0])+'건. 절대오차율 중앙값이 낮을수록 좋습니다.</p>'+
     kv('기존 식 → 새 전망',r[1]+'% → '+r[2]+'%')+kv('보합 가정',r[3]+'%')+
     [['2017~19년',archive.early],['2021~23년',archive.recent]].map(([title,x])=>kv(title+' · '+num(x[0])+'건',x[1]+'% → '+x[2]+'%')).join('')+
@@ -250,7 +266,7 @@ function marketPanel(a,b,base,f){
   return '<section class="marketBox"><h2>금리·정책과 재건축</h2>'+
     '<div class="bokStrip"><span>기준금리 <b>'+value.toFixed(2)+'%</b></span><span>6개월 전 대비 <b>'+label+'</b></span></div>'+
     '<p class="hint">'+govLink(bokSource,'한국은행')+' '+date+' 변경 · '+data.checked+' 확인<br>개인 대출금리와 다릅니다. 전망 기준 월까지 6개월간 금리가 오르면 상승 폭과 기간에 따라 과거 추세의 비중을 줄입니다.</p>'+
-    rateArchive(data,h)+milestonesFor(a,data)+renewalList(a,data)+
+    rateArchive(data,h,outlookData().audit[a[0]].history.at(-1)[2])+milestonesFor(a,data)+renewalList(a,data)+
     (base?'<details class="funding" data-key="'+esc(key)+'" data-base="'+base+'" data-mid="'+mid+'" data-initial="'+initial+'"><summary>대출 상환액·분담금 계산</summary>'+
       '<p class="hint">기준 '+money(base)+'의 50%를 30년 원리금균등으로 빌린다고 가정합니다. 연 '+initial+'%에 최근 기준금리 변화폭을 한 번 더 적용한 예시로 시작합니다.</p>'+
       '<div class="fundEdit"><label>대출 연금리 (%)<input type="number" class="apr" inputmode="decimal" min="0" max="25" step="0.01" value="'+apr.toFixed(2)+'"></label><label>분담금 가정 (만원)<input type="number" class="levy" inputmode="numeric" min="0" max="10000000" value="'+extra+'"></label></div>'+

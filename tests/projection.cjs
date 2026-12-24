@@ -22,7 +22,8 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   assert.equal(await p.evaluate(()=>{
     const pressure=demandCheck(.03,45000,100,['202611',0,.75,0,.01,[-.04,60,20,2,8,10],.02]);
     const relief=demandCheck(.03,45000,100,['202611',0,.75,0,.01,[.05,20,60,8,2,10],0]);
-    return pressure<.02&&relief>.04
+    const flat=demandCheck(0,70000,84,['202611',.02,.75,0,0,[0,50,50,10,10,20],0]);
+    return pressure<0&&relief>pressure+.035&&Math.abs(flat+.05)<1e-9
   }),true);
   await click('.previewF');await wait('.priceOut');await fit();await shot('summary');
   assert.equal(hits('outlook'),1);

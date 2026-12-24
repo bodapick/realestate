@@ -41,7 +41,7 @@ def build(archive,book):
     events=[number(m) for m in ['202211','202303','202406']]
     samples={m:[] for m in events}
     audit={h:defaultdict(list) for h in H}
-    annual=[]
+    annual=defaultdict(list)
     with zipfile.ZipFile(archive) as z:
         root=z.namelist()[0]
         codes=set()
@@ -78,7 +78,7 @@ def build(archive,book):
                         audit[h][cut].append(tuple(100*abs(math.expm1(t-truth)) for t in (before,after,0)))
                         if shifts[cut]>0:
                             codes.add(code)
-                            if h==12:annual.append((truth,before,after))
+                            if h==12:annual[cut].append((truth,before,after))
     result={'revision':root.strip('/'),'book':hashlib.sha256(Path(book).read_bytes()).hexdigest(),
             'areas':len(codes),'policy':{label(m):[len(v),round(median(v),2)] for m,v in samples.items()},'rising':{}}
     for h,values in audit.items():
@@ -92,7 +92,15 @@ def build(archive,book):
                              'monthlyCuts':{label(m):[shifts[m],*aggregate(v)] for m,v in between.items()},
                              'all':aggregate([x for v in values.values() for x in v])}
         print(h,result['rising'][h]['sum'],result['rising'][h]['all'],len(rising))
-    result['rising'][12]['surge']=surge_review(annual)
+    annual_review=result['rising'][12]
+    annual_review['surge']=surge_review([x for rows in annual.values() for x in rows])
+    by_shift=annual_review['byShift']={}
+    for shift in sorted({shifts[m] for m in annual}):
+        dates=sorted(m for m in annual if shifts[m]==shift)
+        rows=[x for m in dates for x in annual[m]]
+        errors=aggregate([x for m in dates for x in audit[12][m]])
+        by_shift[str(round(shift*100))]=dict(months=[label(m) for m in dates],
+                                            errors=errors,surge=surge_review(rows))
     print('areas',len(codes),'events',result['policy'])
     OUT.write_text(json.dumps(result,ensure_ascii=False,indent=1)+'\n','utf8')
 

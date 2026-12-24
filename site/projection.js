@@ -74,7 +74,7 @@ function priceMix(sample,base,shift,region=0){
     .25*Math.min(.04,Math.max(-.04,Math.log(median(broker.map(t=>t[2]))/base))):0;
   return {floors:0,tier,mix,total:tier+mix}
 }
-function demandCheck(previous,base,band,input,drift=0){
+function demandCheck(previous,base,band,input,drift=0,recent=0){
   const [,region,shift,pace,sale,signals,rent]=input;
   if(!band||rent==null||shift==null)return previous;
   const unit=base/band,bound=(x,a)=>Math.max(-a,Math.min(a,x)),scale=x=>Math.max(0,Math.min(1,x));
@@ -86,7 +86,11 @@ function demandCheck(previous,base,band,input,drift=0){
     const [,,,up,down,total]=signals,breadth=bound((up-down)/(total+20),.45);
     const turn=.012*breadth*(1-.7*strong)+.10*bound(fast-pace,.05)
       +.30*scale((shift-.25)/.5)*bound(fast-sale,.03)-.01*strong*bound(Math.log(unit/450),1);
-    return bound(initial+turn,.25)
+    const prior=bound(initial+turn,.25),pressure=scale((shift-.25)/.5);
+    const cost=bound(.65*Math.log(unit/230)+.35*Math.log(base/16500),1);
+    const evidence=.4*bound(fast-pace,.025)+.2*bound(recent-.04,.04);
+    return bound(prior-.05*pressure*scale((region+.03)/.05)*cost+
+      (1-pressure)*scale((prior-.02)/.04)*evidence,.25)
   }
   const gap=bound(sale-rent,.04),premium=.01*scale(Math.log(unit/450));
   const conflict=.5*premium*scale(-sale/.01)*scale((800-unit)/300);
@@ -99,7 +103,13 @@ function demandCheck(previous,base,band,input,drift=0){
   const adjusted=(balanced-.1*scale(1-Math.abs(balanced)/.03)*bound(drift,.06))*(1-caution*scale(1-Math.abs(balanced)/.04));
   const warning=scale(rent/.02)*scale(1-signals[0]/.01);
   const anchor=seed-.1*scale(1-Math.abs(seed)/.03)*bound(drift,.06);
-  return bound(adjusted+warning*(anchor-adjusted)+.023*scale((unit-950)/550)*(.4+.6*scale((region+.02)/.04)),.25)
+  const prior=bound(adjusted+warning*(anchor-adjusted)+.023*scale((unit-950)/550)*(.4+.6*scale((region+.02)/.04)),.25);
+  const liquid=scale((signals[1]+signals[2]-800)/700);
+  const balance=.015*scale((unit-900)/400)-.10*bound(drift,.06)-.003*scale(1-Math.abs(sale)/.02);
+  const weak=.004*scale((unit-400)/200)*scale(rent/.02)*scale((.005-sale)/.02)*scale((signals[5]-40)/20);
+  const momentum=.012*scale((prior-.035)/.03)*bound(Math.log(unit/900),1);
+  const premiumMove=.02*scale((unit-1400)/500)*scale(prior/.025)*scale((.08-prior)/.04);
+  return bound(prior+scale(1-Math.abs(prior)/.04)*(liquid*balance-weak)+momentum+premiumMove,.25)
 }
 function sampleMonths(trades){
   const start=+meta.months[0],monthIndex=m=>12*(Math.floor(m/100)-Math.floor(start/100))+m%100-start%100;
@@ -135,7 +145,7 @@ function replayBase(blocks,end,input,h){
   if(h===1){
     const sample=blocks.rows.slice(end-6,end).flat(),mix=priceMix(sample,base,input[2],region);
     logChange=Math.min(.25,Math.max(-.25,logChange+mix.total));
-    if(input[2]>0||mix.tier!=null)logChange=demandCheck(logChange,base,area(sample[0][1]),input,drift)
+    if(input[2]>0||mix.tier!=null)logChange=demandCheck(logChange,base,area(sample[0][1]),input,drift,recent)
   }
   return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
 }
@@ -241,8 +251,9 @@ function forecastPanel(a){
   const risk=[];
   const input=db.audit[a[0]].history.at(-1);
   if(h===1&&f.change>=7){
-    const rising=input[2]>0,check=rising?economyFor(a)?.regime.rising[12].surge:db.eval[12].surge;
-    if(check?.flags[1])risk.push((rising?'과거 금리 인상기':'최근 전국 검증')+' 급등 전망 중 '+(100*check.hits[1]/check.flags[1]).toFixed(1)+'%가 실제로 7% 이상 올랐습니다. 이 단지의 상승 확률과는 다릅니다.')
+    const rising=input[2]>0,archive=economyFor(a)?.regime.rising[12],same=sameRateHistory(archive,input[2]);
+    const check=rising?(same?.surge||archive?.surge):db.eval[12].surge;
+    if(check?.flags[1])risk.push((same?'같은 금리 인상폭에서':rising?'과거 금리 인상기':'최근 전국 검증')+' 급등 전망 중 '+(100*check.hits[1]/check.flags[1]).toFixed(1)+'%가 실제로 7% 이상 올랐습니다. 이 단지의 상승 확률과는 다릅니다.')
   }else if(h===1&&f.change>0&&input[4]<0&&input[6]>0){
     risk.push('최근 26주간 지역 전세지수는 올랐지만 매매지수는 내렸습니다.')
   }
@@ -286,7 +297,7 @@ function forecastPanel(a){
     (mix?.floors?'<p class="hint">1~2층이 거래의 3분의 1 이상이라 4층 이상 거래와의 가격 차이를 일부 반영했습니다. 실제 거래 금액은 그대로입니다.</p>':'')+
     (rent?.[0]>=3?kv('같은 면적 전세가율 · 6개월',(100*rent[1]/base).toFixed(1)+'%'):'')+
     (g?.total!=null?kv('생활 입지',pts(g.total)):'')+
-    '<p class="hint">전세가율·입지·공급·개발 계획은 참고용입니다. '+(h!==1?'거래량과 매매·전세 지수 차이에 따른 추가 조정은 1년 전망에만 적용합니다.':regionShift[2]>0?'금리 상승기에는 최근 4주 매매 흐름이 26주에 비해 얼마나 빨라졌는지, 매매·전세 지수 차이와 거래량 변화를 반영합니다.':'1년 전망은 매매·전세 지수의 차이와 가격대, 금리 변화를 함께 반영합니다. 전세가 매매보다 빠르게 오르면 매매 전망을 낮춥니다.')+'</p>'+
+    '<p class="hint">전세가율·입지·공급·개발 계획은 참고용입니다. '+(h!==1?'거래량과 매매·전세 지수 차이에 따른 추가 조정은 1년 전망에만 적용합니다.':regionShift[2]>0?'인상 폭이 커질수록 거래 총액과 ㎡당 가격대, 지역 흐름을 함께 반영합니다. 개인별 대출액은 알 수 없습니다.':'1년 전망은 매매·전세 지수의 차이와 가격대, 금리 변화를 함께 반영합니다. 가격 흐름이 약할 때는 지역 거래량과 직전 6개월 가격 변화를 추가로 확인합니다.')+'</p>'+
     jumpBtn('입지·수요·공급과 미래 가치 분석','research')+'</section>';
   return html+comparableOutlook(a,band,h)+customPrices(base,'같은 면적대의 6개월 매매 중앙값으로 시작합니다.')+
     '<footer>소수점 이하는 반올림합니다. 개별 주택의 매도가와 투자 수익을 보장하지 않습니다. <button data-do="method">전체 검증 결과</button></footer>'

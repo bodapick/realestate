@@ -145,6 +145,7 @@ homeSearch=(()=>{
   }
   function search(){
     if(stationKey!==f.dest){stationKey=f.dest;lineTimes=f.dest<0?null:routeTimes(f.dest,data)}
+    const filterSupply=f.unit==='py'&&(f.known||+f.minSize>0);
     const candidates=new Map(),cap=Math.round(+f.cap*10000),year=Number((meta.feed?.months.at(-1)||meta.months.at(-1)).slice(0,4));
     const yearMin=year-f.age,bonus=key=>f.focus===key?2:1;
     const commuteW=20*bonus('commute'),familyW=15*bonus('family'),costW=(cap?20:0)*bonus('price');
@@ -159,8 +160,10 @@ homeSearch=(()=>{
       if(!f.type&&f.verified&&!reliable(a))continue;
       const p=data.places[i],school=footMin(p?.[4]),station=footMin(p?.[2]),shop=footMin(p?.[5]);
       if(!limit(school,f.school)||!limit(station,f.station)||!limit(shop,f.shop))continue;
-      const unit=unitInfo(a,size,false,r.ledger);
-      if(f.unit==='py'&&(f.known&&!unit.known||+f.minSize>0&&(!unit.low||unit.low<+f.minSize)))continue;
+      // Most national searches do not filter by gross area. In those
+      // searches resolve supply only when a result card becomes visible.
+      const unit=filterSupply?unitInfo(a,size,false,r.ledger):null;
+      if(unit&&(f.known&&!unit.known||+f.minSize>0&&(!unit.low||unit.low<+f.minSize)))continue;
       const trip=travelEstimate(a,p);
       if(f.dest>=0&&!limit(trip,f.max))continue;
       const value=f.type?null:valueScore(r,a,p);
@@ -235,7 +238,8 @@ homeSearch=(()=>{
     return '<div class="mfOffers">'+open(true,label+' 매물 · '+band+'㎡대')+open(false,'주변 전체')+'</div>'
   }
   function card(h,i){
-    const {a,r,p,unit,school,station,shop,trip,score,value}=h;
+    const {a,r,p,school,station,shop,trip,score,value}=h;
+    const unit=h.unit??=unitInfo(a,r[2],false,r.ledger);
     const n=unit.label||r[2]+'㎡',dest=f.dest>=0,cap=Math.round(f.cap*10000);
     const positive=[dest&&railName(f.dest)+' 약 '+trip+'분',!dest&&station!=null&&'역 '+walk(station),school!=null&&'초등 '+walk(school),
       (f.shop||shop<=5)&&shop!=null&&'상점 '+walk(shop),!f.type&&r[11]&&r[10]<0&&'주변 대비 '+pct(r[10]/100),cap>0&&'예산 여유 '+(money(cap-h.cost)||'0원')].filter(Boolean);

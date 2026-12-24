@@ -19,7 +19,7 @@ EXCLUDE=re.compile('mdf|통신실|엠디에프실|가스정압|수위실|주차|
 @lru_cache(maxsize=60000)
 def category(floor,side,label):
     key=clean(label)
-    if floor=='10' or key in ('지하계단실','지하층계단실','지하계단'):return 0
+    if floor=='10' or key in ('지하계단실','지하층계단실','지하계단','감시제어반실','중앙공급실','정압실','기계전기실'):return 0
     access=ACCESS.search(key)
     if EXCLUDE.search(key):
         return -1 if access and side=='0' else 0
@@ -51,30 +51,62 @@ def addresses(db):
             lots[code,a[4].split()[-1],str(a[5])].append(a)
     return lots
 
-def match(lots,address,name,code,main,sub):
+def resolve_lot(lots,address,name,code,main,sub):
     if not main.isdigit() or not sub.isdigit() or not int(main):return
     lot=str(int(main))+('-'+str(int(sub)) if int(sub) else '')
     parts=address.split()
     if len(parts)<3 or parts[-1].removesuffix('번지')!=lot:return
     candidates=[a for a in lots.get((code,parts[-2],lot),()) if address.endswith(' '+a[4]+' '+parts[-1])]
     if len(candidates)>1:
-        candidates=[a for a in candidates if clean(a[3])==clean(name)]
-    if len(candidates)==1:return candidates[0][2]
+        exact=[a for a in candidates if clean(a[3])==clean(name)]
+        if len(exact)==1:return (exact[0][2],)
+        # A registry can combine several numbered sections under one name.
+        # Reject unrelated names, even on an identical parcel.
+        root=clean(name).removesuffix('아파트')
+        if len(root)<3 or not all(re.fullmatch(re.escape(root)+r'(?:아파트)?[0-9]+(?:단지|차|동|고층|저층)?',clean(a[3])) for a in candidates):
+            return
+    if candidates:return tuple(sorted(a[2] for a in candidates))
+
+def match(lots,address,name,code,main,sub):
+    ids=resolve_lot(lots,address,name,code,main,sub)
+    if ids and len(ids)==1:return ids[0]
+
+def range_supported(size,values,total):
+    observed=sorted(g for g in values if g)
+    if len(observed)<2:return False
+    low,high=observed[0],observed[-1]
+    if 10*(high-low)>size:return False
+    # Even isolated rounding variants remain visible as bounds. Allow
+    # them only around one highly repeated value and within half a m².
+    if high-low<=5000 and total>=20 and max(values[g] for g in observed)>=.95*total:
+        return True
+    return all(sum(values[g] for g in observed if abs(g-end)<=1000)>=5 for end in (low,high))
 
 def compile_units(path,db):
     lots=addresses(db)
-    resolve=lru_cache(maxsize=250000)(lambda *a:match(lots,*a))
+    resolve=lru_cache(maxsize=250000)(lambda *a:resolve_lot(lots,*a))
     count=defaultdict(Counter)
+    combined=defaultdict(Counter)
+    individual=set()
     flags=Counter()
     with gzip.open(path,'rt',encoding='utf8') as rows:
         for line in rows:
             n,address,name,code,dong,main,sub,area,*parts=line.rstrip('\n').split('|')
             size=unit_key(area)
             if not 100000<=size<=3000000:continue
-            uid=resolve(address,name,code,main,sub)
-            if not uid:continue
+            ids=resolve(address,name,code,main,sub)
+            if not ids:continue
             gross=derive(size,parts)
-            count[uid,size][gross]+=int(n)
+            if len(ids)>1:
+                combined[ids,size][gross]+=int(n)
+            else:
+                individual.add(ids[0])
+                count[ids[0],size][gross]+=int(n)
+    # Require a single exact result across the shared lot for this net
+    # area, no unclassified rows, and no competing section-specific data.
+    for (ids,size),values in combined.items():
+        if len(values)==1 and None not in values and not individual.intersection(ids):
+            for uid in ids:count[uid,size]=values
     out=defaultdict(list)
     for (uid,size),values in count.items():
         total=sum(values.values())
@@ -87,10 +119,8 @@ def compile_units(path,db):
         if low==high:
             out[uid].append([size/10000,low/10000,good])
             continue
-        # Keep both endpoints, never their average. Each end must recur
-        # (allow 0.1 m² for rounding) and distant outliers veto the range.
-        if (10*(high-low)<=size and
-            all(sum(values[g] for g in observed if abs(g-end)<=1000)>=5 for end in (low,high))):
+        # Show both observed endpoints. Do not select one layout.
+        if range_supported(size,values,total):
             out[uid].append([size/10000,low/10000,good,high/10000])
             flags['ranges']+=1
         else:

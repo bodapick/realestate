@@ -168,7 +168,15 @@ for horizon,series in stats['eval'].items():
         assert len(monthly)==19 and set(series['cuts'])<=monthly.keys()
         assert sum(row[0] for row in monthly.values())==series['pooled'][0]==n+series['extra'][0]
         spike=series['surge']
-        for check in (spike,earlier['surge']):
+        by_shift=earlier['byShift']
+        months={**earlier['cuts'],**earlier['monthlyCuts']}
+        assert sum(x['errors'][0] for x in by_shift.values())==earlier['sum'][0]+earlier['monthly'][0]
+        for key,segment in by_shift.items():
+            assert segment['months']==sorted(m for m,v in months.items() if round(v[0]*100)==int(key))
+            assert segment['errors'][0]==sum(months[m][1] for m in segment['months'])
+        for field in ('hits','wrong','flags','rises','flat'):
+            assert [sum(x['surge'][field][j] for x in by_shift.values()) for j in (0,1)]==earlier['surge'][field]
+        for check in (spike,earlier['surge'],*(x['surge'] for x in by_shift.values())):
             assert all(0<=x<=min(y,check['errors'][0]) for x,y in zip(check['hits'],check['flags']))
             assert all(0<=z<=x<=y for x,y,z in zip(check['wrong'],check['rises'],check['flat']))
     assert sum(row[1] for row in earlier['cuts'].values())==earlier['sum'][0]
@@ -363,6 +371,13 @@ for i,a in enumerate(d['names']):
                                 growth+=min(.005,max(-.005,.10*(fast-pace)))
                                 growth+=.30*min(1,max(0,2*shift-.5))*min(.03,max(-.03,fast-sale))
                                 growth-=high*min(.01,max(-.01,.01*math.log(base/(450*b))))
+                                growth=max(-.25,min(.25,growth))
+                                stress=max(0,min(1,2*shift-.5))
+                                exposure=.65*math.log(base/(230*b))+.35*math.log(base/16500)
+                                brake=.05*stress*max(0,min(1,.6+20*region))*max(-1,min(1,exposure))
+                                turn=.40*min(.025,max(-.025,fast-pace))
+                                turn+=.20*min(.04,max(-.04,math.log(recent/base)-.04))
+                                growth+=turn*(1-stress)*min(1,max(0,25*growth-.5))-brake
                             elif b and shift is not None:
                                 price_m=base/b
                                 gap=max(-.04,min(.04,sale-lease_index))
@@ -386,6 +401,15 @@ for i,a in enumerate(d['names']):
                                 weight=max(0,min(1,lease_index*50))*max(0,min(1,1-signals[0]*100))
                                 growth=(1-weight)*growth+weight*anchor
                                 growth+=.023*min(1,max(0,(price_m-950)/550))*min(1,max(.4,.7+15*region))
+                                growth=max(-.25,min(.25,growth))
+                                flow=max(0,min(1,(signals[1]+signals[2]-800)/700))
+                                offset_price=.015*max(0,min(1,(price_m-900)/400))
+                                offset_price-=max(-.006,min(.006,.1*drift))+.003*max(0,1-50*abs(sale))
+                                demand=.004*max(0,min(1,(price_m-400)/200))*max(0,min(1,50*lease_index))
+                                demand*=max(0,min(1,.25-50*sale))*max(0,min(1,(signals[5]-40)/20))
+                                impulse=.012*max(0,min(1,(growth-.035)/.03))*max(-1,min(1,math.log(price_m/900)))
+                                premium=.02*min(1,max(0,(price_m-1400)/500))*min(1,max(0,40*growth))*min(1,max(0,2-25*growth))
+                                growth+=max(0,1-25*abs(growth))*(flow*offset_price-demand)+impulse+premium
                         raw=10000*math.expm1(min(.25,max(-.25,growth)))
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1

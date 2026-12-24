@@ -58,6 +58,17 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(test(.02,10,0,None),.02)
         up=tightening_turn(0,45000,100,0,0,.5,[.01,50,60,10,0,10])
         self.assertTrue(0<up<.01)
+    def test_origin_calibration(self):
+        from insights import hike_exposure, demand_evidence
+        self.assertEqual(hike_exposure(.03,70000,84,.02,.01,0,0,.01),.03)
+        self.assertAlmostEqual(hike_exposure(0,70000,84,.02,.01,.75,0,.01),-.05)
+        self.assertAlmostEqual(hike_exposure(.03,70000,84,-.03,.01,.75,0,.01),.03)
+        self.assertGreater(hike_exposure(.03,12000,84,.02,.01,.75,0,.01),.03)
+        base=[.01,700,800,50,55,120]
+        self.assertEqual(demand_evidence(.02,30000,84,0,None,0,base,0),.02)
+        self.assertEqual(demand_evidence(.02,30000,84,0,.01,.75,base,0),.02)
+        self.assertLess(demand_evidence(.02,30000,84,0,.01,0,base,0),.02)
+        self.assertEqual(demand_evidence(.249,200000,84,.01,.02,0,base,.03),.25)
     def test_tightening_demand(self):
         from insights import tightening_demand as check
         steady=[.01,20,20,0,0,0]

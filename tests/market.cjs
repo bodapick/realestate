@@ -23,6 +23,11 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   assert.match(await text('.matchedSteps'),/2026-07-02/);
   await click((await p.locator('.rateTip').count())?'.rateTip':'.rateArchive summary');
   await fit();assert.equal(await p.locator('.rateArchive[open] tbody tr').count(),12);
+  if(await p.locator('.rateTip').count()&&await p.evaluate(()=>!!economyFor(chosen).regime.rising[12].byShift?.[Math.round(outlookData().audit[chosen[0]].history.at(-1)[2]*100)])){
+    assert.match(await text('.rateTip'),/같은 인상폭/);
+    assert.match(await text('.sameRate'),/실제 급등/);
+    assert.match(await text('.sameRate'),/시점/);
+  }
   await p.locator('.rateArchive').evaluate(el=>el.scrollIntoView({block:'center'}));await shot('rising');
   await click('.rateArchive summary');
   await click('.stageList > summary');await p.fill('.stageList .projectSearch','도곡');

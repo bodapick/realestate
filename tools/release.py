@@ -288,6 +288,11 @@ def local_summaries(src, out, versions):
     for series in economy['regime']['rising'].values():
         series['monthCount']=len(series.pop('monthlyCuts'))
         series.pop('all',None)
+        if 'byShift' in series:
+            # Ship just the applicable rate cohort in the existing district file.
+            changes={str(round(h[2]*100)) for a in stats['audit'].values()
+                     if (h:=a['history'][-1])[2] is not None and h[2]>0}
+            series['byShift']={k:v for k,v in series['byShift'].items() if k in changes}
     for code, rows in districts.items():
         # Carry only this district's score inputs and national percentile. The
         # same values are used by the full comparison and ranking screens.

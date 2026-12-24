@@ -241,6 +241,38 @@ def tightening_turn(previous,price,band,sale,pace,shift,signals):
     turn-=.01*strength*min(1,max(-1,math.log(price/band/450)))
     return min(.25,max(-.25,previous+turn))
 
+def demand_evidence(previous,price,band,sale,rent,shift,signals,drift):
+    """Calibrate marginal and strong moves separately with origin-only inputs."""
+    if not band or rent is None or shift is None or shift>0:return previous
+    gate=lambda x:min(1,max(0,x))
+    unit=price/band
+    _,left,right,_,_,total=signals
+    liquid=gate((left+right-800)/700)
+    # A liquid but sideways market is weak evidence for a rise; temper
+    # extrapolation of unusually large preceding six-month changes.
+    balance=.015*gate((unit-900)/400)-.10*min(.06,max(-.06,drift))
+    balance-=.003*gate(1-abs(sale)/.02)
+    gap=gate((unit-400)/200)*gate(rent/.02)*gate((.005-sale)/.02)
+    warning=.004*gap*gate((total-40)/20)
+    marginal=gate(1-abs(previous)/.04)*(liquid*balance-warning)
+    momentum=gate((previous-.035)/.03)*.012*min(1,max(-1,math.log(unit/900)))
+    # Limit the extra contribution to a pre-existing moderate upswing.
+    # It cannot start a rise and fades out as the prior reaches .08.
+    premium=.02*gate((unit-1400)/500)*gate(previous/.025)*gate((.08-previous)/.04)
+    return min(.25,max(-.25,previous+marginal+momentum+premium))
+
+def hike_exposure(previous,price,band,region,recent,shift,fast,pace):
+    """Smooth interaction with the price level, not a borrower's actual debt."""
+    if not band or not shift or shift<=0:return previous
+    gate=lambda x:min(1,max(0,x))
+    pressure=gate((shift-.25)/.5)
+    cost=.65*math.log(price/band/230)+.35*math.log(price/16500)
+    # Capped at five log points. Attenuate in already weak areas.
+    correction=-.05*pressure*gate((region+.03)/.05)*max(-1,min(1,cost))
+    evidence=.40*max(-.025,min(.025,fast-pace))+.20*max(-.04,min(.04,recent-.04))
+    correction+=(1-pressure)*gate((previous-.02)/.04)*evidence
+    return min(.25,max(-.25,previous+correction))
+
 def model(records,region,shift,pace,sale,signals,rent=None):
     scale=min(1,max(.15,abs(region)/.02))
     signal=pulse(signals,pace,region)
@@ -257,12 +289,14 @@ def model(records,region,shift,pace,sale,signals,rent=None):
         if floors[1] is not None and not (shift and shift>0):
             control[1]=min(.25,max(-.25,updated[1]+floors[1]+tier_effect(price,b,region)))
             control[1]=check_demand(control[1],price,b,region,sale,rent,shift)
-            updated[1]=steady_turn(control[1],price,b,region,sale,rent,shift,signals,drift)
+            control[1]=steady_turn(control[1],price,b,region,sale,rent,shift,signals,drift)
+            updated[1]=demand_evidence(control[1],price,b,sale,rent,shift,signals,drift)
         else:
             updated[1]=min(.25,updated[1]+floors[0])
             if shift and shift>0 and rent is not None:
                 control[1]=tightening_demand(updated[1],price,b,sale,rent,shift,signals)
-                updated[1]=tightening_turn(control[1],price,b,sale,pace,shift,signals)
+                control[1]=tightening_turn(control[1],price,b,sale,pace,shift,signals)
+                updated[1]=hike_exposure(control[1],price,b,region,recent,shift,signals[0],pace)
         yield i,b,price,x,n,updated,control
 def evaluate(vals):
     model_errors=sorted(abs(e) for e,base in vals)

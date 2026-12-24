@@ -37,6 +37,10 @@
 .rateArchive{scroll-margin-top:42px}
 #detail .rateTip{display:flex;white-space:normal;min-height:44px;height:auto;align-items:center;justify-content:space-between;gap:6px;font-weight:670;text-align:left;width:100%;font-size:13px;color:#8a4513;line-height:1.5;padding:9px 11px;border-radius:10px;background:#fff4e5;margin:8px 0;word-break:keep-all}
 .rateTip svg{flex:none}
+.sameRate{margin:10px 0;padding:12px;background:#f3f5ff;border-radius:12px;font-size:13px;line-height:1.55;word-break:keep-all}
+.sameRate>b{font-size:14px;color:#3732ac}
+.sameRate p{margin:6px 0;color:var(--fine)}
+.sameRate p:last-child{margin-bottom:0}
 .marketPulse{margin:12px 0;background:#eff8f6;color:#183e43;border-radius:12px;overflow-wrap:anywhere}
 .marketPulse summary{list-style:none;cursor:pointer;padding:12px 13px}
 .marketPulse summary::-webkit-details-marker{display:none}
