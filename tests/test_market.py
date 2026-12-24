@@ -58,6 +58,19 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(test(.02,10,0,None),.02)
         up=tightening_turn(0,45000,100,0,0,.5,[.01,50,60,10,0,10])
         self.assertTrue(0<up<.01)
+    def test_market_confirmation(self):
+        from insights import market_confirmation
+        def signal(flow,up=24,down=4,shift=0,drift=0,price=11000,sale=-.01,rent=.015):
+            return market_confirmation(0,price,84,sale,rent,shift,[0,100,flow,up,down,45],drift)
+        self.assertGreater(signal(100),0)
+        self.assertEqual(signal(200),0)
+        self.assertEqual(signal(100,up=4),0)
+        self.assertEqual(signal(100,rent=None),0)
+        self.assertLess(signal(50,up=2,down=25,rent=-.01),0)
+        self.assertGreater(signal(40,shift=.75),signal(40,shift=.75,drift=.08))
+        self.assertLess(signal(40,shift=.75,price=90000),0)
+        self.assertEqual(signal(40,shift=.25),0)
+
     def test_origin_calibration(self):
         from insights import hike_exposure, demand_evidence
         self.assertEqual(hike_exposure(.03,70000,84,.02,.01,0,0,.01),.03)

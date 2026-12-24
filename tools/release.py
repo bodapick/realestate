@@ -93,7 +93,7 @@ def write_catalog(folder, catalog):
     cities=defaultdict(int)
     bands=defaultdict(dict)
     columns=[[] for _ in range(18)]
-    # Send an exact portrait viewport first, within the same gzip response.
+    # Inline the small portrait viewport so national downloads cannot block it.
     # Keep IDs stable so a tap before the national download ends can be replayed.
     focus=next((a for a in catalog['names'] if a[2]=='11710-6346'),None)
     front=[]
@@ -146,6 +146,14 @@ def write_catalog(folder, catalog):
     size_index={v:i+1 for i,v in enumerate(sizes)}
     binary=bytearray()
     for k in (2,4,6,7,8,9,10,11,12,13,14,15,16,17):
+        if k==10:
+            # The first six columns and names are independent of daily prices.
+            locations=dict(runs=runs,exceptions=exceptions,labels=labels,towns=list(towns),lots=columns[5])
+            header=json.dumps(locations,ensure_ascii=False,separators=(',',':')).encode()
+            stable=gzip.compress(len(header).to_bytes(4,'little')+header+binary,compresslevel=9,mtime=0)
+            (folder/'locations.bin').write_bytes(stable)
+            compact['geoVersion']=hashlib.sha256(stable).hexdigest()[:16]
+            binary=bytearray()
         prev=0
         for v in columns[k]:
             if v is None:n=0
@@ -169,8 +177,7 @@ def write_catalog(folder, catalog):
                 binary.append((n&127)|128)
                 n>>=7
             binary.append(n)
-    compact.update(runs=runs,exceptions=exceptions,labels=labels,towns=list(towns),lots=columns[5],
-                   annual=cities,tradeDays=days,sizes=sizes)
+    compact.update(annual=cities,tradeDays=days,sizes=sizes)
     raw=json.dumps(compact,ensure_ascii=False,separators=(',',':')).encode()
     data=len(raw).to_bytes(4,'little')+raw+binary
     keys={row[3] for row in front}
@@ -179,9 +186,9 @@ def write_catalog(folder, catalog):
                     units=[compact['units'][0],{k:v for k,v in compact['units'][1].items() if k in keys}])
     prefix=json.dumps(front_data,ensure_ascii=False,separators=(',',':')).encode() if focus and focus[2] in keys else b''
     if len(prefix)>250000:prefix=b''
-    header=len(prefix).to_bytes(4,'little')+len(data).to_bytes(4,'little')
-    (folder/'catalog.bin').write_bytes(gzip.compress(header+prefix+data,compresslevel=9,mtime=0))
-    return bands
+    header=bytes(4)+len(data).to_bytes(4,'little')
+    (folder/'catalog.bin').write_bytes(gzip.compress(header+data,compresslevel=9,mtime=0))
+    return bands,base64.b64encode(gzip.compress(prefix,compresslevel=9,mtime=0)).decode() if prefix else ''
 
 def notice_status(shops,seoul):
     folder=os.environ.get('BODA_NOTICE_DIR')
@@ -220,7 +227,7 @@ def local_summaries(src, out, versions):
     del packs
     # file:// and blocked binary fetches use the script fallback.
     (folder/'catalog.js').write_bytes(f"initCatalog('{packed(catalog)}');\n".encode())
-    latest=write_catalog(folder,catalog)
+    latest,versions['firstMap']=write_catalog(folder,catalog)
     borders=(src/'assets/korea.js').read_text('utf8').strip()
     shapes=json.loads(borders.removeprefix('const borders=').removesuffix(';'))
     weekly=packed([catalog['dates'],catalog['idx'],shapes])
@@ -356,6 +363,7 @@ def build(src, out):
         raise ValueError('Missing data files')
     index = out / 'index.html'
     page = index.read_text('utf-8')
+    preview=versions.pop('firstMap')
     shards.update(versions)
     dates['checked']=notice_status(dates['shops'],dates['seoul'])
     shards['dates'] = dates
@@ -370,6 +378,8 @@ def build(src, out):
     page = bundle(out, page, 'css', r'<link rel="stylesheet" href="((?:assets/)?[\w-]+\.css)">', '<link rel="stylesheet" href="boda.bundle.css">')
     page = re.sub(r'<script src="data/catalog\.js"[^>]*></script>', '<script>openCatalog()</script>', page)
     shards['catalogBinary'] = version('data/catalog.bin')
+    shards['locations'] = version('data/locations.bin')
+    shards['locationHash'] = base64.b64encode(hashlib.sha256((out/'data/locations.bin').read_bytes()).digest()).decode()
     shards['catalog'] = version('data/catalog.js')
     page = re.sub(r'((?:src|href)=")([\w./-]+\.(?:css|js|svg))"',
                   lambda m: m[1]+m[2]+'?v='+version(m[2])+'"', page)
@@ -379,13 +389,30 @@ def build(src, out):
     shards['busCells'] = bus_cells(out)
     shards['stops'] = version('data/stops.js')
     shards['stores'] = version('data/stores.js')
-    header = '<link rel="preload" as="script" fetchpriority="high" href="boda.bundle.js?v='+version('boda.bundle.js')+'">'
+    # Keep ordinary files as a fallback, including direct offline use.
+    css=(out/'boda.bundle.css').read_bytes()
+    code=(out/'boda.bundle.js').read_bytes()
+    shell=gzip.compress(len(css).to_bytes(4,'little')+css+code,compresslevel=9,mtime=0)
+    shell=b"window.bodaApp('"+base64.b64encode(shell)+b"');"
+    (out/'assets/app.js').write_bytes(shell)
+    shards.update(code=version('boda.bundle.js'),styles=version('boda.bundle.css'),shell=version('assets/app.js'),
+                  shellHash=base64.b64encode(hashlib.sha256(shell).digest()).decode())
+    page=page.replace('<link rel="stylesheet" href="boda.bundle.css?v='+shards['styles']+'">','')
+    page=page.replace('<script src="boda.bundle.js?v='+shards['code']+'"></script>','')
+    page=page.replace('<script>openCatalog()</script>',f'<script>startBoda("{preview}")</script>')
+    header='<style id="bootStyle">body>:not(#loading){visibility:hidden}#loading{position:fixed;inset:0;display:grid;place-items:center;font:15px system-ui;color:#333d62}</style>'
     header += '<script>window.bodaVersions='+json.dumps(shards, separators=(',',':'))+'</script>'
+    header += '<script>'+ (src/'start.js').read_text('utf8') +'</script>'
     # Fetch the selected district in parallel with the catalog. No user-supplied URL.
     header += """<script>
     if(location.protocol.startsWith('http')){
-      window.catalogRequest=fetch('data/catalog.bin?v='+window.bodaVersions.catalogBinary,{priority:location.hash?'high':'auto'})
+      const v=window.bodaVersions;
+      // Fetch two versioned parts in parallel. A new price file can reuse
+      // yesterday's coordinates. A bad response falls back to catalog.js.
+      window.catalogRequest=fetch('data/catalog.bin?v='+v.catalogBinary,{priority:'high',cache:'force-cache'})
         .then(r=>r.ok?r.body.pipeThrough(new DecompressionStream('gzip')):null).catch(()=>null);
+      window.locationsRequest=fetch('data/locations.bin?v='+v.locations,{priority:location.hash?'high':'low',cache:'force-cache',integrity:'sha256-'+v.locationHash})
+        .then(r=>r.ok?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():null).catch(()=>null);
     }
     {const v=window.bodaVersions,apt=new URLSearchParams(location.hash.slice(1)).get('apt')||'',code=apt.slice(0,5);
      if(/^[0-9]{5}$/.test(code)&&v[code]){

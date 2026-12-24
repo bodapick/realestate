@@ -20,6 +20,13 @@ EXCLUDE=re.compile('mdf|통신실|엠디에프실|가스정압|수위실|주차|
 def category(floor,side,label):
     key=clean(label)
     if floor=='10' or key in ('지하계단실','지하층계단실','지하계단','감시제어반실','중앙공급실','정압실','기계전기실'):return 0
+    # Only standalone, unambiguous labels. A mixed line must still
+    # pass the checks below. Never infer circulation from a wall alone.
+    if key in ('아파트지하계단실','아파트지하층계단실','지하층복도','지하복도'):return 0
+    if side=='0' and floor in ('20','40',''):
+        if key=='피난안전구역':return 0
+        if key in ('epsav실','외벽체'):return 1
+    if side=='1' and key in ('외부계단','옥외계단','옥외승강기','옥외계단승강기홀'):return 0
     access=ACCESS.search(key)
     if EXCLUDE.search(key):
         return -1 if access and side=='0' else 0
@@ -76,8 +83,13 @@ def range_supported(size,values,total):
     if len(observed)<2:return False
     low,high=observed[0],observed[-1]
     if 10*(high-low)>size:return False
-    # Even isolated rounding variants remain visible as bounds. Allow
-    # them only around one highly repeated value and within half a m².
+    # Preserve the full interval up to 1 m² when all units resolve and
+    # there are two independent observations per end, or just two values
+    # with a single 95% consensus in a group of at least twenty units.
+    if high-low<=10000 and not values.get(None):
+        if min(values[low],values[high])>=2 and total>=10:return True
+        if len(observed)==2 and total>=20 and max(values.values())>=.95*total:return True
+    # Keep the stricter bounds for incomplete or more varied groups.
     if high-low<=5000 and total>=20 and max(values[g] for g in observed)>=.95*total:
         return True
     return all(sum(values[g] for g in observed if abs(g-end)<=1000)>=5 for end in (low,high))

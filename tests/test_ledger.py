@@ -17,8 +17,18 @@ class Areas(unittest.TestCase):
                '10','0','계단','20','20','1','관리사무소','4','40','0','주차장','60']
         self.assertEqual(reg.derive(595600,parts),741200)
         self.assertIsNone(reg.derive(595600,parts[:4]))
-        for label in ('미상','주차장·계단','피난안전구역'):
+        for label in ('미상','주차장·계단','피난안전구역·계단실'):
             self.assertIsNone(reg.derive(595600,parts+['20','0',label,'1']))
+    def test_shared_labels_and_bounds(self):
+        self.assertEqual(reg.category('20','0','피난안전구역'),0)
+        self.assertEqual(reg.category('20','0','EPS/AV실'),1)
+        self.assertEqual(reg.category('20','1','외부계단'),0)
+        self.assertEqual(reg.category('20','0','아파트 지하층 계단실'),0)
+        self.assertIsNone(reg.derive(595600,['20','0','외벽체','8']))
+        self.assertTrue(reg.range_supported(595600,{731000:19,739000:1},20))
+        self.assertTrue(reg.range_supported(595600,{731000:8,739000:2},10))
+        self.assertFalse(reg.range_supported(595600,{731000:18,739000:1,None:1},20))
+        self.assertFalse(reg.range_supported(595600,{731000:30,742000:1},31))
     def test_distinct_lot(self):
         lots=reg.addresses({'names':[self.home,['12345',0,'12345-88','바다','푸른동','3-2']]})
         def check(name,lot='0002'):

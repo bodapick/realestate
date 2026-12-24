@@ -111,6 +111,24 @@ function demandCheck(previous,base,band,input,drift=0,recent=0){
   const premiumMove=.02*scale((unit-1400)/500)*scale(prior/.025)*scale((.08-prior)/.04);
   return bound(prior+scale(1-Math.abs(prior)/.04)*(liquid*balance-weak)+momentum+premiumMove,.25)
 }
+function confirmMarket(change,base,band,input,drift){
+  const [, ,shift,,sale,[,left,right,up,down,total],rent]=input;
+  if(!band||shift==null||rent==null)return change;
+  const limit=x=>Math.min(1,Math.max(0,x)),breadth=(up-down)/(total+20);
+  const flow=Math.log((right+50)/(left+50));
+  let step;
+  if(shift>0){
+    const cost=.65*Math.log(base/(230*band))+.35*Math.log(base/16500);
+    const support=limit(breadth/.25)*limit((.10-flow)/.30)*(1-.5*limit(drift/.08));
+    const heat=.20*Math.max(-.05,Math.min(.05,drift))*limit(change/.04);
+    step=limit((shift-.25)/.5)*(limit(-cost)*(.05*support-heat)-.025*limit(cost)*limit((.005-change)/.025))
+  }else{
+    const rise=limit(breadth/.20)*limit((breadth-.05)/.15)*limit(rent/.015)*limit(-sale/.005)*limit((.25-flow)/.10);
+    const weak=limit(-rent/.01)*limit(-breadth/.20)*limit((80-total)/30)*limit(-flow/.15);
+    step=.035*rise*limit(1-Math.abs(change)/.04)-.003*weak*limit((.02-Math.abs(change))/.01)
+  }
+  return Math.min(.25,Math.max(-.25,change+step))
+}
 function sampleMonths(trades){
   const start=+meta.months[0],monthIndex=m=>12*(Math.floor(m/100)-Math.floor(start/100))+m%100-start%100;
   const blocks=meta.months.map(()=>[]);
@@ -145,7 +163,10 @@ function replayBase(blocks,end,input,h){
   if(h===1){
     const sample=blocks.rows.slice(end-6,end).flat(),mix=priceMix(sample,base,input[2],region);
     logChange=Math.min(.25,Math.max(-.25,logChange+mix.total));
-    if(input[2]>0||mix.tier!=null)logChange=demandCheck(logChange,base,area(sample[0][1]),input,drift,recent)
+    if(input[2]>0||mix.tier!=null){
+      const band=area(sample[0][1]);
+      logChange=confirmMarket(demandCheck(logChange,base,band,input,drift,recent),base,band,input,drift)
+    }
   }
   return {base,n,mid:base*Math.exp(logChange),change:100*Math.expm1(logChange)}
 }
@@ -227,8 +248,8 @@ function marketPulse(a,h){
     right<left&&up<down?'거래가 줄고 내린 곳이 더 많아요':right<left&&up>down?'거래는 줄었지만 오른 곳이 더 많아요':
     right>left&&up<down?'거래는 늘었지만 내린 곳이 더 많아요':'직전 3개월과 비교한 결과예요';
   const note=input[2]>0&&h!==1?'금리 인상기에는 금리와 단지 가격 변화를 반영합니다. 이 기간의 거래량은 참고용입니다.':
-    h===1&&input[2]>0?'금리 인상기에는 최근 4주 가격 흐름과 오른 단지·내린 단지의 분포도 반영합니다.':
-    h===1?'최근 거래량과 가격 변화가 같은 방향으로 움직이는지 1년 전망에 반영합니다.':'거래량은 1년 전망에 반영합니다.';
+    h===1&&input[2]>0?'금리 인상기에는 가격대와 직전 가격 변화, 거래량, 오른 단지와 내린 단지의 차이를 함께 봅니다.':
+    h===1?'매매지수가 내려도 전세지수가 오르고 가격이 오른 단지가 많으면 반등 가능성을 반영합니다. 거래량이 급증한 경우에는 반영 폭을 줄입니다.':'거래량은 1년 전망에 반영합니다.';
   return '<details class="marketPulse"><summary><span>'+title+' · 최근 3개월 '+icon('down',14)+'</span>'+
     '<span class="pulseGrid"><span>매매량<b>'+volume+'</b></span><span>매매가<b>'+price+'</b></span>'+
     '<span>4주 지수<b>'+(fast>0?'상승':fast<0?'하락':'보합')+'</b></span></span></summary>'+

@@ -273,6 +273,31 @@ def hike_exposure(previous,price,band,region,recent,shift,fast,pace):
     correction+=(1-pressure)*gate((previous-.02)/.04)*evidence
     return min(.25,max(-.25,previous+correction))
 
+def market_confirmation(previous,price,band,sale,rent,shift,signals,drift):
+    """Use volume and breadth together. Inputs end at the forecast origin."""
+    if not band or rent is None or shift is None:return previous
+    _,left,right,up,down,total=signals
+    volume=math.log((right+50)/(left+50))
+    breadth=(up-down)/(total+20)
+    gate=lambda x:min(1,max(0,x))
+    if shift>0:
+        stress=gate((shift-.25)/.5)
+        cost=.65*math.log(price/band/230)+.35*math.log(price/16500)
+        # Do not extrapolate an isolated jump in turnover. Temper the
+        # rebound if the prior half-year already had a large advance.
+        support=gate(breadth/.25)*gate((.10-volume)/.30)*(1-.5*gate(drift/.08))
+        heat=.20*max(-.05,min(.05,drift))*gate(previous/.04)
+        risk=.025*gate(cost)*gate((.005-previous)/.025)
+        delta=stress*(gate(-cost)*(.05*support-heat)-risk)
+    else:
+        # Lagging index and firmer deposits only confirm a turn if
+        # gains are spread across comparable apartment sizes.
+        rebound=gate(breadth/.20)*gate((breadth-.05)/.15)*gate(rent/.015)
+        rebound*=gate(-sale/.005)*gate((.25-volume)/.10)
+        thin=gate(-rent/.01)*gate(-breadth/.20)*gate((80-total)/30)*gate(-volume/.15)
+        delta=.035*rebound*gate(1-abs(previous)/.04)-.003*thin*gate((.02-abs(previous))/.01)
+    return max(-.25,min(.25,previous+delta))
+
 def model(records,region,shift,pace,sale,signals,rent=None):
     scale=min(1,max(.15,abs(region)/.02))
     signal=pulse(signals,pace,region)
@@ -297,6 +322,9 @@ def model(records,region,shift,pace,sale,signals,rent=None):
                 control[1]=tightening_demand(updated[1],price,b,sale,rent,shift,signals)
                 control[1]=tightening_turn(control[1],price,b,sale,pace,shift,signals)
                 updated[1]=hike_exposure(control[1],price,b,region,recent,shift,signals[0],pace)
+        if floors[1] is not None or (shift and shift>0):
+            control[1]=updated[1]
+            updated[1]=market_confirmation(control[1],price,b,sale,rent,shift,signals,drift)
         yield i,b,price,x,n,updated,control
 def evaluate(vals):
     model_errors=sorted(abs(e) for e,base in vals)

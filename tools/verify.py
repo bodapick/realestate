@@ -410,6 +410,22 @@ for i,a in enumerate(d['names']):
                                 impulse=.012*max(0,min(1,(growth-.035)/.03))*max(-1,min(1,math.log(price_m/900)))
                                 premium=.02*min(1,max(0,(price_m-1400)/500))*min(1,max(0,40*growth))*min(1,max(0,2-25*growth))
                                 growth+=max(0,1-25*abs(growth))*(flow*offset_price-demand)+impulse+premium
+                            if b and shift is not None and lease_index is not None:
+                                growth=max(-.25,min(.25,growth))
+                                limit=lambda x:max(0,min(1,x))
+                                flow=math.log((signals[2]+50)/(signals[1]+50))
+                                direction=(signals[3]-signals[4])/(signals[5]+20)
+                                if shift>0:
+                                    breadth_weight=limit(4*direction)*limit((.1-flow)/.3)
+                                    bonus=breadth_weight*(.05-.025*limit(drift/.08))
+                                    bonus-=max(-.01,min(.01,drift/5))*limit(growth*25)
+                                    drag=limit(exposure)*min(.025,max(0,.005-growth))
+                                    growth+=stress*(limit(-exposure)*bonus-drag)
+                                else:
+                                    broad=limit(5*direction)*limit((direction-.05)/.15)
+                                    support=broad*limit(lease_index/.015)*limit(-200*sale)*limit(2.5-10*flow)
+                                    drag=limit(-100*lease_index)*limit(-5*direction)*limit((80-signals[5])/30)*limit(-flow/.15)
+                                    growth+=.035*support*limit(1-25*abs(growth))-.003*drag*limit(2-100*abs(growth))
                         raw=10000*math.expm1(min(.25,max(-.25,growth)))
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1

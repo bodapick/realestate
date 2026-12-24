@@ -27,6 +27,7 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
     assert.match(await text('.rateTip'),/같은 인상폭/);
     assert.match(await text('.sameRate'),/실제 급등/);
     assert.match(await text('.sameRate'),/시점/);
+    assert.match(await text('.sameRate'),/실제 상승 중 적중/);
   }
   await p.locator('.rateArchive').evaluate(el=>el.scrollIntoView({block:'center'}));await shot('rising');
   await click('.rateArchive summary');

@@ -91,9 +91,8 @@ function createMap(){
   addStreetLayer(map);marks=L.layerGroup().addTo(map);
   map.on('click',hideResults)
 }
-function paintFirstView(buffer){
+function paintFirstView({rows,...info}){
   if(location.hash||innerWidth>540||innerHeight>1060||favorites.length||Object.keys(readPins()).length)return;
-  const {rows,...info}=JSON.parse(new TextDecoder().decode(buffer));
   const initial=rows.map(([id,...row])=>Object.assign(row,{id}));
   const center=initial.find(a=>a[2]==='11710-6346');
   if(!center)return;
@@ -151,22 +150,31 @@ async function readCatalogStream(stream){
         if(size>250000||bodySize<4||bodySize>32000000)throw Error('Invalid catalog size');
         stage=size?1:2;block=new Uint8Array(size||bodySize);offset=0
       }else if(stage===1){
-        paintFirstView(block);stage=2;block=new Uint8Array(bodySize);offset=0
+        paintFirstView(JSON.parse(new TextDecoder().decode(block)));stage=2;block=new Uint8Array(bodySize);offset=0
       }
     }
   }
   if(stage!==2||offset!==bodySize)throw Error('Incomplete catalog');
   return block.buffer
 }
-async function openCatalog(){
-  const raw=await readCatalogStream(await window.catalogRequest).catch(()=>null);
-  window.catalogRequest=null;
-  if(raw){
+async function openCatalog(preview){
+  if(preview&&window.catalogRequest&&!location.hash&&innerWidth<=540&&innerHeight<=1060){
+    try{paintFirstView(await unpack(preview))}catch{/* The national snapshot is still available. */}
+  }
+  const [raw,locations]=await Promise.all([readCatalogStream(await window.catalogRequest).catch(()=>null),window.locationsRequest]);
+  window.catalogRequest=window.locationsRequest=null;
+  if(raw&&locations){
     try{
-      const offset=4+new DataView(raw).getUint32(0,true);
-      const {runs,exceptions,labels,towns,lots,tradeDays,sizes,...catalog}=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4,offset-4)));
-      const len=labels.length,src=new Uint8Array(raw);
-      let cursor=offset;
+      const unpackHeader=buffer=>{
+        const length=new DataView(buffer).getUint32(0,true);
+        const header=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,length)));
+        return [header,new Uint8Array(buffer,4+length)]
+      };
+      const [{runs,exceptions,labels,towns,lots},keys]=unpackHeader(locations);
+      const [{geoVersion,tradeDays,sizes,...catalog},prices]=unpackHeader(raw);
+      if(geoVersion!==window.bodaVersions.locations)throw Error('Mixed catalog versions');
+      const len=labels.length;
+      let src=keys,cursor=0;
       // Decode into compact integer arrays. Only expand prices/areas as the
       // corresponding apartment is created, with no second copy of each column.
       function column(){
@@ -184,7 +192,10 @@ async function openCatalog(){
       const signed=n=>(n>>>1)^-(n&1);
       const size=n=>n<=sizes.length?sizes[n-1]:(n-1-sizes.length)/10000;
       const price=n=>n<=10000?(n-1)*100:n-10001;
-      const [key,town,year,dy,dx,quality,day,saleM,saleP,count,lease,rentM,rentP,total]=Array.from({length:14},column);
+      const [key,town,year,dy,dx,quality]=Array.from({length:6},column);
+      if(cursor!==keys.length)throw Error('Incomplete location data');
+      src=prices;cursor=0;
+      const [day,saleM,saleP,count,lease,rentM,rentP,total]=Array.from({length:8},column);
       if(cursor!==src.length||!len||lots.length!==len)throw Error('Incomplete catalog');
       const names=catalog.names=new Array(len);
       let y=0,x=0,k=0,i=0;

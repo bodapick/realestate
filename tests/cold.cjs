@@ -44,6 +44,7 @@ async function trial(browser,host,i){
     const m=await p.evaluate(host=>{
       const entries=performance.getEntriesByType('resource').filter(e=>e.name.startsWith(host));
       return {ms:window.wholeMarket,first:window.firstPins,bytes:entries.reduce((s,e)=>s+e.encodedBodySize,0),count:entries.length,
+        locations:entries.find(e=>e.name.includes('/locations.bin'))?.encodedBodySize,
         catalog:entries.find(e=>e.name.includes('/catalog.bin'))?.encodedBodySize,homes:all.length,rows:browse.rows.length}
     },host);
     assert.ok(m.first<=m.ms);

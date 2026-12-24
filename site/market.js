@@ -196,8 +196,9 @@ function sameRateReview(same,shift){
   return '<div class="sameRate"><b>같은 금리 인상폭 · 6개월 +'+shift.toFixed(2)+'%p</b>'+
     '<p>전국 '+num(n)+'건 · '+months.length+'개 시점<br>'+months.map(ym).join(' · ')+'</p>'+
     kv('중앙 오차율',old+'% → '+now+'%')+kv('가격 유지 가정',flat+'%')+
+    kv('실제 상승 중 적중',num(surge.rises[1]-surge.wrong[1])+' / '+num(surge.actual)+'건')+
     kv('상승 예상 후 보합·하락',surge.wrong.map(num).join(' → ')+'건')+
-    '<p>실제 급등 '+num(surge.errors[0])+'건 중 '+num(hits)+'건을 맞혔습니다. 급등으로 본 '+num(warnings)+'건 중 '+num(warnings-hits)+'건은 7%에 못 미쳤습니다.</p>'+
+    '<p>실제 급등 '+num(surge.errors[0])+'건 중 '+num(hits)+'건'+(surge.errors[0]?' ('+(100*hits/surge.errors[0]).toFixed(1)+'%)':'')+'을 맞혔습니다. 급등으로 본 '+num(warnings)+'건 중 '+num(warnings-hits)+'건은 7%에 못 미쳤습니다.</p>'+
     '<p>같은 단지와 기간이 겹칩니다. 금리 변화가 같아도 시장 상황은 다를 수 있습니다.</p></div>'
 }
 function rateArchive(data,h,shift){
