@@ -23,8 +23,8 @@ const server=http.createServer((req,res)=>{
   const host='http://127.0.0.1:'+server.address().port+'/';
   const b=await chromium.launch({channel:process.env.BODA_BROWSER||(process.platform==='win32'?'msedge':undefined)});
   try{
-    for(const action of ['list','apt','match','search','filter']){
-      const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'ko-KR'});
+    for(const action of ['list','wide','pin','apt','match','search','filter']){
+      const p=await b.newPage({viewport:action==='wide'?{width:540,height:1060}:{width:390,height:844},isMobile:true,hasTouch:true,locale:'ko-KR'});
       p.setDefaultTimeout(11000);
       const errors=[];
       p.on('pageerror',err=>errors.push(err.message));
@@ -35,15 +35,23 @@ const server=http.createServer((req,res)=>{
       const early=await compare();
       assert.ok(early.length>1&&await p.evaluate(()=>!!firstView));
       assert.equal(await p.locator('.homeRow').count(),Math.min(early.length,8));
+      if(['list','wide','pin'].includes(action))await p.evaluate(()=>{window.originalTag=document.querySelector('[data-price-id]')});
       if(action==='apt')await p.locator('.homeRow').first().click();
       if(action==='match')await p.click('nav [data-do=match]');
       if(action==='search')await p.fill('#query','병점역아이파크캐슬');
       if(action==='filter')await p.selectOption('[data-filter=budget]','3');
       release();
       await p.waitForFunction(()=>!firstView&&all.length>40000);
-      if(action==='list'){
+      if(['list','wide','pin'].includes(action)){
         assert.deepEqual(await compare(),early);
+        assert.equal(await p.evaluate(()=>!!originalTag&&originalTag.isConnected),true);
+        assert.equal(await p.evaluate(()=>browse.rows.every(({a})=>a===all[a.id])),true);
         assert.equal(await p.locator('.homeRow').count(),Math.min(early.length,40))
+      }
+      if(action==='pin'){
+        await p.evaluate(()=>originalTag.click());
+        await p.waitForSelector('.deals');
+        assert.equal(await p.evaluate(()=>chosen===all[Number(originalTag.dataset.priceId)]),true)
       }
       if(action==='apt'){await p.waitForSelector('.deals');assert.equal(await p.locator('#detail h1').innerText(),early[0][1])}
       if(action==='match')await p.waitForSelector('#matchForm');

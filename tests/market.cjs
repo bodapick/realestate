@@ -25,7 +25,8 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
   await fit();assert.equal(await p.locator('.rateArchive[open] tbody tr').count(),12);
   if(await p.locator('.rateTip').count()&&await p.evaluate(()=>!!economyFor(chosen).regime.rising[12].byShift?.[Math.round(outlookData().audit[chosen[0]].history.at(-1)[2]*100)])){
     assert.match(await text('.rateTip'),/같은 인상폭/);
-    assert.match(await text('.sameRate'),/실제 급등/);
+    assert.match(await text('.sameRate'),/실제 급등 발견율/);
+    assert.match(await text('.sameRate'),/급등 예상 중 적중률/);
     assert.match(await text('.sameRate'),/시점/);
     assert.match(await text('.sameRate'),/실제 상승 중 적중/);
   }

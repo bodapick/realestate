@@ -24,7 +24,8 @@ const url=process.argv[2]||pathToFileURL(path.resolve('dist/index.html')).href;
     const relief=demandCheck(.03,45000,100,['202611',0,.75,0,.01,[.05,20,60,8,2,10],0]);
     const flat=demandCheck(0,70000,84,['202611',.02,.75,0,0,[0,50,50,10,10,20],0]);
     const turn=(shift,right,base=11000)=>confirmMarket(0,base,84,['202611',0,shift,0,-.01,[0,100,right,24,4,45],.015],0);
-    return pressure<0&&relief>pressure+.035&&Math.abs(flat+.05)<1e-9&&
+    const example=(shift,n)=>balanceForecast(.03,6000,84,['202611',.03,shift,0,-.01,[0,220,80,21,21,45],0],.02,0,n);
+    return Math.abs(example(0,4)-.0218625)<1e-10&&example(.75,1)===.03&&example(.75,4)>.03&&pressure<0&&relief>pressure+.035&&Math.abs(flat+.05)<1e-9&&
       turn(0,100)>0&&turn(0,200)===0&&turn(.75,40)>0&&turn(.75,40,90000)<0
   }),true);
   await click('.previewF');await wait('.priceOut');await fit();await shot('summary');

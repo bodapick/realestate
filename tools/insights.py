@@ -298,6 +298,36 @@ def market_confirmation(previous,price,band,sale,rent,shift,signals,drift):
         delta=.035*rebound*gate(1-abs(previous)/.04)-.003*thin*gate((.02-abs(previous))/.01)
     return max(-.25,min(.25,previous+delta))
 
+def balance_forecast(previous,price,band,region,sale,rent,shift,signals,pace,recent,offset,n):
+    """Annual estimate only. No district identifier or later sales enter the rule."""
+    if not band or shift is None or rent is None:return previous
+    fast,left,right,up,down,total=signals
+    gate=lambda v:max(0,min(1,v))
+    bound=lambda v,cap:max(-cap,min(cap,v))
+    if shift>0:
+        # A second confirmation during tightening must not create a rise
+        # from a flat forecast, or rely on a single sale in either quarter.
+        cost=.65*math.log(price/band/230)+.35*math.log(price/16500)
+        flow=math.log((right+50)/(left+50))
+        support=gate((.10-flow)/.30)*gate((.03-fast)/.025)*gate(region/.025)
+        extra=.06*gate(-cost)*gate(previous/.03)*gate((shift-.25)/.5)*support*gate((n-1)/3)
+    else:
+        small=gate((80-total)/40)
+        # In a thin, declining market, damp short moves if neither side
+        # dominates. Avoid inferring a market direction from very few pairs.
+        balance=gate(1-abs((up-down)/(total+20))/.15)
+        quiet=small*balance*gate((total-35)/10)*gate(-sale/.005)
+        noise=-.75*quiet*(.30*bound(recent,.03)+bound(previous,.025))
+        # When prices cool while leases strengthen, consult the observed
+        # distribution around the median, not the lease index alone.
+        cooling=.25*small*gate((pace-fast)/.01)*gate(rent/.02)*bound(offset,.02)
+        # Limit the price-tier adjustment in active, sideways markets to
+        # one log percentage point. All three adjustments fade by 5%.
+        active=gate((total-150)/100)*gate(1-abs(region)/.02)
+        tier=.02*active*bound(math.log(price/band/500),.5)
+        extra=(noise+cooling+tier)*gate(1-abs(previous)/.05)
+    return bound(previous+extra,.25)
+
 def model(records,region,shift,pace,sale,signals,rent=None):
     scale=min(1,max(.15,abs(region)/.02))
     signal=pulse(signals,pace,region)
@@ -323,8 +353,8 @@ def model(records,region,shift,pace,sale,signals,rent=None):
                 control[1]=tightening_turn(control[1],price,b,sale,pace,shift,signals)
                 updated[1]=hike_exposure(control[1],price,b,region,recent,shift,signals[0],pace)
         if floors[1] is not None or (shift and shift>0):
-            control[1]=updated[1]
-            updated[1]=market_confirmation(control[1],price,b,sale,rent,shift,signals,drift)
+            control[1]=market_confirmation(updated[1],price,b,sale,rent,shift,signals,drift)
+            updated[1]=balance_forecast(control[1],price,b,region,sale,rent,shift,signals,pace,recent,offset,n)
         yield i,b,price,x,n,updated,control
 def evaluate(vals):
     model_errors=sorted(abs(e) for e,base in vals)

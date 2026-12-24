@@ -124,7 +124,9 @@ def write_catalog(folder, catalog):
                 day,size,price=(fresh[0] if fresh else entry)[:3]
                 row.extend([day,size,price,count])
             else:row.extend([None]*4)
-        if focus and quality==1 and abs(y-focus[7])<=.04 and abs(x-focus[8])<=.05:
+        # At z13, 540 CSS pixels span 0.0927 degrees of longitude.
+        # Keep a margin for the rounded pixel origin on both sides.
+        if focus and quality==1 and abs(y-focus[7])<=.04 and abs(x-focus[8])<=.048:
             front.append([i,*a[:10],row[10:14] if row[10] else None])
         for col,v in zip(columns,row,strict=True):col.append(v)
     # The public IDs are ordered by district. Store runs and key deltas
@@ -144,11 +146,23 @@ def write_catalog(folder, catalog):
     freq=Counter(v for k in (11,15) for v in columns[k] if v is not None)
     sizes=[v for v,c in freq.most_common() if c>=5]
     size_index={v:i+1 for i,v in enumerate(sizes)}
+    # Reserve zero in the rental size column for reuse of a matching
+    # exact sale size. The lease day distinguishes it from an absent row.
+    columns[15]=[None if r==s else r for r,s in zip(columns[15],columns[11])]
+    # Encode ordinary numeric lots as positive integers, keeping all other
+    # spellings (including leading zeroes) verbatim in a small table.
+    lots=[]
+    for i,lot in enumerate(columns[5]):
+        if isinstance(lot,str) and re.fullmatch('[1-9][0-9]{0,6}',lot):
+            columns[5][i]=int(lot)
+        else:
+            lots.append(lot)
+            columns[5][i]=0
     binary=bytearray()
-    for k in (2,4,6,7,8,9,10,11,12,13,14,15,16,17):
+    for k in (2,4,5,6,7,8,9,10,11,12,13,14,15,16,17):
         if k==10:
-            # The first six columns and names are independent of daily prices.
-            locations=dict(runs=runs,exceptions=exceptions,labels=labels,towns=list(towns),lots=columns[5])
+            # The first seven encoded columns and names are independent of daily prices.
+            locations=dict(runs=runs,exceptions=exceptions,labels=labels,towns=list(towns),otherLots=lots)
             header=json.dumps(locations,ensure_ascii=False,separators=(',',':')).encode()
             stable=gzip.compress(len(header).to_bytes(4,'little')+header+binary,compresslevel=9,mtime=0)
             (folder/'locations.bin').write_bytes(stable)
@@ -161,7 +175,8 @@ def write_catalog(folder, catalog):
                 delta=v-prev
                 n=2*delta if delta>=0 else -2*delta-1
                 prev=v
-            elif k in (4,9):n=v
+            elif k in (4,5,9):n=v
+            elif k==6:n=2*(v-2000)+1 if v>=2000 else 2*(2000-v)
             elif k in (10,14):n=day_index[v]
             elif k in (7,8):n=2*v if v>=0 else -2*v-1
             elif k in (11,15):
@@ -407,9 +422,11 @@ def build(src, out):
     header += """<script>
     if(location.protocol.startsWith('http')){
       const v=window.bodaVersions;
-      // Fetch two versioned parts in parallel. A new price file can reuse
-      // yesterday's coordinates. A bad response falls back to catalog.js.
-      window.catalogRequest=fetch('data/catalog.bin?v='+v.catalogBinary,{priority:'high',cache:'force-cache'})
+      // Avoid competing with the high-priority shell on mobile. Fetch
+      // coordinates immediately and overlap price transfer with rendering.
+      // A deep link still starts all required data requests immediately.
+      const startPrices=!location.hash&&innerWidth<=540?window.bodaShellReady:Promise.resolve();
+      window.catalogRequest=startPrices.then(()=>fetch('data/catalog.bin?v='+v.catalogBinary,{priority:'high',cache:'force-cache'}))
         .then(r=>r.ok?r.body.pipeThrough(new DecompressionStream('gzip')):null).catch(()=>null);
       window.locationsRequest=fetch('data/locations.bin?v='+v.locations,{priority:location.hash?'high':'low',cache:'force-cache',integrity:'sha256-'+v.locationHash})
         .then(r=>r.ok?new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():null).catch(()=>null);

@@ -104,7 +104,7 @@ function paintFirstView({rows,...info}){
 }
 function pendingMove(){
   if(!firstView)return;
-  marks.clearLayers();$('#browse').innerHTML='<p class="blank">이 지역의 거래를 불러오는 중…</p>'
+  firstView.moved=true;marks.clearLayers();$('#browse').innerHTML='<p class="blank">이 지역의 거래를 불러오는 중…</p>'
 }
 function waitForCatalog(action){
   firstView.action=action;
@@ -170,7 +170,7 @@ async function openCatalog(preview){
         const header=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,length)));
         return [header,new Uint8Array(buffer,4+length)]
       };
-      const [{runs,exceptions,labels,towns,lots},keys]=unpackHeader(locations);
+      const [{runs,exceptions,labels,towns,otherLots},keys]=unpackHeader(locations);
       const [{geoVersion,tradeDays,sizes,...catalog},prices]=unpackHeader(raw);
       if(geoVersion!==window.bodaVersions.locations)throw Error('Mixed catalog versions');
       const len=labels.length;
@@ -192,23 +192,26 @@ async function openCatalog(preview){
       const signed=n=>(n>>>1)^-(n&1);
       const size=n=>n<=sizes.length?sizes[n-1]:(n-1-sizes.length)/10000;
       const price=n=>n<=10000?(n-1)*100:n-10001;
-      const [key,town,year,dy,dx,quality]=Array.from({length:6},column);
+      const [key,town,lot,year,dy,dx,quality]=Array.from({length:7},column);
       if(cursor!==keys.length)throw Error('Incomplete location data');
       src=prices;cursor=0;
       const [day,saleM,saleP,count,lease,rentM,rentP,total]=Array.from({length:8},column);
-      if(cursor!==src.length||!len||lots.length!==len)throw Error('Incomplete catalog');
-      const names=catalog.names=new Array(len);
-      let y=0,x=0,k=0,i=0;
+      if(cursor!==src.length||!len||!Array.isArray(otherLots))throw Error('Incomplete catalog');
+      const names=catalog.names=new Array(len),lookup=new Map(),districts=new Map();
+      let y=0,x=0,k=0,i=0,nextLot=0;
       for(const [code,start,length] of runs){
+        let district=districts.get(code);
+        if(!district)districts.set(code,district=[]);
         for(let j=0;j<length;j++,i++){
           y+=signed(dy[i]);x+=signed(dx[i]);k+=signed(key[i]);
-          names[i]=[code,start+j,k<0?exceptions[-k-1]:code+'-'+k,labels[i],towns[town[i]],lots[i],year[i]?year[i]-1:null,y/1e6,x/1e6,quality[i],
+          names[i]=[code,start+j,k<0?exceptions[-k-1]:code+'-'+k,labels[i],towns[town[i]],lot[i]?String(lot[i]):otherLots[nextLot++],year[i]?2000+signed(year[i]-1):null,y/1e6,x/1e6,quality[i],
             day[i]?[tradeDays[day[i]-1],size(saleM[i]),price(saleP[i]),count[i]-1]:null,
-            lease[i]?[tradeDays[lease[i]-1],size(rentM[i]),price(rentP[i]),total[i]-1]:null]
+            lease[i]?[tradeDays[lease[i]-1],size(rentM[i]||saleM[i]),price(rentP[i]),total[i]-1]:null];
+          const a=names[i];a.id=i;lookup.set(a[2],a);district.push(a)
         }
       }
-      if(i!==len)throw Error('Invalid districts');
-      return initCatalog(null,catalog)
+      if(i!==len||nextLot!==otherLots.length)throw Error('Invalid districts');
+      return initCatalog(null,catalog,lookup,districts)
     }catch{/* The original snapshot is also the offline fallback. */}
   }
   const script=document.createElement('script');
@@ -219,11 +222,11 @@ async function openCatalog(preview){
   };
   document.body.append(script)
 }
-async function initCatalog(encoded,preloaded){
+async function initCatalog(encoded,preloaded,lookup,districts){
   try{
-    meta=preloaded||await unpack(encoded);all=meta.names;byKey=new Map();byDistrict=new Map();
+    meta=preloaded||await unpack(encoded);all=meta.names;byKey=lookup||new Map();byDistrict=districts||new Map();
     let district,code;
-    for(let id=0;id<all.length;id++){
+    if(!lookup)for(let id=0;id<all.length;id++){
       const a=all[id];a.id=id;byKey.set(a[2],a);
       if(code!==a[0]){
         code=a[0];district=byDistrict.get(code);
@@ -243,7 +246,11 @@ async function initCatalog(encoded,preloaded){
     state.horizon=['6','12','24'].includes(q.get('outlook'))?monthsF.indexOf(+q.get('outlook')):1;
     chosen=byKey.get(q.get('apt'))||byKey.get('11710-6346')||all[0];
     if(q.has('apt')||q.has('outlook')||q.has('research'))selectApt(chosen,true,false,null,q.has('outlook')?'estimate':q.has('research')?'research':'actual');
-    else if(pending)drawMarkers();else startBrowse(q);
+    else if(pending){
+      if(preloaded&&!pending.moved&&browse.active&&map.getZoom()===13&&browse.pins.size){
+        drawBrowse(map.getBounds(),map.getSize(),13,true)
+      }else drawMarkers()
+    }else startBrowse(q);
     map.on('moveend',drawMarkers);
     if(q.has('value')){
       if(viewTabs.some(([id])=>id===q.get('value')))lab.sort=q.get('value');

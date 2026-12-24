@@ -58,6 +58,21 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(test(.02,10,0,None),.02)
         up=tightening_turn(0,45000,100,0,0,.5,[.01,50,60,10,0,10])
         self.assertTrue(0<up<.01)
+    def test_annual_confirmation_limits(self):
+        from insights import balance_forecast
+        def run(v=.03,n=4,shift=.75,fast=0,price=6000,band=84):
+            return balance_forecast(v,price,band,.03,-.01,0,shift,[fast,220,80,21,21,45],0,.02,0,n)
+        self.assertEqual(run(n=1),.03)
+        self.assertEqual(run(v=-.02),-.02)
+        self.assertEqual(run(price=75000),.03)
+        self.assertEqual(run(fast=.04),.03)
+        self.assertEqual(run(band=0),.03)
+        self.assertGreater(run(),.03)
+        self.assertLessEqual(run(),.09)
+        self.assertLess(run(shift=0),.03)
+        self.assertEqual(run(shift=0,v=.05),.05)
+        self.assertEqual(run(v=.24),.25)
+
     def test_market_confirmation(self):
         from insights import market_confirmation
         def signal(flow,up=24,down=4,shift=0,drift=0,price=11000,sale=-.01,rent=.015):

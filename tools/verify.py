@@ -426,6 +426,19 @@ for i,a in enumerate(d['names']):
                                     support=broad*limit(lease_index/.015)*limit(-200*sale)*limit(2.5-10*flow)
                                     drag=limit(-100*lease_index)*limit(-5*direction)*limit((80-signals[5])/30)*limit(-flow/.15)
                                     growth+=.035*support*limit(1-25*abs(growth))-.003*drag*limit(2-100*abs(growth))
+                                growth=max(-.25,min(.25,growth))
+                                if shift>0:
+                                    matched=limit((min(count3,count6-count3)-1)/3)
+                                    strength_ok=limit((.1-flow)/.3)*limit(1.2-40*signals[0])*limit(40*region)
+                                    growth+=.06*matched*strength_ok*limit(-exposure)*stress*limit(growth/.03)
+                                else:
+                                    pairs=signals[5]
+                                    thin=limit(2-pairs/40)
+                                    quiet=thin*limit(1-abs(direction)/.15)*limit((pairs-35)/10)*limit(-200*sale)
+                                    reduction=.75*quiet*(max(-.025,min(.025,growth))+.30*max(-.03,min(.03,math.log(recent/base))))
+                                    cooling=thin*limit((pace-signals[0])*100)*limit(lease_index*50)*max(-.005,min(.005,offset/4))
+                                    tier=limit(pairs/100-1.5)*limit(1-50*abs(region))*max(-.01,min(.01,.02*math.log(base/(500*b))))
+                                    growth+=limit(1-20*abs(growth))*(tier+cooling-reduction)
                         raw=10000*math.expm1(min(.25,max(-.25,growth)))
                         assert abs(raw-pred[2+j])<=.500001
                     tested+=1

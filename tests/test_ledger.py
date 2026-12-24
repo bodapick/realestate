@@ -29,6 +29,16 @@ class Areas(unittest.TestCase):
         self.assertTrue(reg.range_supported(595600,{731000:8,739000:2},10))
         self.assertFalse(reg.range_supported(595600,{731000:18,739000:1,None:1},20))
         self.assertFalse(reg.range_supported(595600,{731000:30,742000:1},31))
+    def test_legacy_elevator_and_service_rooms(self):
+        for label in ('계단실 EL', '계단,복도,에레베이타'):
+            parts=['20','0',label,'13','20','0','가스저장실','3','20','1','옥외계단실','5']
+            self.assertEqual(reg.derive(600000,parts),730000)
+        for key in ('열교환실', '보일러실','입주자회의실'):
+            self.assertEqual(reg.category('20','0',key),0)
+            self.assertIsNone(reg.derive(600000,parts+['20','0','계단실·'+key,'3']))
+        for label in ('EL','미분류','계단실EL벽체발코니','열교환실·복도'):
+            self.assertEqual(reg.category('20','0',label),-1)
+
     def test_distinct_lot(self):
         lots=reg.addresses({'names':[self.home,['12345',0,'12345-88','바다','푸른동','3-2']]})
         def check(name,lot='0002'):

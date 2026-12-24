@@ -23,10 +23,18 @@ def category(floor,side,label):
     # Only standalone, unambiguous labels. A mixed line must still
     # pass the checks below. Never infer circulation from a wall alone.
     if key in ('아파트지하계단실','아파트지하층계단실','지하층복도','지하복도'):return 0
+    # Only standalone non-residential rooms. A combined label such as
+    # '계단실·열교환실' must not turn into residential circulation.
+    if key in ('가스저장실','가스저장소','열교환실','부녀자회의실','입주자회의실','보일러실',
+               '입주자대표회의실','공동보일러실'):return 0
     if side=='0' and floor in ('20','40',''):
+        # Historic elevator spellings in the ledger. Require an explicit
+        # reference to stairs, a corridor or a landing for the abbreviation.
+        if key in ('계단el','계단실el','복도el','계단복도el','계단엘리베이타','계단복도에레베이타',
+                   '계단에레베이타','계단실에레베이타','복도에레베이타','계단실복도에레베이타'):return 2
         if key=='피난안전구역':return 0
         if key in ('epsav실','외벽체'):return 1
-    if side=='1' and key in ('외부계단','옥외계단','옥외승강기','옥외계단승강기홀'):return 0
+    if side=='1' and key in ('외부계단','옥외계단','옥외계단실','옥외승강기','옥외계단승강기홀'):return 0
     access=ACCESS.search(key)
     if EXCLUDE.search(key):
         return -1 if access and side=='0' else 0

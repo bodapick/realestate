@@ -115,7 +115,7 @@ function placeRadius(){
   const p=browse.place;if(!p)return;
   reach.tab='homes';reach.b=null;setPoint(p.pos,p.n)
 }
-function drawBrowse(bounds,size,zoom){
+function drawBrowse(bounds,size,zoom,checkPreview=false){
   const south=bounds.getSouth(),north=bounds.getNorth(),west=bounds.getWest(),east=bounds.getEast();
   const list=[];
   let nearest,dist=Infinity;
@@ -131,11 +131,21 @@ function drawBrowse(bounds,size,zoom){
   list.sort((a,b)=>(sort==='low'?a.r[2]-b.r[2]:sort==='high'?b.r[2]-a.r[2]:sort==='count'?b.r[3]-a.r[3]:0)||b.r[0]-a.r[0]||b.r[3]-a.r[3]||a.d-b.d);
   const key=[zoom,y.toFixed(5),x.toFixed(5),state.type,state.size,state.budget,state.area,state.age,sort,list.length].join('/');
   const changed=browse.key!==key;
+  // Keep the real marker elements under a finger when the national snapshot
+  // arrives. Any difference in view, identity, location or trade repaints.
+  const samePins=checkPreview&&!changed&&browse.rows.length===list.length&&list.every(({a,r},i)=>{
+    const old=browse.rows[i];
+    return a.id===old.a.id&&a[2]===old.a[2]&&a[7]===old.a[7]&&a[8]===old.a[8]&&
+      r.length===old.r.length&&r.every((v,j)=>v===old.r[j])
+  });
   if(changed&&browse.key)browse.limit=40;
   browse.key=key;browse.rows=list;browse.nearest=nearest;
   if(!firstView)renderBrowse(changed);
-  browse.pins.clear();
-  if(!layerMode)paintPrices(list,size,zoom);
+  if(!samePins){
+    if(checkPreview)marks.clearLayers();
+    browse.pins.clear();
+    if(!layerMode)paintPrices(list,size,zoom)
+  }
   // Read map bounds before replacing the list to avoid two forced layouts.
   if(firstView)renderBrowse(changed);
   const last=meta.feed?.months.at(-1);
@@ -214,7 +224,7 @@ function paintPrices(list,size,zoom){
 }
 function openFromMap(a){
   if(firstView)return waitForCatalog(()=>openFromMap(all[a.id]));
-  if(a&&browse.active)selectApt(a,false,true,state.size)
+  if(a&&browse.active)selectApt(all[a.id]||a,false,true,state.size)
 }
 function atMapCenter(tab){
   const place=focusedPlace(),pos=place?.pos||framePos();

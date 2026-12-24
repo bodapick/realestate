@@ -88,7 +88,7 @@ function monthlyReview(report){
     '<tr><td>급등 예상 중 적중</td>'+hits.map((v,j)=>'<td>'+performance(v,flags[j])+'</td>').join('')+'</tr>'+
     '<tr><td>예상했으나 미달</td>'+flags.map((v,j)=>'<td>'+num(v-hits[j])+'건</td>').join('')+'</tr></tbody></table>'+
     (report.surge.wrong?'<h3>상승을 예상했지만 오르지 않은 경우</h3><p>기존 '+performance(report.surge.wrong[0],report.surge.rises[0])+' → 현재 '+performance(report.surge.wrong[1],report.surge.rises[1])+'입니다. 상승 예상 중 보합·하락한 비율입니다.</p><p>실제 상승을 맞힌 건수는 '+report.surge.rises.map((n,j)=>num(n-report.surge.wrong[j])+'건').join(' → ')+'입니다. 7% 이상 상승을 예상했는데 보합·하락한 경우는 '+num(report.surge.flat[0])+'건 → '+num(report.surge.flat[1])+'건입니다.</p>':'')+
-    '<p>예상가와 실제 가격은 각각 6개월 매매 중앙값을 기준으로 합니다. 과거 자료로 조정한 식이어서 향후 정확도와 다를 수 있습니다.</p></details>'
+    '<p>예상가와 실제 가격은 각각 6개월 매매 중앙값을 기준으로 합니다. 과거 결과에 맞춰 조정했습니다. 향후 정확도는 달라질 수 있습니다.</p></details>'
 }
 function changeReport(db){
   const report=db.eval[12],old=report.prior,now=report.remaining,added=now.filter(k=>!old.includes(k)),won=old.filter(k=>!now.includes(k));
@@ -97,7 +97,7 @@ function changeReport(db){
   return '<details class="compareAudit"><summary>1년 전망 · 보합보다 오차가 크거나 같은 지역 '+old.length+' → '+now.length+'곳</summary>'+
     '<p>직전 1년 전망식과 같은 거래로 비교했습니다. 확인 200건·3시점 이상인 '+report.eligible+'곳 중 '+won.length+'곳이 보합보다 좋아졌고 '+added.length+'곳이 새로 뒤처지거나 같아졌습니다. 판정은 소수 둘째 자리 기준입니다.</p>'+
     (weak[0]?'<p>기존 취약 지역 '+num(weak[0])+'건을 합친 중앙 오차율은 '+weak[1]+'% → '+weak[2]+'%입니다. 보합은 '+weak[3]+'%입니다. 기존 식이 보합보다 크게 틀린 사례 중 방향 반대·실제 보합 '+num(weak[4])+'건, 변화 과대평가 '+num(weak[5])+'건입니다.</p>':'')+
-    '<p>지역 구분 없이 같은 식을 적용했습니다. 분기별 검증 사이의 다른 기준 월 '+num(e[0])+'건에서는 '+e[1]+'% → '+e[2]+'%였습니다. 자료가 겹치는 사후 비교입니다.</p>'+
+    '<p>모든 지역에 같은 식을 적용했습니다. 과거 결과를 보고 조정한 수치이며 미래 적중률을 뜻하지 않습니다. 분기별 검증 사이의 다른 기준 월 '+num(e[0])+'건에서는 '+e[1]+'% → '+e[2]+'%였습니다. 자료가 겹치는 사후 비교입니다.</p>'+
     '<table><thead><tr><th>지역</th><th>기존</th><th>현재</th><th>보합</th></tr></thead><tbody>'+rows.map(k=>{
       const v=db.audit[k].comparison[12];
       return '<tr><td>'+esc(meta.places[k].slice(0,2).join(' '))+'<small>'+(won.includes(k)?'보합 추월':added.includes(k)?'신규 미달':'계속 미달')+'</small></td>'+v.slice(1,4).map(x=>'<td>'+x+'%</td>').join('')+'</tr>'
@@ -199,7 +199,9 @@ function sameRateReview(same,shift){
     kv('실제 상승 중 적중',num(surge.rises[1]-surge.wrong[1])+' / '+num(surge.actual)+'건')+
     kv('상승 예상 후 보합·하락',surge.wrong.map(num).join(' → ')+'건')+
     '<p>실제 급등 '+num(surge.errors[0])+'건 중 '+num(hits)+'건'+(surge.errors[0]?' ('+(100*hits/surge.errors[0]).toFixed(1)+'%)':'')+'을 맞혔습니다. 급등으로 본 '+num(warnings)+'건 중 '+num(warnings-hits)+'건은 7%에 못 미쳤습니다.</p>'+
-    '<p>같은 단지와 기간이 겹칩니다. 금리 변화가 같아도 시장 상황은 다를 수 있습니다.</p></div>'
+    kv('실제 급등 발견율',surge.hits.map(h=>surge.errors[0]?(100*h/surge.errors[0]).toFixed(1)+'%':'—').join(' → '))+
+    kv('급등 예상 중 적중률',surge.hits.map((h,i)=>surge.flags[i]?(100*h/surge.flags[i]).toFixed(1)+'%':'—').join(' → '))+
+    '<p>과거 결과를 보고 계산식을 조정했습니다. 같은 단지와 기간이 겹쳐 실제 미래 성과와 다를 수 있습니다.</p></div>'
 }
 function rateArchive(data,h,shift){
   const archive=data.regime.rising[monthsF[h]],r=archive.sum;
